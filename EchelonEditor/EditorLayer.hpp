@@ -80,8 +80,6 @@ public:
         m_Ctx->EditorCamera.SetPosition(m_Ctx->EditorPos);
         m_Ctx->EditorCamera.SetRotation(m_Ctx->EditorRot);
 
-        PopulateDemoSceneIfEmpty(window);
-
         // ---- Toolbar icons ----
         LoadIconSet(m_Ctx->DarkIcons,  "dark");
         LoadIconSet(m_Ctx->LightIcons, "light");
@@ -519,81 +517,6 @@ private:
         ImGui::DockBuilderDockWindow("Viewport",        center);
         // Toolbar is intentionally left floating (on top); the user can dock it.
         ImGui::DockBuilderFinish(dockspaceId);
-    }
-
-    // ------------------------------------------------------------------
-    // One-time setup helpers
-    // ------------------------------------------------------------------
-    void PopulateDemoSceneIfEmpty(Window& window) {
-        auto registry = m_Ctx->ActiveScene->GetEntityRegistry().lock();
-        bool hasCamera = false;
-        if (registry) {
-            auto camView = registry->view<CameraComponent>();
-            hasCamera = !camView.empty();
-        }
-        if (hasCamera) return;
-
-        Scene& scene = *m_Ctx->ActiveScene;
-        Entity cameraEntity = scene.AddEntity("Camera");
-        auto& camTransform = cameraEntity.GetComponent<TransformComponent>();
-        camTransform.Position = { 0.0f, 14.0f, 10.0f };
-        camTransform.Rotation = { -52.0f, 0.0f, 0.0f };
-
-        auto& cam = cameraEntity.AddComponent<CameraComponent>();
-        cam.Primary = true;
-        cam.Cam.SetPerspective(55.0f, 0.1f, 1000.0f);
-        cam.Cam.SetViewportSize(window.GetWidth(), window.GetHeight());
-        cam.Cam.SetPosition(camTransform.Position);
-        cam.Cam.SetRotation(camTransform.Rotation);
-
-        auto addMesh = [&](const char* tag, const char* meshSrc, const char* material,
-                           glm::vec3 pos, glm::vec3 scale, glm::vec3 rot = glm::vec3(0.0f)) {
-            Entity e = scene.AddEntity(tag);
-            auto& t = e.GetComponent<TransformComponent>();
-            t.Position = pos; t.Scale = scale; t.Rotation = rot;
-            e.AddComponent<MeshComponent>().MeshSource         = meshSrc;
-            e.AddComponent<MaterialComponent>().MaterialSource = material;
-        };
-
-        addMesh("Ground",         "Plane",            "Materials/Ground.ehmaterial",  { 0, 0, 0 },       { 30, 1, 30 });
-        addMesh("Sphere_Metal",   "Sphere",           "Materials/Metal.ehmaterial",   { -6, 0.6f, -1 },  { 1.2f, 1.2f, 1.2f });
-        addMesh("Sphere_Gold",    "Sphere",           "Materials/Gold.ehmaterial",    { -3, 0.6f, -1 },  { 1.2f, 1.2f, 1.2f });
-        addMesh("Sphere_Plastic", "Sphere",           "Materials/Plastic.ehmaterial", {  0, 0.6f, -1 },  { 1.2f, 1.2f, 1.2f });
-        addMesh("Sphere_Orange",  "Sphere",           "Materials/Orange.ehmaterial",  {  3, 0.6f, -1 },  { 1.2f, 1.2f, 1.2f });
-        addMesh("Sphere_Rough",   "Sphere",           "Materials/Rough.ehmaterial",   {  6, 0.6f, -1 },  { 1.2f, 1.2f, 1.2f });
-        addMesh("Cube",           "Cube",             "Materials/Lit.ehmaterial",     { -2.5f, 0.6f, 3 },{ 1.2f, 1.2f, 1.2f }, { 0, 25, 0 });
-        addMesh("Monkey",         "Meshes/Monkey.obj","Materials/Orange.ehmaterial",  {  2.5f, 1.0f, 3 },{ 1, 1, 1 },          { 0, -35, 0 });
-
-        {
-            Entity sun = scene.AddEntity("Sun");
-            sun.GetComponent<TransformComponent>().Rotation = { -50.0f, -35.0f, 0.0f };
-            auto& l = sun.AddComponent<LightComponent>();
-            l.Type = LightType::Directional; l.Color = { 1.0f, 0.96f, 0.9f };
-            l.Intensity = 2.5f; l.Range = 40.0f; l.CastsShadows = true;
-        }
-        {
-            Entity spot = scene.AddEntity("Spot");
-            auto& t = spot.GetComponent<TransformComponent>();
-            t.Position = { 0.0f, 9.0f, 3.0f }; t.Rotation = { -72.0f, 0.0f, 0.0f };
-            auto& l = spot.AddComponent<LightComponent>();
-            l.Type = LightType::Spot; l.Color = { 0.3f, 0.7f, 1.0f };
-            l.Intensity = 60.0f; l.Range = 25.0f; l.InnerAngle = 18.0f; l.OuterAngle = 30.0f;
-            l.CastsShadows = true;
-        }
-        {
-            Entity pt = scene.AddEntity("PointWarm");
-            pt.GetComponent<TransformComponent>().Position = { -5.0f, 3.0f, 2.0f };
-            auto& l = pt.AddComponent<LightComponent>();
-            l.Type = LightType::Point; l.Color = { 1.0f, 0.5f, 0.2f };
-            l.Intensity = 40.0f; l.Range = 18.0f; l.CastsShadows = true; l.ShadowBias = 0.05f;
-        }
-        {
-            Entity pt = scene.AddEntity("PointFill");
-            pt.GetComponent<TransformComponent>().Position = { 6.0f, 3.0f, -4.0f };
-            auto& l = pt.AddComponent<LightComponent>();
-            l.Type = LightType::Point; l.Color = { 0.4f, 0.5f, 1.0f };
-            l.Intensity = 20.0f; l.Range = 15.0f; l.CastsShadows = false;
-        }
     }
 
     // Deep-copy every entity + components into a fresh scene (editor-side). Shared GPU
