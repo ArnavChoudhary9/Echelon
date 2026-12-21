@@ -34,7 +34,16 @@ public:
 
         auto* renderer = Renderer::Get().GetActive();
         Ref<Texture> tex = renderer ? renderer->GetViewportTexture() : nullptr;
-        if (tex && avail.x > 0.0f && avail.y > 0.0f) {
+        if (m_Ctx->NoSceneCamera) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            auto* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), IM_COL32(0, 0, 0, 255));
+            const char* msg = "No primary camera in scene";
+            const ImVec2 ts = ImGui::CalcTextSize(msg);
+            dl->AddText(ImVec2(p.x + (avail.x - ts.x) * 0.5f, p.y + (avail.y - ts.y) * 0.5f),
+                        IM_COL32(110, 110, 110, 255), msg);
+            ImGui::Dummy(avail);
+        } else if (tex && avail.x > 0.0f && avail.y > 0.0f) {
             // GL textures have their origin at the bottom-left, so flip V.
             ImGui::Image(static_cast<ImTextureID>(tex->GetNativeHandle()),
                          avail, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));

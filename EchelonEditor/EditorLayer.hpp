@@ -437,6 +437,7 @@ private:
 
         glm::mat4 viewMatrix(1.0f);
         glm::mat4 projMatrix(1.0f);
+        bool hasCamera = !m_Ctx->IsPlaying;   // edit mode always has the editor camera
 
         if (m_Ctx->IsPlaying) {
             auto registry = m_Ctx->ActiveScene->GetEntityRegistry().lock();
@@ -459,6 +460,7 @@ private:
                         }
                         viewMatrix = cc.Cam.GetViewMatrix();
                         projMatrix = cc.Cam.GetProjectionMatrix();
+                        hasCamera  = true;
                         break;
                     }
                 }
@@ -467,6 +469,10 @@ private:
             viewMatrix = m_Ctx->EditorCamera.GetViewMatrix();
             projMatrix = m_Ctx->EditorCamera.GetProjectionMatrix();
         }
+
+        // Playing a scene with no Primary camera: nothing to render (viewport draws black).
+        m_Ctx->NoSceneCamera = !hasCamera;
+        if (!hasCamera) return;
 
         ClearValue clear;
         clear.Color = { 0.1f, 0.1f, 0.12f, 1.0f };
