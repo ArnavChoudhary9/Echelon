@@ -64,6 +64,25 @@ namespace Echelon {
             ECHELON_LOG_INFO("[Project] Created default scene: {}", defaultScenePath.string());
         }
 
+        // Seed the basic render pipeline (create only: deleting it later is a valid opt-out).
+        auto pipelinePath = project->m_Config.AssetsDirectory / "Pipelines" / "Forward.ehpipeline";
+        if (!fs::exists(pipelinePath)) {
+            fs::create_directories(pipelinePath.parent_path());
+            std::ofstream(pipelinePath) <<
+                "# Basic render pipeline: one forward pass straight to the backbuffer.\n"
+                "# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.\n"
+                "RenderPipeline:\n"
+                "  resources:\n"
+                "    - { name: depth, format: D32_FLOAT, size: swapchain }\n"
+                "  passes:\n"
+                "    - name: forward\n"
+                "      type: graphics\n"
+                "      color:\n"
+                "        - { resource: \"$backbuffer\", load: clear, store: store, clear: [0.1, 0.1, 0.12, 1.0] }\n"
+                "      depth: { resource: depth, load: clear, store: dontcare }\n";
+            ECHELON_LOG_INFO("[Project] Created basic render pipeline: {}", pipelinePath.string());
+        }
+
         // StartScene is stored relative to the Scenes directory (see OpenScene),
         // so it must not carry a "Scenes/" prefix — that would double the segment
         // when resolved and leave the start scene unloadable.
