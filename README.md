@@ -22,7 +22,7 @@ The engine core (`Echelon`) owns the OpenGL backend + glad; renderer plugins lin
 
 ```bash
 python3 scripts/setup.py            # fetch Slang once (build scripts do this for you)
-Vendor/premake5 gmake2 --renderer=MyRenderer
+Vendor/premake5 gmake --renderer=MyRenderer
 make config=release
 ```
 

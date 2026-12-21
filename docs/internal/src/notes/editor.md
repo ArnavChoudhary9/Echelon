@@ -18,6 +18,15 @@ premake globs `**.cpp`, and the only `.cpp` files are `EchelonEditor.cpp` and
 the engine's `EntryPoint.cpp`. Every panel is a `.hpp`. New editor code can
 follow suit; if you add a `.cpp`, re-run premake.
 
+## Two cameras
+
+The **editor camera** (`EditorContext::EditorCamera`) is not an entity; it's
+used in edit mode only. Play Mode uses the scene's first `Primary`
+`CameraComponent`. If there is none, `EditorLayer::RenderScene` skips rendering
+and sets `EditorContext::NoSceneCamera`, and the viewport panel draws black
+instead of the (stale) viewport texture. The editor no longer injects demo
+entities into camera-less scenes.
+
 ## Picking
 
 - The editor injects an auxiliary pass (`editor_idpass`, R32_UINT +

@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-21 (branch `dev` @ `d483542`). New-project issues below were reproduced by launching the editor on a fresh project.*
+*Last reviewed: 2026-12-21, after the bug-fix batch merged into `dev`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -9,25 +9,20 @@ link to a note or file when more context is needed.
 
 | Card | Where | Notes |
 | ---- | ----- | ----- |
-| UI pass clears the backbuffer, so standalone (non-editor) apps can't render straight to the window | `Echelon/ImGui/ImGuiManager.cpp` `EndFrame()` | Unconditional `glClear` of FBO 0 before `RenderDrawData`. The editor is unaffected (scene goes offscreen). Found by reading the code, not yet reproduced. Workaround documented in the User Guide. Fix: only clear when an overlay renders, or let the app opt out |
-| Default `imgui.ini` layout is unusable at the default 1280×720 window | `EchelonEditor/Resources/imgui.ini`, `EchelonEditor.cpp` | Viewport collapses to a ~40 px strip and the Hierarchy collapses; fine when maximized. Either open maximized / larger, or reseed the layout at 1280×720 |
 | Play Mode spins every mesh except one tagged `Ground` | `EchelonEditor/EditorLayer.hpp` `OnUpdate()` | Placeholder; replace when a gameplay runtime exists |
-| README uses `premake5 gmake2`, build scripts use `gmake` | `README.md`, `scripts/build.sh` | Pick one |
-| New projects open with a broken demo layout | `EchelonEditor/EditorLayer.hpp` `PopulateDemoSceneIfEmpty()` | Any scene **without a camera** gets demo entities whose materials (`Materials/Gold.ehmaterial`, `Meshes/Monkey.obj`…) only exist in DefaultProject → "Source not found" errors + Flat-shaded objects. Seed only a camera + light, or only for DefaultProject |
-| New projects have no `Pipelines/Forward.ehpipeline` | `Project::Create`, `RayRenderer` fallback | Fallback is one pass (no HDR/tonemap) and logs an `[error]`. Seed the standard pipeline on create |
-| `Builds/` and `Resources/` folders created in every project but unused | `Echelon/Project/Project.cpp` `EnsureDirectories()` | Either use them or stop creating them |
-| Meshes with no Material component use the Flat (normal-colour) shader | `Ray` default pipeline | Surprising for users; consider defaulting to the PBR `DefaultMaterial` |
+| Default `imgui.ini` layout is unusable at the default 1280×720 window | `EchelonEditor/Resources/imgui.ini`, `EchelonEditor.cpp` | Viewport collapses to a ~40 px strip and the Hierarchy collapses; fine when maximized. Either open maximized / larger, or reseed the layout at 1280×720 |
 | OBJ meshes without normals get `(0,0,1)` for every vertex | `Asset/Importers/OBJ/OBJImporter.cpp` | Should compute face/smooth normals |
 | `.mtl` files ignored | OBJ importer | Was "`.obj and .mtl`" in the old TODO |
 | Texture colour space chosen by file-name heuristic only | `Asset/Importers/Texture/TextureImporter.cpp` | Needs a per-asset `.meta` override |
 
 ## 🔍 Docs needing verification
 
-- User Guide → *Building Your Own Application*: the `MyGame` sample and the offscreen-render workaround have **not been compiled or run** (building it via `--project` regenerates the workspace Makefiles). Verify, then delete this card.
+- *(none)*
 
 ## 📋 Backlog
 
 **Engine**
+- Use the per-project `Builds/` and `Resources/` folders (created on every project; kept on purpose for future build output / packed resources)
 - Scripting layer (Lua or Python) with hot reload, `onStart/onUpdate/onEvent` (PRD Phase 1, still missing)
 - Gameplay runtime for Play Mode (component update systems)
 - Physics (Bullet / PhysX)
@@ -64,6 +59,14 @@ link to a note or file when more context is needed.
 decoupling (2026-08-25).*
 
 ## ✅ Done
+
+- **2026-12-21 bug-fix batch** (branches merged into `dev`):
+  - `fix/empty-scene`: camera-less scenes are no longer filled with demo entities; empty scenes are fine
+  - `fix/play-no-camera`: Play Mode without a Primary camera shows a black viewport + hint
+  - `fix/missing-material-pink`: meshes with no/empty material render pink (was the Flat normal-colour shader)
+  - `fix/ui-clear`: ImGui only clears FBO 0 when the scene renders offscreen, so standalone apps keep their image (verified with a throwaway app)
+  - `feat/basic-pipeline`: new projects get a bare `Pipelines/Forward.ehpipeline`; a missing pipeline logs INFO, not ERROR
+  - README `gmake2` → `gmake`
 
 - Core: application loop, layer/overlay stack, input events, any-type `EventBus`, logging (spdlog sinks), Chrome-trace instrumentation
 - Platform: GLFW window + input, OS-native file watcher (Linux/Windows/macOS/generic)

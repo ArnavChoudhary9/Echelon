@@ -33,9 +33,8 @@ Editing parameters changes the **material asset**, so every object that uses
 that material changes too. Click **Save Material** to write the change to the
 `.ehmaterial` file. A parameter the material overrides shows a small red **x** that resets it to the template default.
 
-Without a Material component, a mesh is drawn with the **Flat** debug shader, which colours
-it by surface direction (a floor looks green, a sphere rainbow). Add a Material for
-real lighting.
+Without a Material component (or with an empty one), a mesh is drawn in solid
+**pink**, the "missing material" colour. Add a Material for real lighting.
 
 ## Camera
 
