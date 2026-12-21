@@ -24,6 +24,7 @@
 #include "Panels/InspectorPanel.hpp"
 #include "Panels/StatsPanel.hpp"
 #include "Panels/ContentBrowserPanel.hpp"
+#include "ProjectManager.hpp"
 
 #include "imgui.h"
 #include "imgui_internal.h"   // DockBuilder* for the first-run default layout
@@ -32,6 +33,7 @@
 #include "stb_image.h"
 
 #include <entt/entt.hpp>
+#include <optional>
 #include <vector>
 #include <string>
 #include <filesystem>
@@ -101,6 +103,13 @@ public:
         m_MeshSpawnSub = OnMessage<MeshSpawnRequestedEvent>([this](const MeshSpawnRequestedEvent& e) {
             OnSpawnMesh(e.MeshSource);
         });
+        m_ProjectSwitchSub = OnMessage<ProjectSwitchRequestedEvent>([this](const ProjectSwitchRequestedEvent& e) {
+            m_PendingProjectSwitch = e.Project;
+        });
+
+        // ---- Project manager (File > New / Open / Open Recent) ----
+        if (auto project = Application::Get().GetProject())
+            m_ProjectManager.RecordOpened(project->GetConfig().RootDirectory);
 
         // ---- Spawn the panels as overlays (they share m_Ctx, talk via the bus) ----
         m_Toolbar        = CreateRef<ToolbarPanel>(m_Ctx);
@@ -126,6 +135,7 @@ public:
         m_SelSub.Reset();
         m_SceneLoadSub.Reset();
         m_MeshSpawnSub.Reset();
+        m_ProjectSwitchSub.Reset();
         m_Ctx = nullptr;
     }
 
@@ -191,6 +201,10 @@ public:
                 if (auto project = Application::Get().GetProject()) project->SaveScene();
                 return false;
             }
+            const bool shift = Input::IsKeyPressed(Key::LeftShift) ||
+                               Input::IsKeyPressed(Key::RightShift);
+            if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
+            if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
             // P toggles play/edit — viewport must be focused so it does not fire while
             // typing in another panel. Routed through the bus like the toolbar.
             if (m_Ctx->ViewportFocused && e.GetKeyCode() == Key::P)
@@ -225,6 +239,8 @@ public:
 
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("File")) {
+                m_ProjectManager.DrawMenuItems();
+                ImGui::Separator();
                 if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
                     if (auto project = Application::Get().GetProject()) project->SaveScene();
                 }
@@ -257,7 +273,11 @@ public:
         ImGui::End();
     }
 
-    virtual void OnImGUIRender() override { DrawExitModal(); }
+    virtual void OnImGUIRender() override {
+        DrawExitModal();
+        DrawSwitchProjectModal();
+        m_ProjectManager.DrawModals();
+    }
     virtual void OnImGUIEnd()    override {}
 
 private:
@@ -297,6 +317,48 @@ private:
             ImGui::SameLine();
             if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 m_ExitRequested = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Project switch confirmation: save / discard / cancel, then relaunch into it
+    // ------------------------------------------------------------------
+    void DrawSwitchProjectModal() {
+        static constexpr const char* kPopup = "Switch Project?";
+        if (!m_PendingProjectSwitch) return;
+
+        if (!ImGui::IsPopupOpen(kPopup))
+            ImGui::OpenPopup(kPopup);
+
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing,
+                                ImVec2(0.5f, 0.5f));
+        if (ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::Text("Open '%s'?", m_PendingProjectSwitch->string().c_str());
+            ImGui::TextUnformatted("The editor restarts into it. Save changes to the scene first?");
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            auto relaunch = [this] {
+                // Absolute: the relaunched editor resolves relative paths against its CWD.
+                const std::string target = fs::absolute(*m_PendingProjectSwitch).string();
+                m_PendingProjectSwitch.reset();
+                ImGui::CloseCurrentPopup();
+                Application::Get().RequestRelaunch({ target });
+            };
+
+            if (ImGui::Button("Save & Open")) {
+                if (auto project = Application::Get().GetProject()) project->SaveScene();
+                relaunch();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Open without Saving")) relaunch();
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                m_PendingProjectSwitch.reset();
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
@@ -639,6 +701,11 @@ private:
     ScopedSubscription m_SelSub;
     ScopedSubscription m_SceneLoadSub;
     ScopedSubscription m_MeshSpawnSub;
+    ScopedSubscription m_ProjectSwitchSub;
+
+    // File > New / Open / Open Recent; a chosen project lands in m_PendingProjectSwitch.
+    ProjectManager          m_ProjectManager;
+    std::optional<fs::path> m_PendingProjectSwitch;
 
     // Input accumulation (OnEvent → OnUpdate).
     float m_LastMouseX  = 0.0f;
