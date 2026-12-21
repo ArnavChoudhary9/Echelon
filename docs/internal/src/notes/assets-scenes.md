@@ -42,6 +42,15 @@ is created in place. `EnsureProjectHasScene` recreates a missing start
 scene **in memory only** and doesn't write an empty file. `StartScene` is
 relative to `Scenes/`, and a legacy `Scenes/` prefix is stripped.
 
+## New projects get a basic pipeline
+
+`Project::Create` writes `Assets/Pipelines/Forward.ehpipeline` (one forward
+pass + depth, identical to Ray's `DefaultForwardDesc()`) **only on create**.
+Deleting it is a supported opt-out: `RayRenderer::TryLoadPipelineAsset` checks
+existence first and logs INFO, avoiding AssetManager's `Source not found`
+error. The path is Ray's convention (`m_PipelinePath`), duplicated in core:
+keep them in sync.
+
 ## Teardown order matters
 
 `~Application`: ImGui shutdown → `LayerStack.Clear()` → drop project + scene →

@@ -12,26 +12,20 @@ cd bin/Debug-linux-x86_64/EchelonEditor
 ./EchelonEditor ~/EchelonProjects/HelloWorld
 ```
 
-The folder doesn't exist yet, so Echelon creates a project there.
+The folder doesn't exist yet, so Echelon creates a project there with an
+**empty scene** and a **basic render pipeline**. The viewport is empty: you're
+looking through the *editor camera*, which belongs to the editor rather than
+the scene. Fly it with Alt + mouse / WASD (see
+[Moving Around](../editor/navigation.md)).
 
-**What you'll see:** a new scene has no camera, so the editor fills it with a
-*demo layout*: a camera, a ground plane, spheres, a cube, a monkey and four
-lights. The demo's materials point at files from the sample project that your
-new project doesn't have, so the objects are drawn in rainbow "surface
-direction" colours by the Flat debug shader.
+## 2. Upgrade the render pipeline (optional, recommended)
 
-For this walkthrough, keep **Camera** and **Sun**, and delete everything else:
-right-click each entity in the Hierarchy and choose **Delete**.
-
-## 2. Add the render pipeline
-
-A new project has no render pipeline, so the renderer falls back to a single
-basic pass with no HDR, bloom or tone mapping. Give it the standard one:
-
-1. Create the folder `Assets/Pipelines/` in your project.
-2. Create `Assets/Pipelines/Forward.ehpipeline` and paste in the 3-pass example
-   from [The Render Pipeline](../rendering/pipeline.md#anatomy).
-3. Restart the editor (Ctrl+S first if you want to keep the deletions).
+New projects get `Assets/Pipelines/Forward.ehpipeline` with the most basic
+pipeline: one pass that draws straight to the screen. It works, but there's no
+HDR, tone mapping or bloom, so PBR materials look darker and highlights clip.
+For the look in the screenshot above, replace the file's contents with the
+3-pass example from [The Render Pipeline](../rendering/pipeline.md#anatomy).
+The change hot-reloads.
 
 ## 3. Add a floor and an object
 
@@ -47,8 +41,8 @@ files on disk.
 
 ## 4. Give it a material
 
-A mesh **without a Material component** is drawn with the Flat debug shader,
-which colours it by surface direction. To give it real lighting:
+A mesh **without a Material component** is drawn in solid pink, the "missing
+material" colour. To give it real lighting:
 
 1. In the **Content Browser**, open `Assets/` and click **+ New → Material**.
    A file named `NewMaterial.ehmaterial` appears.
@@ -62,19 +56,26 @@ Do the same for `Ground` (a second material with Metallic `0`, Roughness `0.8`).
 
 ## 5. Light
 
-The demo **Sun** you kept is a directional light. Select it to tweak it, or add
-your own: **Add Component → Light** on any entity, then set its Rotation (for
-example `-50, -35, 0`) so it shines down at an angle. **Casts Shadows** is on by
-default.
+Create an entity named `Sun`, **Add Component → Light** (Directional by
+default), and set its Rotation to `-50, -35, 0` so it shines down at an angle.
+**Casts Shadows** is on by default.
 
-## 6. Save
+## 6. Add a scene camera
+
+The editor camera only exists in the editor. To see anything in
+[Play Mode](../editor/play-mode.md), the scene needs its own camera: create an
+entity named `Camera`, **Add Component → Camera** (leave **Primary** ticked), and
+set Position `0, 3, 8`, Rotation `-15, 0, 0`. Without one, Play Mode shows a
+black viewport.
+
+## 7. Save
 
 Press **Ctrl+S**. The scene is written to `Scenes/Default.ehscene` in your
 project, and opens again next time.
 
 ## Shortcut: start from the sample project
 
-Instead of steps 1–2, you can copy the sample project from the repository,
+Instead of starting empty, you can copy the sample project from the repository,
 which already has a pipeline, materials and a model (see
 [Projects](../editor/projects.md#creating-a-project)).
 

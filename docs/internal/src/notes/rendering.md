@@ -71,6 +71,20 @@ were inward. Nobody noticed until culling made the ground disappear. All
 primitives (and `Monkey.obj`) are now CCW-out. Shadow, Flat/Error and fullscreen
 pipelines keep `CullMode::None`.
 
+## Missing material = pink
+
+`RenderGraph::Rebuild` uses the renderer's error pipeline (`Error.slang`,
+magenta) both for meshes with no/empty `MaterialComponent` and for materials
+that fail to resolve. `Flat.slang` is now only the fallback if `Error.slang`
+itself fails to load.
+
+## The ImGui pass and FBO 0
+
+`ImGuiManager::EndFrame` clears FBO 0 **only if** the active renderer is in
+offscreen mode (`GetViewportTexture() != nullptr`, i.e. the editor). In a
+standalone app the scene was drawn into FBO 0 during `OnUpdate`, so clearing
+would wipe it.
+
 ## Transparent materials
 
 The transparent variant of a material pipeline forces `DepthWrite = false`

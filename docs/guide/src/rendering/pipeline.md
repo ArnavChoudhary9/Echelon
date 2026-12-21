@@ -6,10 +6,24 @@ How a frame is drawn is described by a text file in your project:
 Assets/Pipelines/Forward.ehpipeline
 ```
 
-The renderer loads **this exact path**. If the file doesn't exist, it falls
-back to a single built-in pass that draws the scene straight to the screen,
-with no HDR, bloom or tone mapping. For the full look in a new project, paste
-the 3-pass example below into that file. (The sample project's own
+The renderer loads **this exact path**. New projects get the **basic
+pipeline** there:
+
+```yaml
+RenderPipeline:
+  resources:
+    - { name: depth, format: D32_FLOAT, size: swapchain }
+  passes:
+    - name: forward
+      type: graphics
+      color:
+        - { resource: "$backbuffer", load: clear, store: store, clear: [0.1, 0.1, 0.12, 1.0] }
+      depth: { resource: depth, load: clear, store: dontcare }
+```
+
+It draws the scene straight to the screen, with no HDR, bloom or tone mapping.
+If you delete the file, the renderer uses an identical built-in version. For
+the full look, replace it with the 3-pass example below. (The sample project's own
 `Forward.ehpipeline` also uses its `Shaders/BloomTint.slang`, so if you copy
 that file, copy the shader too.)
 

@@ -51,10 +51,11 @@ non-existent folder:
 Echelon creates `MyGame.ehproj`, `Scenes/Default.ehscene` and the folders.
 Two things to know about a brand-new project:
 
-- It has **no render pipeline**, so it renders with a basic fallback. Add
-  `Assets/Pipelines/Forward.ehpipeline` (see [The Render Pipeline](../rendering/pipeline.md)).
-- Its scene has **no camera**, so the editor fills it with a demo layout whose
-  materials don't exist in your project (see [Your First Scene](../getting-started/first-scene.md)).
+- Its scene is **empty**, with no camera or lights. The editor views it through its own
+  editor camera; add a scene camera for Play Mode.
+- It gets `Assets/Pipelines/Forward.ehpipeline`, the **basic pipeline** (one
+  pass straight to the screen). Extend it, or delete it to use the identical
+  built-in fallback (see [The Render Pipeline](../rendering/pipeline.md)).
 
 A quick way to start with working examples is to copy the sample project from
 the repository:

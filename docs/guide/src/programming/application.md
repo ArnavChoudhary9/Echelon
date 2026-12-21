@@ -11,7 +11,7 @@ and yours is built the same way.
 - Your logic lives in **layers**. Every frame, each layer gets `OnUpdate(dt)`
   and receives input events through `OnEvent`.
 - An **overlay** is a layer that can also draw Dear ImGui UI. Overlays always
-  sit above normal layers.
+  sit above normal layers, and their UI is drawn on top of your rendered scene.
 - The engine provides `main()`. You provide one function,
   `CreateApplication`, that builds your application.
 
@@ -46,6 +46,12 @@ using namespace Echelon;
 class GameLayer : public Layer {
 public:
     void OnAttach() override {
+        // Without a position and projection the camera sees nothing.
+        m_Camera.SetPerspective(55.0f, 0.1f, 1000.0f);
+        m_Camera.SetViewportSize(1280, 720);
+        m_Camera.SetPosition({ 0.0f, 7.0f, 10.0f });
+        m_Camera.SetRotation({ -30.0f, 0.0f, 0.0f });   // pitch down, degrees
+        Renderer::Get().OnResize(1280, 720);
         ECHELON_LOG_INFO("Game started");
     }
     void OnDetach() override {}
@@ -106,30 +112,6 @@ Scope<Application> CreateApplication(ApplicationCommandLineArgs& args) {
 In a real game you'd use the scene's **Primary** camera (see how the editor
 does it in `EchelonEditor/EditorLayer.hpp`, `RenderScene()`), or position
 `m_Camera` with `SetPosition` / `SetRotation`.
-
-> **Known issue: the screen gets cleared before the UI is drawn.** The engine
-> always starts Dear ImGui, and the UI pass clears the window before drawing.
-> Anything rendered directly to the screen is wiped. Until this is fixed,
-> render **offscreen** and show the result as a full-window image from an
-> overlay, as the editor does:
->
-> ```cpp
-> // once, e.g. in OnAttach:
-> Renderer::Get().GetActive()->SetViewportTarget(true);
->
-> // every frame, in an Overlay's OnImGUIRender():
-> auto tex = Renderer::Get().GetActive()->GetViewportTexture();
-> ImGui::SetNextWindowPos({0, 0});
-> ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-> ImGui::Begin("##game", nullptr, ImGuiWindowFlags_NoDecoration |
->                                 ImGuiWindowFlags_NoBackground);
-> ImGui::Image((ImTextureID)tex->GetNativeHandle(), ImGui::GetContentRegionAvail(),
->              {0, 1}, {1, 0});                  // flip V for OpenGL
-> ImGui::End();
-> ```
->
-> Include `imgui.h` (and `Echelon/ImGui/Panel.hpp` if you want the `Panel`
-> helper base class) in UI code.
 
 ## 3. Build and run it
 

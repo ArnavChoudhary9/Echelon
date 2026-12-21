@@ -14,7 +14,9 @@ Play Mode previews the scene through its **primary camera**.
 
 1. The editor makes a **copy** of the scene and runs that copy.
 2. The view switches from the editor camera to the scene's camera that has
-   **Primary** ticked.
+   **Primary** ticked. If the scene has no primary camera, the viewport goes
+   **black** and shows *No primary camera in scene*. Add a Camera component to
+   an entity to see anything in Play Mode.
 3. On **Stop**, the copy is thrown away and you're back to the scene exactly as
    it was. Changes made during Play are never saved.
 

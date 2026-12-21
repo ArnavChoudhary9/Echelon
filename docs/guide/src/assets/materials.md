@@ -75,5 +75,6 @@ as many numbers as the type has components.
   template, give every parameter a `Default`.
 - **Material shows "unresolved".** The path is wrong or the file failed to parse.
   Check `ECHELON.log`.
-- **Bright magenta/error look.** The material's shader failed to compile. The
+- **Bright magenta/pink.** The object has no material, or the material's shader
+  failed to compile. The
   log has the Slang error.

@@ -24,9 +24,10 @@ Usually a custom shader:
 - Compute shaders must declare an explicit format on storage images
   (`[[vk::image_format("rgba16f")]]`).
 
-### An object is magenta
+### An object is magenta / pink
 
-Its material's shader failed to compile or couldn't be found. The log names
+Either it has **no material** (no Material component, or an empty one), or its
+material's shader failed to compile or couldn't be found. The log names
 the shader and the Slang error. Fix and save; it hot-reloads.
 
 ### An object is invisible or inside-out
