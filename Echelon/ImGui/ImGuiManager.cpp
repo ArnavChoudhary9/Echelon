@@ -2,6 +2,7 @@
 
 #include "Echelon/Platform/Window.hpp"
 #include "Echelon/Core/Log.hpp"
+#include "Echelon/Renderer/RendererService.hpp"
 
 #include "imgui.h"
 #include "backends/imgui_impl_glfw.h"
@@ -92,18 +93,24 @@ namespace Echelon {
 
         ImGui::Render();
 
-        // Composite the UI onto the window's default framebuffer. The engine never
-        // clears FBO 0 (GraphicsAPI::BeginFrame is a no-op) and in editor viewport
-        // mode the scene is rendered into an offscreen texture — so establish a known
-        // background here before drawing the UI over it. A previous pass may have left
-        // the scissor test enabled, which would clip the clear, so disable it first.
+        // Composite the UI onto the window's default framebuffer. When the scene is
+        // rendered offscreen (editor viewport mode) nothing else touches FBO 0
+        // (GraphicsAPI::BeginFrame is a no-op), so clear it to a known background
+        // first. When the scene was drawn straight to FBO 0 (standalone apps), don't
+        // clear — that would wipe it; draw the UI on top instead. A previous pass may
+        // have left the scissor test enabled, which would clip the clear/UI, so
+        // disable it.
         int w = 0, h = 0;
         glfwGetFramebufferSize(m_Window, &w, &h);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, w, h);
         glDisable(GL_SCISSOR_TEST);
-        glClearColor(0.05f, 0.05f, 0.06f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+        RendererAPI* r = Renderer::Get().GetActive();
+        const bool offscreen = !r || r->GetViewportTexture();
+        if (offscreen) {
+            glClearColor(0.05f, 0.05f, 0.06f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
 
         // The OpenGL3 backend saves/restores GL state around this call.
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
