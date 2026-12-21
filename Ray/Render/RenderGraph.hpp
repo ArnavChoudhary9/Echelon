@@ -144,14 +144,12 @@ namespace Echelon {
          * @param scene           The active scene.
          * @param renderer        The owning renderer (material cache builds GPU objects against it).
          * @param cache           Renderer-owned material→GPU cache (pipelines + descriptor sets).
-         * @param defaultPipeline Pipeline used for entities that have no MaterialComponent.
-         * @param errorPipeline   Pipeline used when a material is configured but fails to resolve.
+         * @param errorPipeline   Pink pipeline for meshes with no material or one that fails to resolve.
          * @param scenePass       The scene ("forward") pass material pipelines must be compatible with.
          */
         void Update(const Ref<Scene>& scene,
                     RendererAPI* renderer,
                     RayMaterialCache& cache,
-                    const Ref<Pipeline>& defaultPipeline,
                     const Ref<Pipeline>& errorPipeline,
                     const Ref<RenderPass>& scenePass);
 
@@ -179,7 +177,6 @@ namespace Echelon {
         void Rebuild(const Ref<Scene>& scene,
                      RendererAPI* renderer,
                      RayMaterialCache& cache,
-                     const Ref<Pipeline>& defaultPipeline,
                      const Ref<Pipeline>& errorPipeline,
                      const Ref<RenderPass>& scenePass);
         void SortAndBatch(std::vector<DrawCommand>& opaque);

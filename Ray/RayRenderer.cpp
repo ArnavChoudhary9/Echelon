@@ -1091,8 +1091,7 @@ namespace Echelon {
 
         EnsureUpToDate();
 
-        m_RenderGraph.Update(scene, this, m_MaterialCache,
-                             GetDefaultPipeline(), GetErrorPipeline(), GetScenePass());
+        m_RenderGraph.Update(scene, this, m_MaterialCache, GetErrorPipeline(), GetScenePass());
 
         // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
         // before the main graph, and upload g_Shadows. Runs outside the pass graph since
