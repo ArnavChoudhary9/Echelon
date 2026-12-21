@@ -1,0 +1,114 @@
+# File Format Cheat Sheet
+
+All Echelon files are YAML. Paths inside them are relative to the project's
+`Assets/` folder unless noted.
+
+## `.ehproj`
+
+```yaml
+Project:
+  Name: MyGame
+  StartScene: Default.ehscene     # relative to Scenes/
+```
+
+## `.ehscene`
+
+```yaml
+Scene: Level 1
+Entities:
+  - IDComponent:        { ID: <uuid> }
+    TagComponent:       { Tag: Player }
+    TransformComponent: { Position: [0, 0, 0], Rotation: [0, 0, 0], Scale: [1, 1, 1] }
+    RelationshipComponent: { Parent: ~, Children: [] }
+    MeshComponent:      { MeshSource: Meshes/Player.obj }
+    MaterialComponent:  { MaterialSource: Materials/Player.ehmaterial }
+    CameraComponent:
+      Primary: true
+      FixedAspect: false
+      ProjectionType: 0            # 0 perspective, 1 orthographic
+      FOV: 55
+      NearClip: 0.1
+      FarClip: 1000
+      OrthoSize: 10
+      OrthoNear: -1
+      OrthoFar: 1
+    LightComponent:
+      Type: 0                      # 0 directional, 1 point, 2 spot
+      Color: [1, 1, 1]
+      Intensity: 2.5
+      Range: 10
+      InnerAngle: 25
+      OuterAngle: 35
+      CastsShadows: true
+      ShadowBias: 0.0015
+      Enabled: true
+```
+
+## `.ehmaterial`
+
+```yaml
+Material:
+  Template: PBR.ehmaterialtype
+  Transparent: false
+  Params:
+    BaseColor: { Type: Float4, Value: [1, 1, 1, 1] }
+    Roughness: { Type: Float,  Value: [0.5] }
+  Textures:
+    u_Albedo: Images/Wood.png
+```
+
+## `.ehmaterialtype`
+
+```yaml
+MaterialTemplate:
+  Shader: Shaders/MyShader.slang   # or shader:PBR.slang
+  Cull: Back                       # None | Front | Back | FrontAndBack
+  Winding: CCW                     # CCW | CW
+  DepthTest: true
+  DepthWrite: true
+  Topology: TriangleList           # TriangleList | TriangleStrip | LineList | LineStrip | PointList
+  Params:
+    BaseColor: { Type: Float4, Default: [0.8, 0.8, 0.8, 1], Ui: Color }
+  Textures:
+    u_Albedo: ""
+```
+
+Parameter types: `Float`, `Float2`, `Float3`, `Float4`, `Int`, `Mat4`.
+
+## `.ehpipeline`
+
+```yaml
+RenderPipeline:
+  resources:
+    - { name: hdr, format: RGBA16_FLOAT, size: swapchain, scale: 1.0 }
+    - { name: small, format: RGBA8_UNORM, size: fixed, width: 640, height: 360 }
+  passes:
+    - name: forward
+      type: graphics                # graphics | fullscreen | compute
+      enabled: true
+      samples: 4
+      shader: ""                    # optional override shader for graphics passes
+      color: [ { resource: hdr, load: clear, store: store, clear: [0, 0, 0, 1] } ]
+      depth: { resource: depth, load: clear, store: dontcare, clear: { depth: 1.0, stencil: 0 } }
+    - name: post
+      type: fullscreen
+      shader: Tonemap.slang
+      inputs: [ { resource: hdr, binding: 0 } ]
+      color:  [ { resource: "$backbuffer", load: dontcare, store: store } ]
+    - name: blur
+      type: compute
+      shader: Shaders/Blur.slang
+      inputs:
+        - { resource: hdr,   binding: 0 }
+        - { resource: small, binding: 1, storage: true }
+      groups: [80, 45, 1]
+```
+
+## `.meta`
+
+Written automatically next to every asset. Commit these; don't edit them.
+
+```yaml
+Handle: 6ef0fa11-5a10-4d58-991b-63778d628988
+Type: Material
+```

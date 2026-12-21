@@ -1,0 +1,9 @@
+[book]
+title = "Echelon Internals"
+authors = ["Echelon contributors"]
+language = "en"
+src = "src"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"

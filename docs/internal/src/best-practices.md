@@ -137,9 +137,8 @@ This document outlines best practices for building and maintaining a **modular C
 * Maintain:
 
   * `README.md` → project overview
-  * `PRD.md` → product requirements
-  * `BestPractices.md` → coding/build guidelines
-  * `docs/` → subsystem-level design notes
+  * `docs/guide/` → User Guide (mdBook): how to *use* the engine
+  * `docs/internal/` → this Internals book: PRD, board, best practices, engineering notes
 * Use Doxygen-compatible comments for API docs.
 
 ---
@@ -152,16 +151,9 @@ This document outlines best practices for building and maintaining a **modular C
 
 ---
 
-## Roadmap Reminder
+## Roadmap
 
-* **Done**: Core loop, Events, Logging, Instrumentation, OpenGL back-end,
-  entt-based ECS + scene graph, YAML scene serialization, UUID asset system with
-  hot-reload, Slang→SPIR-V shaders with reflection-driven materials, RenderGraph
-  (sort + batch), runtime-loaded renderer plugins, **textures (stb_image importer +
-  sampler binding)**.
-* **In progress / next**: lighting (Blinn-Phong → PBR), multipass render graph
-  (shadow maps, post-processing), editor UI panels (ImGui).
-* **Future**: Vulkan back-end, physics, audio, scripting.
+Status lives on the [Board](board.md). Update it instead of duplicating a roadmap here.
 
 ---
 

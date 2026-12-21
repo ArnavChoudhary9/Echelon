@@ -1,0 +1,91 @@
+# Rendering & GPU Portability
+
+## NVIDIA: attributeless fullscreen draws produce no fragments
+
+Fullscreen passes originally drew 3 vertices from `SV_VertexID` with an empty
+VAO. That works on Mesa/AMD and draws **nothing** on NVIDIA's GL driver, so the
+whole screen went black because tonemap/IBL output nothing.
+
+**Rule:** every fullscreen vertex shader takes `float3 Position : POSITION`, and
+`RayRenderer` binds `m_FullscreenVBO` (3 verts: `(-1,-1) (3,-1) (-1,3)`) before
+`Draw(3)`. This applies to Tonemap, the IBL shaders (`IblCommon.IblFullscreenVS`,
+Sky, IrradianceConv, Prefilter, BrdfLUT) and any project fullscreen shader.
+
+## NVIDIA: `imageStore` into a format-Unknown image is a silent no-op
+
+`RWTexture2D<float4>` without a format qualifier writes garbage/nothing on
+NVIDIA. **Rule:** storage images carry `[[vk::image_format("rgba16f")]]`
+matching the resource. Tonemap also NaN-guards its bloom sample.
+
+## How these were diagnosed
+
+`apitrace trace` on the NVIDIA GPU (`__NV_PRIME_RENDER_OFFLOAD=1
+__GLX_VENDOR_LIBRARY_NAME=nvidia`), then `apitrace dump-images -m` to
+inspect FBO attachments. apitrace's backbuffer snapshot is unreliable for this
+app. A temporary `glReadPixels`→PPM in `OpenGLGraphicsAPI::EndFrame` was the
+dependable capture.
+
+## Shadows and IBL live outside the pass graph
+
+The number of shadow casters changes every frame, and IBL is computed once. So
+`RayRenderer::RenderShadowMaps()` runs before `m_PassGraph.Execute`, and
+`PrecomputeIBL()` runs once in `CreateDefaultResources`. Neither appears in
+`.ehpipeline`. There is **one caster per light type** (first eligible dir/spot/point).
+The point shadow is a depth cube storing *world distance / far* in R32F, which
+is why point-light bias is in world units (~0.05).
+
+## Pass graph: single writer per resource
+
+`RenderPassGraph` sorts passes topologically (Kahn) from read/write sets, so a
+resource may have only **one producer**. A compute pass's `storage: true`
+input counts as an *output*: it becomes a standalone storage texture and gives
+later readers a real dependency edge. This is why `BloomTint` writes a new
+`bloomGraded` instead of editing `bloom` in place.
+
+## MSAA
+
+`samples: N` builds a multisampled render FBO (renderbuffers) plus a
+single-sample resolve FBO. `EndRenderPass` auto-resolves with
+`glBlitFramebuffer`. MSAA **depth** is a renderbuffer and can't be sampled
+later. The backbuffer is always single-sample.
+
+## Slang doesn't strip unused system bindings
+
+Every shader that does `import Ray` reflects *all* system UBOs and samplers
+(~6 each), even `Flat.slang`. This is harmless: `IsSystemUniformName` /
+`IsSystemSamplerName` exclude them from the material block, and
+`BindSystemConstants` binds them globally. Don't "optimise" by assuming
+unused system blocks vanish.
+
+## Fullscreen inputs bind at the *authored* binding
+
+`ExecuteFullscreenPass` binds each `.ehpipeline` input at its `binding:`
+value, not at reflection order, because Slang may reorder samplers. Shaders
+should declare `[[vk::binding(N, 0)]]` explicitly.
+
+## Back-face culling and winding
+
+Culling is enabled only on scene-mesh pipelines (CCW = front). The primitives
+were once wound inconsistently: the cube was CCW-out, while the plane and sphere
+were inward. Nobody noticed until culling made the ground disappear. All
+primitives (and `Monkey.obj`) are now CCW-out. Shadow, Flat/Error and fullscreen
+pipelines keep `CullMode::None`.
+
+## Transparent materials
+
+The transparent variant of a material pipeline forces `DepthWrite = false`
+and alpha blending regardless of the template, and `RenderGraph` draws those
+batches back-to-front after opaque ones (`SortTransparent(cameraPos)`).
+
+## Material param fallback
+
+`Material.cpp` resolves a missing instance param to the template's `Default`.
+UBO members that neither provides are zero, and a zero `BaseColor` or
+`Occlusion` renders black.
+
+## Shader name resolution order
+
+`RayRenderer::LoadShaderAsset(name)`: a bare name that exists in
+`<exe>/Shaders/` → built-in. Otherwise `AssetManager::GetHandle(name)`:
+primitive name → `shader:` prefix (= `<exe>/Shaders/`) → path relative to the
+project's `Assets/` → absolute path.

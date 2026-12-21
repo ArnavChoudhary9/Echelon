@@ -1,0 +1,36 @@
+# Textures
+
+Supported formats: `.png`, `.jpg`/`.jpeg`, `.tga`, `.bmp`, `.psd`, `.gif`,
+`.hdr`. Textures get mipmaps automatically.
+
+## Putting a texture on an object
+
+1. Copy the image under `Assets/`, for example `Assets/Images/Wood.png`.
+2. Select the object and look at its **Material** component in the Inspector.
+3. Drag `Wood.png` from the Content Browser onto the **u_Albedo** texture slot.
+4. Set the **UseAlbedoMap** parameter to `1`.
+5. Click **Save Material**.
+
+Each texture slot of the PBR material has a matching *Use…Map* switch. The
+switch is what tells the shader to read the slot, so it must be `1`:
+
+| Slot           | Switch             | Contents |
+| -------------- | ------------------ | -------- |
+| `u_Albedo`     | `UseAlbedoMap`     | Base colour (RGB) |
+| `u_Normal`     | `UseNormalMap`     | Tangent-space normal map |
+| `u_MetalRough` | `UseMetalRoughMap` | glTF-style ORM: R = occlusion, G = roughness, B = metallic |
+| `u_Emissive`   | `UseEmissiveMap`   | Emitted light (RGB) |
+
+## Colour vs. data textures
+
+Colour images (albedo, emissive) must be decoded from sRGB, while data images
+(normals, roughness, masks) must not. Echelon decides **from the file name**.
+A file is treated as linear **data** if its name contains any of:
+
+`normal`, `_norm`, `_nrm`, `_n.`, `roughness`, `_rough`, `_r.`, `metallic`,
+`metalness`, `_metal`, `_m.`, `specular`, `_spec`, `_ao`, `occlusion`, `height`,
+`_disp`, `displacement`, `bump`, `mask`, `_data`, `_linear`, `_orm`
+
+Everything else is treated as **sRGB colour**. Name your files accordingly, for
+example `Brick_Albedo.png`, `Brick_Normal.png` and `Brick_ORM.png`. If a normal
+map makes lighting look odd, check that its name matches one of these.

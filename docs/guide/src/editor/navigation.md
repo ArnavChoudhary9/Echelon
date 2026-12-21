@@ -1,0 +1,39 @@
+# Moving Around and Shortcuts
+
+## Flying the editor camera
+
+The editor camera only moves while **camera mode** is active:
+
+- **Hold Left Alt**, or
+- press **`` ` ``** (backtick) with the viewport focused to toggle **free
+  camera**, which keeps camera mode on without holding Alt. The *Free Camera*
+  checkbox in the Stats panel does the same thing.
+
+While camera mode is active:
+
+| Input                    | Action |
+| ------------------------ | ------ |
+| Left mouse drag          | Look around |
+| Middle mouse drag        | Pan |
+| Mouse wheel              | Move forward / back |
+| `W` `A` `S` `D`          | Fly forward / left / back / right |
+| `E` / `Q`                | Fly up / down |
+| Hold `Shift`             | Move 4× faster |
+
+When camera mode is **off**, a left click in the viewport **selects** the
+object under the cursor.
+
+## Keyboard shortcuts
+
+| Shortcut        | Where              | Action |
+| --------------- | ------------------ | ------ |
+| `Ctrl+S`        | anywhere           | Save the current scene |
+| `P`             | viewport focused   | Toggle Play / Stop |
+| `` ` ``         | viewport focused   | Toggle free camera |
+| `Esc`           | exit dialog        | Cancel exit |
+
+## Panel layout
+
+Panels dock anywhere. Drag a tab to move it, and drag the splitters to resize.
+The layout is stored in `imgui.ini` next to the executable. Delete that file to
+get the default layout back, or copy it between machines to share a layout.

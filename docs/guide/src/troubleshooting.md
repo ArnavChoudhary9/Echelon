@@ -1,0 +1,59 @@
+# Troubleshooting
+
+Always check `ECHELON.log` next to the executable first.
+
+### The viewport is tiny or missing
+
+The default layout expects a large window. Maximize the editor window, drag
+the panel splitters, or delete `imgui.ini` next to the executable to reset the
+layout.
+
+### "Failed to load DLL" / renderer fails to load at startup
+
+The renderer library next to the editor may be incomplete. This happens if
+`make -j` copies `libRay.so` while it's still being linked. Rebuild without
+`-j` (the build scripts do this), or copy
+`bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/` by hand.
+
+### Everything is black on an NVIDIA GPU, but works on AMD/Intel
+
+Usually a custom shader:
+
+- Fullscreen shaders must take `float3 Position : POSITION` as input (see
+  [Writing Shaders](rendering/shaders.md#fullscreen-shaders)).
+- Compute shaders must declare an explicit format on storage images
+  (`[[vk::image_format("rgba16f")]]`).
+
+### An object is magenta
+
+Its material's shader failed to compile or couldn't be found. The log names
+the shader and the Slang error. Fix and save; it hot-reloads.
+
+### An object is invisible or inside-out
+
+- The mesh's faces may be wound clockwise. Back faces are culled, so re-export
+  with counter-clockwise front faces, or use a template with `Cull: None`.
+- The Mesh field may say **unresolved**: check the path, which is relative to
+  `Assets/`.
+
+### My changes were lost
+
+Echelon only saves the scene when you press **Ctrl+S** or choose **Save & Exit**.
+Changes made during Play Mode are always discarded on Stop. If the process is
+killed (crash, `kill -9`, closing the terminal), nothing is saved.
+
+### Material edits don't stick
+
+Editing parameters in the Inspector changes the material in memory. Click
+**Save Material** to write it to the `.ehmaterial` file.
+
+### A texture looks washed out, or a normal map lights wrongly
+
+Colour vs. data is decided by file name. See
+[Textures](assets/textures.md#colour-vs-data-textures).
+
+### Slang download fails during the build
+
+`scripts/setup.py` needs network access the first time. If you're offline,
+download the Slang release archive elsewhere and run
+`python3 scripts/setup.py --archive /path/to/slang-archive`.

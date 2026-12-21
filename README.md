@@ -144,12 +144,19 @@ without any environment variable changes. The copy logic lives in reusable helpe
 `Dependencies.lua` (`SlangRuntimeCopy`, `CopyShaders`, `CopyGlob`), so it is not duplicated
 per platform and picks up new files by glob.
 
+## Documentation
+
+- **User Guide**: how to build, use and program the engine: `mdbook serve docs/guide`
+- **Internals book**: PRD, Kanban board, best practices, engineering notes: `mdbook serve docs/internal`
+
+Install mdBook with `cargo install mdbook` (or your package manager).
+
 ## Project structure
 
 ```text
 Echelon/
 ├── scripts/            build.sh / build.bat (cross-platform) + setup.py (fetches Slang)
-├── docs/               PRD, best practices, TODO
+├── docs/               guide/ (User Guide) + internal/ (Internals book), both mdBook
 ├── Echelon/            Engine core (shared library)
 │   ├── Application/
 │   ├── GraphicsAPI/    Abstract GPU abstraction layer

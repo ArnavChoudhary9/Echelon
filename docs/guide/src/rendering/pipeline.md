@@ -1,0 +1,160 @@
+# The Render Pipeline (.ehpipeline)
+
+How a frame is drawn is described by a text file in your project:
+
+```text
+Assets/Pipelines/Forward.ehpipeline
+```
+
+The renderer loads **this exact path**. If the file doesn't exist, it falls
+back to a single built-in pass that draws the scene straight to the screen,
+with no HDR, bloom or tone mapping. For the full look in a new project, paste
+the 3-pass example below into that file. (The sample project's own
+`Forward.ehpipeline` also uses its `Shaders/BloomTint.slang`, so if you copy
+that file, copy the shader too.)
+
+Edits hot-reload: save the file and the pipeline rebuilds immediately.
+
+## Anatomy
+
+A pipeline has two lists:
+
+- **resources**: named textures that passes render into or read from.
+- **passes**: the steps of the frame. Each pass reads some resources and
+  writes others.
+
+You don't have to list passes in execution order. Echelon works out the order
+from what each pass reads and writes.
+
+```yaml
+RenderPipeline:
+  resources:
+    - { name: hdr,   format: RGBA16_FLOAT, size: swapchain }
+    - { name: depth, format: D32_FLOAT,    size: swapchain }
+    - { name: bloom, format: RGBA16_FLOAT, size: fixed, width: 640, height: 360 }
+  passes:
+    - name: forward                     # 1. draw the scene in HDR
+      type: graphics
+      samples: 4
+      color:
+        - { resource: hdr, load: clear, store: store, clear: [0.02, 0.03, 0.05, 1.0] }
+      depth: { resource: depth, load: clear, store: dontcare }
+
+    - name: bloom                       # 2. glow from bright pixels
+      type: compute
+      shader: Bloom.slang
+      inputs:
+        - { resource: hdr,   binding: 0 }
+        - { resource: bloom, binding: 1, storage: true }
+      groups: [80, 45, 1]
+
+    - name: tonemap                     # 3. combine + tone map to the screen
+      type: fullscreen
+      shader: Tonemap.slang
+      inputs:
+        - { resource: hdr,   binding: 0 }
+        - { resource: bloom, binding: 1 }
+      color:
+        - { resource: "$backbuffer", load: dontcare, store: store }
+```
+
+## Resources
+
+| Key      | Values | Meaning |
+| -------- | ------ | ------- |
+| `name`   | any identifier | How passes refer to it |
+| `format` | see below | Pixel format |
+| `size`   | `swapchain` (default) or `fixed` | Follow the viewport size, or use a fixed size |
+| `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution) |
+| `width`, `height` | integers | For `fixed` size |
+
+**Formats** (case-insensitive): `RGBA8_UNORM`/`rgba8`, `RGBA8_SRGB`,
+`BGRA8_UNORM`, `BGRA8_SRGB`, `RGBA16_FLOAT`/`rgba16f`, `RGBA32_FLOAT`/`rgba32f`,
+`R8_UNORM`, `RG8_UNORM`, `R16_FLOAT`, `RG16_FLOAT`, `R32_FLOAT`, `RG32_FLOAT`,
+and depth formats `D16_UNORM`, `D24_UNORM_S8_UINT`, `D32_FLOAT`,
+`D32_FLOAT_S8_UINT`.
+
+The special name **`$backbuffer`** is the screen (or the editor viewport). You
+don't declare it.
+
+## Passes
+
+| Key       | Applies to | Meaning |
+| --------- | ---------- | ------- |
+| `name`    | all        | Unique name |
+| `type`    | all        | `graphics`, `fullscreen` or `compute` |
+| `enabled` | all        | `false` to switch the pass off (default `true`) |
+| `shader`  | fullscreen, compute, optional for graphics | Shader to run |
+| `samples` | graphics   | MSAA sample count (default 1) |
+| `color`   | graphics, fullscreen | List of colour outputs |
+| `depth`   | graphics   | Depth output |
+| `inputs`  | fullscreen, compute | Textures the shader reads (or, for compute, writes) |
+| `groups`  | compute    | Dispatch size `[x, y, z]` in thread groups |
+
+### Pass types
+
+- **graphics**: draws every mesh in the scene with its own material. If you
+  give it a `shader`, every mesh is drawn with **that** shader instead, which
+  is useful for depth-only, normals or ID passes.
+- **fullscreen**: runs a shader once over the whole output, for post-processing.
+- **compute**: runs a compute shader. Mark the input it writes with
+  `storage: true`.
+
+### Outputs (`color` / `depth`)
+
+| Key        | Values | Meaning |
+| ---------- | ------ | ------- |
+| `resource` | resource name or `$backbuffer` | Where to write |
+| `load`     | `clear` (default), `load`, `dontcare` | What to do with old contents |
+| `store`    | `store` (default), `dontcare` | Keep the result for later passes? |
+| `clear`    | colour: `[r, g, b, a]`. depth: `{ depth: 1.0, stencil: 0 }` | Clear value |
+
+### Inputs
+
+| Key        | Meaning |
+| ---------- | ------- |
+| `resource` | Resource to read |
+| `binding`  | Shader binding slot it is bound to |
+| `storage`  | Compute only: bind as a writable image. This pass becomes the resource's writer |
+
+## Rules
+
+- **One writer per resource.** Two passes can't both write the same resource.
+  To modify an image, read it and write a *new* resource (see the
+  example below).
+- MSAA depth can't be read by later passes.
+- A compute pass's `groups` must cover the output. With `[numthreads(8, 8, 1)]`
+  and a 640×360 target that's `[80, 45, 1]`. For `swapchain`-sized targets
+  pick groups big enough for the largest window you expect, and make the
+  shader return early for out-of-range pixels.
+
+## Shader names in passes
+
+- A **bare name** such as `Bloom.slang` or `Tonemap.slang` refers to a shader
+  shipped with the renderer (in the `Shaders/` folder next to the executable).
+- A **path** such as `Shaders/BloomTint.slang` refers to a file in your
+  project's `Assets/`. These hot-reload.
+
+## Example: add your own colour-grading step
+
+`DefaultProject` ships this exact example. Add a resource for the graded
+result:
+
+```yaml
+    - { name: bloomGraded, format: RGBA16_FLOAT, size: fixed, width: 640, height: 360 }
+```
+
+Add a compute pass that reads `bloom` and writes `bloomGraded`:
+
+```yaml
+    - name: bloomtint
+      type: compute
+      shader: Shaders/BloomTint.slang
+      inputs:
+        - { resource: bloom,       binding: 0 }
+        - { resource: bloomGraded, binding: 1, storage: true }
+      groups: [80, 45, 1]
+```
+
+Point the tonemap pass at the new resource (`- { resource: bloomGraded, binding: 1 }`).
+The shader itself is shown in [Writing Shaders](shaders.md#compute-shaders).
