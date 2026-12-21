@@ -6,8 +6,28 @@ How a frame is drawn is described by a text file in your project:
 Assets/Pipelines/Forward.ehpipeline
 ```
 
-The renderer loads **this exact path**. New projects get the **basic
-pipeline** there:
+The renderer loads **this exact path**. If the file is missing, it falls back
+to a built-in copy of the Basic preset (below).
+
+## Pipeline presets
+
+The New Project dialog copies one of these into `Forward.ehpipeline`:
+
+| Preset | What you get |
+| ------ | ------------ |
+| **None** | No passes at all. The viewport is black until you write your own pipeline. For people who want to build rendering from scratch. |
+| **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping. |
+| **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
+
+The presets are plain files in `Templates/Pipelines/` next to the editor
+executable (source: `Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
+there and it appears in the dialog; its leading `#` comment lines become the
+description.
+
+A pipeline with **no passes** is valid and draws nothing (black). Only a
+*missing* file, or one that fails to parse or compile, falls back to Basic.
+
+The Basic preset looks like this:
 
 ```yaml
 RenderPipeline:

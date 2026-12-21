@@ -41,21 +41,43 @@ To change which scene opens first, edit `StartScene`.
 
 ## Creating a project
 
-There is no *New Project* dialog yet. Point the editor at an empty or
-non-existent folder:
+**File → New Project…** (`Ctrl+Shift+N`) opens the New Project dialog:
+
+| Field    | Meaning |
+| -------- | ------- |
+| Name     | The project's name. A folder with this name is created inside *Location*. |
+| Location | The parent folder. **Browse…** opens your system's folder picker, or type the path. |
+| Pipeline | The starting render pipeline: **None**, **Basic** (default) or **HDR**. See [Pipeline presets](../rendering/pipeline.md#pipeline-presets). |
+
+The line under the fields shows the folder that will be created, or why it
+can't be (empty name, missing location, folder not empty, a project already
+there). **Create** builds the project, then asks whether to save your current
+scene, and the editor **restarts into the new project**.
+
+You can also skip the dialog and point the editor at an empty or non-existent
+folder; that creates a project with the Basic pipeline:
 
 ```bash
 ./EchelonEditor /path/to/MyGame
 ```
 
-Echelon creates `MyGame.ehproj`, `Scenes/Default.ehscene` and the folders.
-Two things to know about a brand-new project:
+Either way, a brand-new project has:
 
-- Its scene is **empty**, with no camera or lights. The editor views it through its own
+- An **empty** scene, with no camera or lights. The editor views it through its own
   editor camera; add a scene camera for Play Mode.
-- It gets `Assets/Pipelines/Forward.ehpipeline`, the **basic pipeline** (one
-  pass straight to the screen). Extend it, or delete it to use the identical
-  built-in fallback (see [The Render Pipeline](../rendering/pipeline.md)).
+- `Assets/Pipelines/Forward.ehpipeline`, copied from the preset you picked.
+  Edit it freely (see [The Render Pipeline](../rendering/pipeline.md)).
+
+## Opening a project
+
+- **File → Open Project…** (`Ctrl+O`): pick the project's `.ehproj` file.
+- **File → Open Recent**: the last 10 projects you opened, newest first. The
+  current project is greyed out; **Clear Recent** empties the list. The list is
+  stored in `~/.config/Echelon/recent.yaml` (or `$XDG_CONFIG_HOME/Echelon/`).
+- From a terminal: `./EchelonEditor /path/to/MyGame` (the folder or its `.ehproj`).
+
+Opening another project **restarts the editor** after asking whether to save
+the current scene, so nothing from the old project stays loaded.
 
 A quick way to start with working examples is to copy the sample project from
 the repository:

@@ -55,6 +55,16 @@ copy of `DefaultProject` is never refreshed from source. Delete it to reseed.
 `ECHELON_DEFAULT_GRAPHICS_BACKEND_<NAME>`. `GraphicsAPI.cpp` has a hard
 `#error` if none is set.
 
+## Vendored D-Bus headers (file dialogs)
+
+`Vendor/nfd` (nativefiledialog-extended, submodule) is built as a static lib
+with its **portal** backend on Linux. That needs `<dbus/dbus.h>` at compile
+time only, so the public headers from dbus-1.14.10 are committed in
+`Vendor/dbus/include` with a hand-written `dbus-arch-deps.h`; the engine links
+`-l:libdbus-1.so.3` (the runtime soname, because the unversioned dev symlink
+may be absent). `NFD_PORTAL` must be defined for **both** the nfd lib and the
+engine: it changes struct layouts in `nfd.h`.
+
 ## Warnings
 
 A clean Debug build has 4 warnings, all inside the vendored
