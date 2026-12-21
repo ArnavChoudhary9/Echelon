@@ -83,6 +83,7 @@ struct EditorContext {
     bool IsPlaying    = false;
     bool IsPaused     = false;
     bool StepOneFrame = false;
+    bool NoSceneCamera = false; // playing with no Primary camera → viewport shows black
 
     // Selection (registry-specific handle into ActiveScene)
     entt::entity Selection{ entt::null };
