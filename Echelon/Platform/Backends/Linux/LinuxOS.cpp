@@ -27,8 +27,11 @@ namespace Echelon::OS {
     }
 
     bool Relaunch(const std::vector<std::string>& args) {
+        // argv[0] = the real binary path (keeps ps / logs readable); exec via /proc/self/exe.
+        std::error_code ec;
+        const std::string self = fs::read_symlink("/proc/self/exe", ec).string();
         std::vector<char*> argv;
-        argv.push_back(const_cast<char*>("/proc/self/exe"));
+        argv.push_back(const_cast<char*>(ec ? "/proc/self/exe" : self.c_str()));
         for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
         argv.push_back(nullptr);
 

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cfloat>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -64,8 +65,9 @@ public:
     /** @brief Popups + picker polling; call every frame at the root ImGui ID stack. */
     void DrawModals() {
         PollPick();
+        m_MessageDrawn = false;
         DrawNewProjectModal();
-        m_Message.Draw();
+        if (!m_MessageDrawn) m_Message.Draw();
     }
 
 private:
@@ -128,8 +130,11 @@ private:
 
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing,
                                 ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 34.0f, 0.0f), ImGuiCond_Appearing);
-        if (!ImGui::BeginPopupModal(kNewPopup, nullptr, ImGuiWindowFlags_NoSavedSettings))
+        // Fixed width, height grows with the (wrapped) preset description.
+        const float width = ImGui::GetFontSize() * 34.0f;
+        ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, FLT_MAX));
+        if (!ImGui::BeginPopupModal(kNewPopup, nullptr,
+                                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
             return;
 
         const float labelW = ImGui::GetFontSize() * 6.0f;
@@ -173,7 +178,7 @@ private:
         if (!m_Templates.empty() && !m_Templates[m_TemplateIndex].Description.empty()) {
             ImGui::Dummy(ImVec2(labelW - ImGui::GetStyle().ItemSpacing.x, 0.0f));
             ImGui::SameLine();
-            ImGui::PushTextWrapPos(0.0f);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
             ImGui::TextDisabled("%s", m_Templates[m_TemplateIndex].Description.c_str());
             ImGui::PopTextWrapPos();
         }
@@ -197,6 +202,10 @@ private:
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
             ImGui::CloseCurrentPopup();
+
+        // Nested inside this modal: opening it at the root would close the form.
+        m_Message.Draw();
+        m_MessageDrawn = true;
 
         ImGui::EndPopup();
     }
@@ -235,7 +244,7 @@ private:
     // ------------------------------------------------------------------
     struct Template {
         std::string Name;          // file stem, e.g. "HDR"
-        std::string Description;   // first '#' comment line of the file
+        std::string Description;   // the file's leading '#' comment lines, joined
         fs::path    Path;
     };
 
@@ -251,10 +260,12 @@ private:
             if (e.path().extension() != ".ehpipeline") continue;
             Template t{ e.path().stem().string(), {}, e.path() };
             std::ifstream in(e.path());
-            std::string line;
-            if (std::getline(in, line) && line.rfind('#', 0) == 0)
-                t.Description = line.substr(line.find_first_not_of("# ") == std::string::npos
-                                                ? line.size() : line.find_first_not_of("# "));
+            for (std::string line; std::getline(in, line) && line.rfind('#', 0) == 0;) {
+                const size_t text = line.find_first_not_of("# ");
+                if (text == std::string::npos) continue;
+                if (!t.Description.empty()) t.Description += ' ';
+                t.Description += line.substr(text);
+            }
             m_Templates.push_back(std::move(t));
         }
         // None → Basic → HDR reads as "least to most"; unknown presets go last, by name.
@@ -295,6 +306,7 @@ private:
     std::shared_ptr<Pick> m_Pick;
 
     bool                  m_OpenNewPopup = false;
+    bool                  m_MessageDrawn = false;
     char                  m_Name[128]     = {};
     char                  m_Location[1024] = {};
     std::vector<Template> m_Templates;

@@ -350,14 +350,14 @@ private:
                 Application::Get().RequestRelaunch({ target });
             };
 
-            if (ImGui::Button("Save & Open", ImVec2(150, 0))) {
+            if (ImGui::Button("Save & Open")) {
                 if (auto project = Application::Get().GetProject()) project->SaveScene();
                 relaunch();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Open without Saving", ImVec2(190, 0))) relaunch();
+            if (ImGui::Button("Open without Saving")) relaunch();
             ImGui::SameLine();
-            if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 m_PendingProjectSwitch.reset();
                 ImGui::CloseCurrentPopup();
             }
