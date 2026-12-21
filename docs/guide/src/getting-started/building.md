@@ -19,6 +19,11 @@ compile everything.
 On Fedora the equivalents are `gcc-c++ make python3 libX11-devel libXrandr-devel
 libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel`.
 
+No other packages are needed: the file dialogs use the desktop's
+*xdg-desktop-portal* over D-Bus, and the D-Bus headers ship in `Vendor/dbus`.
+At runtime that needs `libdbus-1.so.3` (present on every desktop Linux) and a
+running portal (standard on GNOME and KDE).
+
 You also need a GPU driver that supports **OpenGL 4.6**. Mesa (AMD/Intel) and
 the NVIDIA proprietary driver both work.
 

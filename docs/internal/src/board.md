@@ -40,7 +40,8 @@ link to a note or file when more context is needed.
 - Fix material: the old TODO card just said "fixing material". Needs a clearer description
 
 **Editor**
-- New Project / Open Project dialogs (today: pass a path on the command line)
+- Debug console panel: route `MessageModal` errors (project manager) and log output there
+- Startup project hub (new/open/recent) when launched without a project
 - New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
 - Transform gizmos in the viewport
 - Undo / redo
@@ -50,6 +51,9 @@ link to a note or file when more context is needed.
 **Tooling**
 - Build system overhaul. The old TODO said "new build system", but premake was kept on 2026-08-25; decide whether this card is still wanted
 - Windows build verification (scripts exist, untested)
+- Windows/macOS `OS` backends: `GetUserConfigDir` + `Relaunch` are stubs (`Platform/Backends/{Windows,MacOS}/*OS.cpp`); NFD itself already supports both
+- Basic pipeline is defined twice (inline in `Project.cpp` and `Ray/Templates/Pipelines/Basic.ehpipeline`): keep in sync or dedupe
+- `RenderPassGraph::IsValid()` still means "has ≥1 pass" though zero-pass pipelines are now valid; unused, fix or remove
 - Automated tests (none exist)
 - Commit `.meta` files for `DefaultProject` assets
 
@@ -59,6 +63,11 @@ link to a note or file when more context is needed.
 decoupling (2026-08-25).*
 
 ## ✅ Done
+
+- **2026-12-21 project manager** (merged into `dev`):
+  - `feat/platform-dialogs`: `Platform/FileDialog` (pick folder / open / save) on nativefiledialog-extended (portal backend, vendored D-Bus headers, no -devel package); `Platform/OS` (user config dir, relaunch after clean shutdown)
+  - `feat/pipeline-presets`: None/Basic/HDR templates shipped beside the exe; `Project::Create(dir, name, template)`; zero-pass pipelines render black instead of silently falling back
+  - `feat/project-manager-ui`: File → New Project / Open Project / Open Recent, switch = save prompt + relaunch
 
 - **2026-12-21 bug-fix batch** (branches merged into `dev`):
   - `fix/empty-scene`: camera-less scenes are no longer filled with demo entities; empty scenes are fine

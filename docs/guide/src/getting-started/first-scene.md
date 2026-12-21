@@ -7,25 +7,28 @@ end result looks like this (a metallic PBR ball and a custom toon-shaded ball):
 
 ## 1. Create a project
 
-```bash
-cd bin/Debug-linux-x86_64/EchelonEditor
-./EchelonEditor ~/EchelonProjects/HelloWorld
-```
+Start the editor (it opens the sample project), then choose
+**File → New Project…**:
 
-The folder doesn't exist yet, so Echelon creates a project there with an
-**empty scene** and a **basic render pipeline**. The viewport is empty: you're
+- **Name**: `HelloWorld`
+- **Location**: any folder, e.g. your home folder (**Browse…** opens the folder picker)
+- **Pipeline**: **HDR**, for the tone-mapped, bloomy look in the screenshot above.
+  (Basic is simpler but darker, with no HDR; None draws nothing until you write a pipeline.)
+
+Click **Create**, then **Open without Saving**. The editor restarts into the new project,
+which has an **empty scene**. The viewport shows only the background: you're
 looking through the *editor camera*, which belongs to the editor rather than
 the scene. Fly it with Alt + mouse / WASD (see
 [Moving Around](../editor/navigation.md)).
 
-## 2. Upgrade the render pipeline (optional, recommended)
+> From a terminal, `./EchelonEditor ~/HelloWorld` also creates a project
+> (with the Basic pipeline). See [Projects](../editor/projects.md).
 
-New projects get `Assets/Pipelines/Forward.ehpipeline` with the most basic
-pipeline: one pass that draws straight to the screen. It works, but there's no
-HDR, tone mapping or bloom, so PBR materials look darker and highlights clip.
-For the look in the screenshot above, replace the file's contents with the
-3-pass example from [The Render Pipeline](../rendering/pipeline.md#anatomy).
-The change hot-reloads.
+## 2. Change the pipeline later (optional)
+
+The pipeline lives in `Assets/Pipelines/Forward.ehpipeline` and hot-reloads on
+save. To switch an existing project from Basic to HDR, paste the 3-pass example
+from [The Render Pipeline](../rendering/pipeline.md#anatomy) into it.
 
 ## 3. Add a floor and an object
 

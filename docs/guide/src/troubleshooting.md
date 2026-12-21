@@ -24,6 +24,14 @@ Usually a custom shader:
 - Compute shaders must declare an explicit format on storage images
   (`[[vk::image_format("rgba16f")]]`).
 
+### "File dialog unavailable" when clicking Browse… or Open Project
+
+The system file picker couldn't start. On Linux it comes from
+*xdg-desktop-portal*; minimal window managers may not run one (install
+`xdg-desktop-portal-gtk` or `-kde`). Meanwhile, type the path into the
+Location field, or open a project from a terminal with
+`./EchelonEditor /path/to/project`.
+
 ### An object is magenta / pink
 
 Either it has **no material** (no Material component, or an empty one), or its

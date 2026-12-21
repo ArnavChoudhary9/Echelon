@@ -27,6 +27,24 @@ and sets `EditorContext::NoSceneCamera`, and the viewport panel draws black
 instead of the (stale) viewport texture. The editor no longer injects demo
 entities into camera-less scenes.
 
+## Project manager = relaunch, never hot-swap
+
+`ProjectManager.hpp` (New / Open / Open Recent) only *publishes*
+`ProjectSwitchRequestedEvent`. `EditorLayer` shows the save/discard/cancel
+prompt and calls `Application::RequestRelaunch({absPath})`; `EntryPoint.cpp`
+copies the args, destroys the app and logger, then `OS::Relaunch` execs the
+same binary. Nothing else in the engine supports swapping the active project
+at runtime, so don't add an in-place path without auditing assets, the file
+watcher and the renderer's pipeline asset.
+
+- OS pickers block, so they run on a **detached** thread polled per frame
+  (detached so quitting with a dialog open doesn't hang on a future).
+- Popups opened at the root ID stack close any open modal. The error
+  `MessageModal` is therefore drawn *inside* the New Project modal while it is
+  open, otherwise a picker error would throw away the form.
+- Menu items set flags; the popups are opened later from `OnImGUIRender`
+  (opening from inside `BeginMenu` uses the menu's ID stack).
+
 ## Picking
 
 - The editor injects an auxiliary pass (`editor_idpass`, R32_UINT +
