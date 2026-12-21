@@ -63,6 +63,11 @@ project "EchelonEditor"
                     defaultRenderer .. "/Shaders",
                     "EchelonEditor/Shaders")
 
+        -- Render-pipeline presets → <exe>/Templates/Pipelines (New Project lists whatever
+        -- *.ehpipeline ships here; they live in the renderer since they name its shaders).
+        CopyGlob(defaultRenderer .. "/Templates/Pipelines/*.ehpipeline",
+                 "%{cfg.buildtarget.directory}/Templates/Pipelines")
+
         -- Editor resources: icons + fonts (always refreshed to match the build).
         CopyGlob("EchelonEditor/Resources/Icons/*.png",
                  "%{cfg.buildtarget.directory}/EditorResources/Icons")
