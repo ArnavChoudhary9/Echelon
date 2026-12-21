@@ -26,3 +26,6 @@
 	path = Vendor/ImGUI
 	url = https://github.com/ocornut/imgui.git
 	branch = docking
+[submodule "Vendor/nfd"]
+	path = Vendor/nfd
+	url = https://github.com/btzy/nativefiledialog-extended.git

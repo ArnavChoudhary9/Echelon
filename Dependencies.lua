@@ -27,6 +27,9 @@ Dep["stb"]           = { include = "%{wks.location}/Vendor/stb" }
 Dep["ImGUI"]         = { include = "%{wks.location}/Vendor/ImGUI",
                          backends = "%{wks.location}/Vendor/ImGUI/backends",
                          link = "ImGUI" }
+-- nativefiledialog-extended: native file/folder pickers (Vendor/premake5.lua builds it;
+-- Linux portal backend + vendored D-Bus headers, see Vendor/dbus/README.md).
+Dep["nfd"]           = { include = "%{wks.location}/Vendor/nfd/src/include", link = "nfd" }
 -- Slang is a *prebuilt* SDK fetched per-platform by scripts/setup.py (NOT committed and
 -- NOT compiled in Vendor/premake5.lua). setup.py lays out three dirs under Vendor/slang:
 --   include/   headers               → 'include' below

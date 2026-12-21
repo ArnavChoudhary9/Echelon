@@ -266,3 +266,47 @@ project "GLFW"
         optimize "on"
 
     filter {}
+-- ============================================================
+-- nativefiledialog-extended  (Compiled static library)
+-- ============================================================
+-- Native open/save/folder pickers behind Echelon/Platform/FileDialog. Linux uses
+-- the xdg-desktop-portal backend over D-Bus (works on GNOME/KDE, X11/Wayland, no
+-- GTK). It compiles against the vendored D-Bus headers (Vendor/dbus) and links the
+-- system libdbus-1.so.3 (see Echelon/premake5.lua), so no -devel package is needed.
+project "nfd"
+    location "nfd"
+    kind "StaticLib"
+    language "C++"
+    cppdialect "C++20"
+    staticruntime "off"
+    warnings "off"
+
+    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
+    objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
+
+    files { "nfd/src/include/**.h" }
+    includedirs { "nfd/src/include" }
+
+    filter "system:linux"
+        pic "On"
+        files { "nfd/src/nfd_portal.cpp" }
+        includedirs { "dbus/include" }
+        defines { "NFD_PORTAL" }
+    filter "system:windows"
+        files { "nfd/src/nfd_win.cpp" }
+    filter "system:macosx"
+        files { "nfd/src/nfd_cocoa.m" }
+
+    filter "configurations:Debug"
+        runtime "Debug"
+        symbols "on"
+
+    filter "configurations:Release"
+        runtime "Release"
+        optimize "on"
+
+    filter "configurations:Dist"
+        runtime "Release"
+        optimize "Full"
+
+    filter {}
