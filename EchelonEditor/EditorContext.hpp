@@ -63,6 +63,12 @@ struct MeshSpawnRequestedEvent {
     std::string MeshSource;  // built-in name ("Sphere") or project-relative path
 };
 
+// Emitted by the project manager (New / Open / Open Recent). The EditorLayer asks to
+// save the scene, then relaunches the editor into the project (folder or .ehproj).
+struct ProjectSwitchRequestedEvent {
+    fs::path Project;
+};
+
 // ------------------------------------------------------------------
 // Toolbar icon sets (dark = white icons, light = black icons)
 // ------------------------------------------------------------------
