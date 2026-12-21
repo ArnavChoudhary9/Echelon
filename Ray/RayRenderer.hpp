@@ -99,7 +99,6 @@ namespace Echelon {
         // ---- Internal scene-pipeline accessors (renderer-private; NOT in the contract).
         // How a scene becomes GPU pipelines + which pass it draws into is Ray's own
         // business — the engine core never sees these. ----
-        Ref<Pipeline>   GetDefaultPipeline() const { return m_FlatPipeline; }
         Ref<Pipeline>   GetErrorPipeline()   const { return m_ErrorPipeline ? m_ErrorPipeline : m_FlatPipeline; }
         Ref<RenderPass> GetScenePass()       const { return m_PassGraph.GetRenderPass("forward"); }
 

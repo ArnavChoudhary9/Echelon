@@ -94,7 +94,6 @@ namespace Echelon {
     void RenderGraph::Update(const Ref<Scene>& scene,
                               RendererAPI* renderer,
                               RayMaterialCache& cache,
-                              const Ref<Pipeline>& defaultPipeline,
                               const Ref<Pipeline>& errorPipeline,
                               const Ref<RenderPass>& scenePass) {
         m_WasRebuilt = false;
@@ -112,7 +111,7 @@ namespace Echelon {
             return; // Nothing changed — O(1) early-out
         }
 
-        Rebuild(scene, renderer, cache, defaultPipeline, errorPipeline, scenePass);
+        Rebuild(scene, renderer, cache, errorPipeline, scenePass);
 
         m_LastSceneVersion = currentVersion;
         m_IsDirty    = false;
@@ -152,7 +151,6 @@ namespace Echelon {
     void RenderGraph::Rebuild(const Ref<Scene>& scene,
                                RendererAPI* renderer,
                                RayMaterialCache& cache,
-                               const Ref<Pipeline>& defaultPipeline,
                                const Ref<Pipeline>& errorPipeline,
                                const Ref<RenderPass>& scenePass) {
         m_PipelineGroups.clear();
@@ -240,10 +238,10 @@ namespace Echelon {
             cmd.Transform    = worldOf(entity);   // parent chain composed → world matrix
 
             // Material resolution (GPU objects come from the renderer's material cache):
-            //  - No MaterialComponent          → renderer's defaultPipeline (draw normally)
+            //  - No / empty MaterialComponent   → renderer's errorPipeline (pink: "missing material")
             //  - MaterialComponent resolves     → the template's pipeline + instance's set
             //  - MaterialComponent fails        → renderer's errorPipeline (pink / obvious signal)
-            cmd.PipelineRef = defaultPipeline;
+            cmd.PipelineRef = errorPipeline;
             if (registry->all_of<MaterialComponent>(entity)) {
                 auto& matc = registry->get<MaterialComponent>(entity);
                 if (!matc.MaterialHandle.IsNull() || !matc.MaterialSource.empty()) {
