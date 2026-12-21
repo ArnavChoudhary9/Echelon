@@ -41,7 +41,8 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Create
     // ------------------------------------------------------------------
-    Ref<Project> Project::Create(const fs::path& projectDir, const std::string& name) {
+    Ref<Project> Project::Create(const fs::path& projectDir, const std::string& name,
+                                 const fs::path& pipelineTemplate) {
         auto project = CreateRef<Project>();
 
         project->m_Config.Name          = name;
@@ -64,8 +65,19 @@ namespace Echelon {
             ECHELON_LOG_INFO("[Project] Created default scene: {}", defaultScenePath.string());
         }
 
-        // Seed the basic render pipeline (create only: deleting it later is a valid opt-out).
+        // Seed the render pipeline from the chosen template, else (or if the copy fails)
+        // the basic one below (create only: deleting it later is a valid opt-out).
         auto pipelinePath = project->m_Config.AssetsDirectory / "Pipelines" / "Forward.ehpipeline";
+        if (!pipelineTemplate.empty() && !fs::exists(pipelinePath)) {
+            fs::create_directories(pipelinePath.parent_path());
+            std::error_code ec;
+            if (fs::copy_file(pipelineTemplate, pipelinePath, ec))
+                ECHELON_LOG_INFO("[Project] Created render pipeline from template {}: {}",
+                                 pipelineTemplate.string(), pipelinePath.string());
+            else
+                ECHELON_LOG_ERROR("[Project] Could not copy pipeline template {} ({}); using the basic pipeline",
+                                  pipelineTemplate.string(), ec.message());
+        }
         if (!fs::exists(pipelinePath)) {
             fs::create_directories(pipelinePath.parent_path());
             std::ofstream(pipelinePath) <<
