@@ -883,6 +883,12 @@ namespace Echelon {
     bool RayRenderer::TryLoadPipelineAsset() {
         if (!Project::GetActive()) return false;   // no project → keep the built-in default
 
+        // A project without a pipeline file is a valid opt-out, not an error.
+        if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath)) {
+            ECHELON_LOG_INFO("Ray: no project pipeline asset; using built-in basic pipeline");
+            return false;
+        }
+
         auto& assets = AssetManager::Get();
         const UUID handle = assets.GetHandle(m_PipelinePath);
         if (handle.IsNull()) return false;
