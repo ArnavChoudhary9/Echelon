@@ -82,19 +82,19 @@ project "Echelon"
 
     includedirs { ".", "%{wks.location}" }
     includedirs { Dep.ImGUI.include, Dep.ImGUI.backends }
-    UseDeps("spdlog", "glm", "entt", "GLFW", "glad", "yaml", "uuid", "tinyobjloader", "stb", "slang")
-    LinkDeps("GLFW", "glad", "yaml", "slang")
+    UseDeps("spdlog", "glm", "entt", "GLFW", "glad", "yaml", "uuid", "tinyobjloader", "stb", "slang", "nfd")
+    LinkDeps("GLFW", "glad", "yaml", "slang", "nfd")
 
     -- Build the ImGui core lib before the engine (it is pulled in via the
     -- whole-archive linkoption below, not through links{}, so declare the order).
-    dependson { "ImGUI" }
+    dependson { "ImGUI", "nfd" }
 
     -- Slang is a prebuilt SDK: point the linker at its lib directory (libslang.so).
     libdirs { Dep.slang.libdir }
 
     -- Windows system libs needed by GLFW
     filter "system:windows"
-        links { "gdi32", "opengl32" }
+        links { "gdi32", "opengl32", "ole32", "uuid", "shell32" }   -- ole32/uuid/shell32: nfd
         -- NOTE: exporting the ImGui core from Echelon.dll for the editor requires
         -- IMGUI_API=__declspec(dllexport/dllimport); the Linux build re-exports it via
         -- --whole-archive below. Windows is not the primary target (see Slang note).
@@ -107,6 +107,10 @@ project "Echelon"
     -- the executable to a library's own NEEDED deps, so the engine carries its own).
     filter "system:linux"
         links { "dl", "X11", "Xrandr", "Xinerama", "Xcursor", "Xi" }
+        -- nfd's portal backend: link the runtime soname directly, since only the
+        -- headers are vendored and the unversioned libdbus-1.so dev symlink may be absent.
+        linkoptions { "-l:libdbus-1.so.3" }
+        defines { "NFD_PORTAL" }   -- must match the nfd lib: it changes nfd.h's struct layout
         linkoptions { "-Wl,-rpath,'$$ORIGIN'" }
         -- Whole-archive the ImGui core so ALL its symbols (widgets, docking,
         -- DockBuilder, …) are pulled into libEchelon.so and re-exported. The
@@ -123,7 +127,7 @@ project "Echelon"
 
     -- macOS frameworks: Cocoa/IOKit/CoreVideo for GLFW, OpenGL for glad
     filter "system:macosx"
-        links { "Cocoa", "IOKit", "CoreVideo", "OpenGL" }
+        links { "Cocoa", "IOKit", "CoreVideo", "OpenGL", "AppKit", "UniformTypeIdentifiers" }   -- last two: nfd
         -- macOS has no --whole-archive; -all_load applies to all archives, so link
         -- ImGui via -force_load to re-export only its symbols from libEchelon.dylib.
         linkoptions { "-Wl,-force_load,%{wks.location}/bin/" .. outputdir .. "/ImGUI/libImGUI.a" }
