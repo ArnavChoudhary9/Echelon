@@ -70,11 +70,18 @@ namespace Echelon {
          * @brief Create a brand-new project at the given directory.
          *        Creates sub-directories and writes a default .ehproj file.
          * 
-         * @param projectDir Root directory for the project.
-         * @param name       Human-readable project name.
+         *        If Assets/Pipelines/Forward.ehpipeline does not exist yet it is seeded
+         *        from @p pipelineTemplate, or with the basic forward pipeline when the
+         *        template is empty or cannot be copied (an existing file is never overwritten).
+         * 
+         * @param projectDir       Root directory for the project.
+         * @param name             Human-readable project name.
+         * @param pipelineTemplate Optional .ehpipeline to copy as the project's render
+         *                         pipeline (e.g. <exe>/Templates/Pipelines/HDR.ehpipeline).
          * @return Ref<Project> The newly created project.
          */
-        static Ref<Project> Create(const fs::path& projectDir, const std::string& name = "Untitled");
+        static Ref<Project> Create(const fs::path& projectDir, const std::string& name = "Untitled",
+                                   const fs::path& pipelineTemplate = {});
 
         /**
          * @brief Load an existing project from a .ehproj file.
