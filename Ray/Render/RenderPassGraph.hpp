@@ -169,6 +169,7 @@ namespace Echelon {
         // ---- Offscreen backbuffer redirection (editor viewport) ----
         bool             m_OffscreenEnabled = false;  ///< redirect $backbuffer passes into m_OffscreenFB
         Ref<Framebuffer> m_OffscreenFB;               ///< offscreen target mirroring the backbuffer pass layout
+        Ref<RenderPass>  m_ClearPass;                 ///< clears the backbuffer black when no pass writes it
     };
 
 } // namespace Echelon

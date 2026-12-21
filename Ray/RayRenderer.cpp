@@ -389,6 +389,10 @@ namespace Echelon {
 
     void RayRenderer::BuildDefaultPipeline() {
         const Ref<RenderPass> scenePass = GetScenePass();
+        if (!scenePass) {   // no "forward" pass (e.g. an empty pipeline) → no scene draws to build for
+            m_FlatPipeline = m_ErrorPipeline = nullptr;
+            return;
+        }
         m_FlatPipeline  = BuildPipeline(m_Device, scenePass, m_FlatShaderAsset,  "Ray_FlatPipeline");
         m_ErrorPipeline = BuildPipeline(m_Device, scenePass, m_ErrorShaderAsset, "Ray_ErrorPipeline");
         if (!m_FlatPipeline)  ECHELON_LOG_ERROR("Ray: no flat shader — default pipeline not built");
@@ -1097,12 +1101,19 @@ namespace Echelon {
 
         EnsureUpToDate();
 
-        m_RenderGraph.Update(scene, this, m_MaterialCache, GetErrorPipeline(), GetScenePass());
+        if (const Ref<RenderPass> scenePass = GetScenePass()) {
+            m_RenderGraph.Update(scene, this, m_MaterialCache, GetErrorPipeline(), scenePass);
 
-        // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
-        // before the main graph, and upload g_Shadows. Runs outside the pass graph since
-        // the shadow-caster set is dynamic. No-op when no lights cast shadows.
-        RenderShadowMaps();
+            // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
+            // before the main graph, and upload g_Shadows. Runs outside the pass graph since
+            // the shadow-caster set is dynamic. No-op when no lights cast shadows.
+            RenderShadowMaps();
+        } else {
+            // No "forward" pass (e.g. an empty pipeline): empty draw list, no material
+            // pipelines or shadows; invalidate so a later forward pass rebuilds the list.
+            m_RenderGraph.Update(nullptr, this, m_MaterialCache, nullptr, nullptr);
+            m_RenderGraph.Invalidate();
+        }
 
         // Execute the pass graph. Each pass opens its own render pass + framebuffer;
         // the "forward" pass calls back into ExecuteDrawList() to record the draws.

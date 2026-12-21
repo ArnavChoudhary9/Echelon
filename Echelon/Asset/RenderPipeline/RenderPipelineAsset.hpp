@@ -26,7 +26,8 @@ namespace Echelon {
         explicit RenderPipelineAsset(RenderPipelineDesc desc) : m_Desc(std::move(desc)) {}
 
         AssetType GetType() const override { return AssetType::RenderPipeline; }
-        bool      IsValid() const override { return !m_Desc.Passes.empty(); }
+        // Zero passes is valid ("render nothing"); a file that fails to parse never becomes an asset.
+        bool      IsValid() const override { return true; }
 
         /** @brief Absorb a freshly re-imported description in place (hot-reload). */
         void ReloadFrom(const Ref<Asset>& fresh) override {

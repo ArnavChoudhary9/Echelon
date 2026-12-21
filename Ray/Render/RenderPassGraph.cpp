@@ -83,6 +83,7 @@ namespace Echelon {
         m_PassIndexByName.clear();
         m_ResourceProducers.clear();
         m_ComputeResources.clear();
+        m_ClearPass = nullptr;
 
         if (!device) {
             ECHELON_LOG_ERROR("RenderPassGraph: no device");
@@ -93,11 +94,6 @@ namespace Echelon {
         std::vector<const PassDesc*> passes;
         for (const auto& p : desc.Passes)
             if (p.Enabled) passes.push_back(&p);
-
-        if (passes.empty()) {
-            ECHELON_LOG_ERROR("RenderPassGraph: description has no enabled passes");
-            return false;
-        }
 
         // ---- Declared resource names (for validation) ----
         std::unordered_set<std::string> declared;
@@ -208,6 +204,20 @@ namespace Echelon {
             }
 
             m_Order.push_back(std::move(cp));
+        }
+
+        // Nothing writes $backbuffer (e.g. an empty pipeline): clear it black each frame
+        // instead of leaving stale contents in the window / editor viewport.
+        if (std::none_of(m_Order.begin(), m_Order.end(), [](const CompiledPass& cp) { return cp.Backbuffer; })) {
+            RenderPassDesc rp;
+            ColorAttachmentDesc ca;
+            ca.Format = TextureFormat::RGBA8_UNORM;
+            ca.Load   = LoadOp::Clear;
+            ca.Store  = StoreOp::Store;
+            ca.Clear  = ClearColor{ 0.0f, 0.0f, 0.0f, 1.0f };
+            rp.ColorAttachments.push_back(ca);
+            rp.DebugName = "PassGraph_ClearBackbuffer";
+            m_ClearPass = device->CreateRenderPass(rp);
         }
 
         // ---- Name index + resource producer locations (into m_Order) ----
@@ -334,8 +344,8 @@ namespace Echelon {
                 ECHELON_LOG_ERROR("[RenderPassGraph] Framebuffer recreation failed on resize to {}x{}.",
                                   width, height);
             CreateComputeResources();
-            BuildOffscreenTarget();   // editor viewport target follows the graph size
         }
+        BuildOffscreenTarget();   // editor viewport target follows the graph size
     }
 
     // ------------------------------------------------------------------
@@ -352,6 +362,15 @@ namespace Echelon {
 
     void RenderPassGraph::Execute(const Ref<CommandBuffer>& cmd) {
         if (!cmd) return;
+
+        if (m_ClearPass) {
+            Viewport vp;
+            vp.Width  = static_cast<float>(m_Width);
+            vp.Height = static_cast<float>(m_Height);
+            cmd->SetViewport(vp);
+            cmd->BeginRenderPass(m_ClearPass, m_OffscreenEnabled ? m_OffscreenFB : nullptr);
+            cmd->EndRenderPass();
+        }
 
         for (const auto& cp : m_Order) {
             // Backbuffer passes normally target the window default framebuffer (null).
@@ -473,11 +492,20 @@ namespace Echelon {
         const CompiledPass* bb = nullptr;
         for (const auto& cp : m_Order)
             if (cp.Backbuffer) { bb = &cp; break; }
-        if (!bb || !bb->Pass) return;   // no backbuffer pass → nothing to redirect
 
         FramebufferDesc fb;
         fb.Width  = m_Width;
         fb.Height = m_Height;
+        if (!bb || !bb->Pass) {
+            // No backbuffer pass: a plain color target the clear pass blacks out each frame
+            // (a null viewport texture would make the editor stop clearing the window).
+            if (!m_ClearPass) return;
+            fb.ColorAttachments.push_back(FramebufferAttachment{});   // RGBA8, matches m_ClearPass
+            fb.CompatiblePass = m_ClearPass;
+            fb.DebugName      = "PassGraph_OffscreenViewport";
+            m_OffscreenFB = m_Device->CreateFramebuffer(fb);
+            return;
+        }
         for (const auto& c : bb->Desc.ColorOutputs) {
             FramebufferAttachment att;
             att.ExistingTexture = nullptr;   // auto-create a sampleable color texture
