@@ -2,6 +2,7 @@
 #include "Echelon/Core/Log.hpp"
 #include "Echelon/Instrumentation/Instrumentation.hpp"
 #include "Application.hpp"
+#include "Echelon/Platform/OS.hpp"
 
 int main(int argc, char** argv) {
     // ------ Startup ------ //
@@ -23,6 +24,10 @@ int main(int argc, char** argv) {
     app->Run();
     ECHELON_PROFILE_END_SESSION(); // End runtime profiling session
 
+    // Copy before teardown: the relaunch happens after the app (and logger) are gone.
+    const bool relaunch = app->IsRelaunchRequested();
+    const std::vector<std::string> relaunchArgs = app->GetRelaunchArgs();
+
     // ------ Shutdown ------ //
     ECHELON_PROFILE_BEGIN_SESSION("Shutdown", "profile_shutdown.json");
     ECHELON_LOG_TRACE("Deleting Application . . .");
@@ -33,6 +38,9 @@ int main(int argc, char** argv) {
     // the global s_CoreLogger destruct at process exit crashes intermittently
     // (static-init-order fiasco with spdlog's registry singleton).
     SHUTDOWN_ECHELON_LOGGER()
+
+    if (relaunch && !Echelon::OS::Relaunch(relaunchArgs))
+        return 1;
 
     return 0;
 }

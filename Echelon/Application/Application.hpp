@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 // Build-time default renderer plugin. The premake `--renderer=Name` option
 // bakes this define into the application; the fallback keeps the header
@@ -126,6 +127,19 @@ namespace Echelon {
         /** @brief Request a graceful shutdown; the run loop exits and layers detach cleanly. */
         void Close() { m_Running = false; }
 
+        /**
+         * @brief Close the app, then start the executable again with @p args (after
+         *        argv[0]) once the Application has been fully destroyed. Used to switch
+         *        projects: a fresh process means no leftover assets / GPU state.
+         */
+        void RequestRelaunch(std::vector<std::string> args) {
+            m_RelaunchArgs = std::move(args);
+            m_RelaunchRequested = true;
+            Close();
+        }
+        bool IsRelaunchRequested() const { return m_RelaunchRequested; }
+        const std::vector<std::string>& GetRelaunchArgs() const { return m_RelaunchArgs; }
+
         // Event Handlers
         bool OnWindowClose(WindowCloseEvent& e) {
             // If a layer already handled (vetoed) the close, cancel the OS close
@@ -140,6 +154,8 @@ namespace Echelon {
 
     protected:
         bool m_Running = true;
+        bool m_RelaunchRequested = false;
+        std::vector<std::string> m_RelaunchArgs;
 
         ApplicationConfig m_Config;
         LayerStack m_LayerStack;
