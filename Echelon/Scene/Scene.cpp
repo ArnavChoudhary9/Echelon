@@ -1,6 +1,7 @@
 #include "Scene.hpp"
 #include "ECS/Components.hpp"
 #include "Scene/TransformUtils.hpp"
+#include "Core/Log.hpp"
 
 #include "glm/gtc/matrix_transform.hpp"
 
@@ -59,23 +60,32 @@ namespace Echelon {
         if (!entity)
             return;
 
-        // Unlink from the parent's child list so no dangling UUID remains.
-        DetachFromParent(entity);
+        // An explicit stack, so a deep subtree can't overflow the call stack.
+        std::vector<Entity> pending{ entity };
+        while (!pending.empty()) {
+            Entity current = pending.back();
+            pending.pop_back();
+            if (!m_EntityRegistry->valid(static_cast<entt::entity>(current)))
+                continue;   // listed twice: already destroyed
 
-        // Snapshot children before mutating — destroying entities swap-and-pops the
-        // component pools, which would invalidate the live Children reference.
-        std::vector<UUID> children = entity.GetComponent<RelationshipComponent>().Children;
-        for (const auto& childUUID : children) {
-            Entity childEntity = FindEntityByUUID(childUUID);
-            if (!childEntity)
-                continue;
-            if (destroyChildren)
-                DestroyEntity(childEntity, true);       // recurse: remove the whole subtree
-            else
-                DetachFromParent(childEntity);          // promote surviving children to root
+            // Unlink from the parent's child list so no dangling UUID remains.
+            DetachFromParent(current);
+
+            // Snapshot children before mutating — destroying entities swap-and-pops the
+            // component pools, which would invalidate the live Children reference.
+            const std::vector<UUID> children = current.GetComponent<RelationshipComponent>().Children;
+            m_EntityRegistry->destroy(static_cast<entt::entity>(current));
+
+            for (const auto& childUUID : children) {
+                Entity childEntity = FindEntityByUUID(childUUID);
+                if (!childEntity)
+                    continue;
+                if (destroyChildren)
+                    pending.push_back(childEntity);     // remove the whole subtree
+                else
+                    DetachFromParent(childEntity);      // promote surviving children to root
+            }
         }
-
-        m_EntityRegistry->destroy(static_cast<entt::entity>(entity));
         m_SceneGraph.MarkDirty();
     }
 
@@ -132,7 +142,11 @@ namespace Echelon {
             newLocal = childWorld;   // detaching to root: local space == world space
         }
 
-        DecomposeToTransform(newLocal, child.GetComponent<TransformComponent>());
+        if (!DecomposeToTransform(newLocal, child.GetComponent<TransformComponent>())) {
+            ECHELON_LOG_WARN("[Scene] Can't reparent '{}': its transform can't be kept (is a scale zero?)",
+                             child.GetComponent<TagComponent>().Tag);
+            return;
+        }
 
         if (newParent)
             SetParent(child, newParent);
@@ -150,7 +164,8 @@ namespace Echelon {
         if (!entity)
             return false;
         TransformComponent world;
-        DecomposeToTransform(GetWorldTransform(entity), world);
+        if (!DecomposeToTransform(GetWorldTransform(entity), world))
+            return false;
         position     = world.Position;
         eulerDegrees = world.Rotation;
         scale        = world.Scale;

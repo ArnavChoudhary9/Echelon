@@ -378,20 +378,19 @@ namespace Echelon {
             cc.Primary     = node["Primary"].as<bool>(true);
             cc.FixedAspect = node["FixedAspect"].as<bool>(false);
 
-            int projType = node["ProjectionType"].as<int>(0);
-            if (projType == 1) {
-                cc.Cam.SetOrthographic(
-                    node["OrthoSize"].as<float>(10.0f),
-                    node["OrthoNear"].as<float>(-1.0f),
-                    node["OrthoFar"].as<float>(1.0f)
-                );
-            } else {
-                cc.Cam.SetPerspective(
-                    node["FOV"].as<float>(60.0f),
-                    node["NearClip"].as<float>(0.1f),
-                    node["FarClip"].as<float>(1000.0f)
-                );
-            }
+            // Read both sets so the inactive projection's settings survive a round trip.
+            cc.Cam.SetPerspective(
+                node["FOV"].as<float>(60.0f),
+                node["NearClip"].as<float>(0.1f),
+                node["FarClip"].as<float>(1000.0f)
+            );
+            cc.Cam.SetOrthographic(
+                node["OrthoSize"].as<float>(10.0f),
+                node["OrthoNear"].as<float>(-1.0f),
+                node["OrthoFar"].as<float>(1.0f)
+            );
+            cc.Cam.SetProjectionType(node["ProjectionType"].as<int>(0) == 1 ? ProjectionType::Orthographic
+                                                                            : ProjectionType::Perspective);
             return cc;
         }
     };
@@ -510,7 +509,9 @@ namespace Echelon {
 
         static LightComponent Deserialize(const YAML::Node& node) {
             LightComponent c;
-            c.Type      = static_cast<LightType>(node["Type"].as<uint32_t>(0u));
+            const uint32_t type = node["Type"].as<uint32_t>(0u);
+            c.Type      = type <= static_cast<uint32_t>(LightType::Spot) ? static_cast<LightType>(type)
+                                                                         : LightType::Directional;
             c.Color     = node["Color"].as<glm::vec3>(glm::vec3(1.0f));
             c.Intensity = node["Intensity"].as<float>(1.0f);
             c.Range     = node["Range"].as<float>(10.0f);

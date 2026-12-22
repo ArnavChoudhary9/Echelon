@@ -5,8 +5,12 @@
 
 namespace Echelon {
 
-	static std::random_device s_RandomDevice;
-	static std::mt19937 s_Engine(s_RandomDevice());
+	// Several random words: a single 32-bit seed would let two runs generate the same IDs.
+	static std::mt19937 s_Engine = [] {
+		std::random_device device;
+		std::seed_seq seed{ device(), device(), device(), device(), device(), device(), device(), device() };
+		return std::mt19937(seed);
+	}();
 	static uuids::uuid_random_generator s_UUIDGenerator(s_Engine);
 	static uuids::uuid_name_generator s_UUIDNameGenerator(uuids::uuid::from_string("6ba7b810-9dad-11d1-80b4-00c04fd430c8").value());
 

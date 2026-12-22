@@ -92,7 +92,8 @@ namespace Echelon {
          *
          * The child's local TransformComponent is recomputed so the entity does not
          * move visually. Passing an invalid `newParent` detaches the child to root.
-         * Cycle-forming reparents are ignored.
+         * Cycle-forming reparents are ignored, and so are those with no finite local
+         * transform (a zero scale on the child or on the new parent's chain).
          */
         void ReparentKeepingWorldTransform(Entity child, Entity newParent);
 
@@ -106,7 +107,8 @@ namespace Echelon {
          * @brief Decompose an entity's world transform into position / euler-degrees
          *        rotation / scale. Convenience for consumers (cameras, gizmos) that
          *        need world TRS without pulling in the matrix-decompose headers.
-         * @return false (outputs left untouched) for an invalid entity.
+         * @return false (outputs left untouched) for an invalid entity, or when the world
+         *         transform has no finite TRS (e.g. a zero scale).
          */
         bool GetWorldTRS(Entity entity, glm::vec3& position, glm::vec3& eulerDegrees, glm::vec3& scale);
 
