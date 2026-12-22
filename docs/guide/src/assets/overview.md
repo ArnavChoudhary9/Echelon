@@ -25,6 +25,9 @@ Wherever a field asks for an asset, you can give it one of these:
   - shaders shipped with the renderer, such as `PBR.slang`, `Bloom.slang` and
     `Tonemap.slang` (used by bare name in pipelines)
 
+The file must really be inside `Assets/`: paths or symbolic links that lead out
+of it are refused.
+
 ## `.meta` files
 
 The first time Echelon sees an asset it writes a small sidecar file next to
@@ -42,6 +45,9 @@ so references keep working.
 - When you move or rename an asset outside the editor, move its `.meta` with it.
 - If you delete a `.meta`, a new ID is generated and anything that referred
   to the old one falls back to the path.
+- If you copy an asset together with its `.meta`, the copy gets a new ID. The
+  file with the oldest `.meta` keeps the original one.
+- A damaged `.meta` is replaced, with a warning in the Console.
 
 ## Hot reload
 

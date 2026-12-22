@@ -23,6 +23,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
+#include <tuple>
 
 namespace Echelon {
 
@@ -33,6 +35,17 @@ namespace Echelon {
         std::transform(s.begin(), s.end(), s.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return s;
+    }
+
+    static fs::path MetaPathFor(fs::path assetPath) {
+        assetPath += ".meta";
+        return assetPath;
+    }
+
+    /** @brief Component-wise containment test; both paths must be canonical. */
+    static bool IsInside(const fs::path& path, const fs::path& directory) {
+        if (directory.empty()) return false;
+        return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
     }
 
     // Built-in PBR template (the standard BRDF). Loaded from the `.ehmaterialtype` file
@@ -156,7 +169,8 @@ namespace Echelon {
         std::error_code ec;
         if (!fs::exists(directory, ec)) return;
 
-        size_t count = 0;
+        // Sorted, because directory order is arbitrary and the first file registered keeps a shared handle.
+        std::vector<std::tuple<fs::file_time_type, size_t, fs::path>> found;
         for (fs::recursive_directory_iterator it(directory, ec), end; it != end; it.increment(ec)) {
             if (ec) break;
             if (!it->is_regular_file(ec)) continue;
@@ -167,14 +181,20 @@ namespace Echelon {
             // The asset lives beside its sidecar: "<asset>.meta" -> "<asset>".
             fs::path assetPath = metaPath;
             assetPath.replace_extension();
-            if (assetPath.empty() || !fs::exists(assetPath, ec)) continue;
+            assetPath = ResolveAssetFile(assetPath);
+            if (assetPath.empty()) continue;
 
             // ImportAsset dedups by path, but skip the extra work when known.
             if (!m_Registry.GetHandleFromPath(assetPath.string()).IsNull()) continue;
 
+            found.emplace_back(fs::last_write_time(metaPath, ec), assetPath.string().size(), assetPath);
+        }
+        std::sort(found.begin(), found.end());
+
+        size_t count = 0;
+        for (const auto& [time, length, assetPath] : found)
             if (!ImportAsset(assetPath).IsNull())
                 ++count;
-        }
 
         if (count > 0)
             ECHELON_LOG_INFO("[Asset] Registered {} asset(s) from '{}'.", count, directory.string());
@@ -218,53 +238,99 @@ namespace Echelon {
         // 2) "shader:" prefix → renderer shader, resolved against <exe>/Shaders/.
         //    Use this in material files to reference renderer-owned shaders without
         //    coupling them to the project's Assets directory.
-        constexpr std::string_view kShaderPrefix = "shader:";
-        if (source.size() > kShaderPrefix.size() &&
-            source.compare(0, kShaderPrefix.size(), kShaderPrefix) == 0) {
-            return ImportAsset(fs::absolute(
-                RendererLoader::ExecutableDir() / "Shaders" / source.substr(kShaderPrefix.size())));
-        }
-
         // 3) File path (relative → anchored to the project's Assets dir; absolute → as-is).
+        constexpr std::string_view kShaderPrefix = "shader:";
         fs::path path(source);
-        if (!path.is_absolute()) {
+        if (source.compare(0, kShaderPrefix.size(), kShaderPrefix) == 0) {
+            path = RendererLoader::ExecutableDir() / "Shaders" / source.substr(kShaderPrefix.size());
+        } else if (!path.is_absolute()) {
             if (auto project = Project::GetActive())
                 path = project->GetAssetsDirectory() / path;
         }
 
-        std::error_code ec;
-        fs::path abs = fs::absolute(path, ec);
-        if (ec) abs = path;
-
-        if (!fs::exists(abs, ec)) {
-            ECHELON_LOG_ERROR("[Asset] Source not found: '{}' (resolved: {})", source, abs.string());
+        const fs::path file = ResolveAssetFile(path);
+        if (file.empty()) {
+            ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
+                              "'{}' (resolved: {})", source, path.string());
             return UUID::Null();
         }
-        return ImportAsset(abs);
+        return ImportAsset(file);
     }
 
-    UUID AssetManager::ImportAsset(const fs::path& absolutePath) {
-        const std::string key = absolutePath.string();
+    fs::path AssetManager::ResolveAssetFile(const fs::path& path) const {
+        const std::string ext = ToLower(path.extension().string());
+        if (m_ImportersByExt.find(ext) == m_ImportersByExt.end()) return {};
+
+        std::error_code ec;
+        const fs::path shaders = fs::canonical(RendererLoader::ExecutableDir() / "Shaders", ec);
+        fs::path root, assets;
+        if (auto project = Project::GetActive()) {
+            root   = fs::canonical(fs::current_path(ec) / project->GetRootDirectory(), ec);
+            assets = fs::canonical(project->GetAssetsDirectory(), ec);
+        }
+
+        // Windows "\\host\share": even checking that the file exists would contact that host.
+        const fs::path rootName = path.root_name();
+        if (rootName.string().size() > 2 && rootName != root.root_name() && rootName != shaders.root_name())
+            return {};
+
+        const fs::path file = fs::canonical(path, ec);
+        if (ec || !fs::is_regular_file(file, ec)) return {};
+
+        // A symlink may point at another kind of file, so judge the resolved name.
+        const auto importer = m_ImportersByExt.find(ToLower(file.extension().string()));
+        if (importer == m_ImportersByExt.end()) return {};
+
+        const bool isScene = importer->second->GetAssetType() == AssetType::Scene;
+        const bool allowed = IsInside(file, shaders)
+                          || (IsInside(file, assets) && IsInside(assets, root))
+                          || (isScene && IsInside(file, root));
+        return allowed ? file : fs::path{};
+    }
+
+    bool AssetManager::IsHandleTaken(const UUID& handle, const fs::path& path) const {
+        const AssetMetadata* owner = m_Registry.GetMetadata(handle);
+        if (!owner || owner->FilePath == path) return false;
+        if (owner->IsMemoryOnly) return true;
+
+        // Gone, or its .meta went elsewhere: the asset was moved, so the handle moves with it.
+        if (ResolveAssetFile(owner->FilePath) != owner->FilePath) return false;
+        const auto ownerMeta = LoadMeta(MetaPathFor(owner->FilePath));
+        return ownerMeta && ownerMeta->Handle == handle;
+    }
+
+    UUID AssetManager::ImportAsset(const fs::path& path) {
+        const std::string key = path.string();
 
         // Already registered for this path?
         UUID existing = m_Registry.GetHandleFromPath(key);
         if (!existing.IsNull())
             return existing;
 
-        fs::path metaPath = absolutePath;
-        metaPath += ".meta";
+        const fs::path metaPath = MetaPathFor(path);
 
+        std::error_code ec;
         AssetMetadata meta;
-        if (auto loaded = LoadMeta(metaPath))
+        const auto loaded = LoadMeta(metaPath);
+        const bool isCopy = loaded && IsHandleTaken(loaded->Handle, path);
+        if (loaded && !isCopy) {
             meta = *loaded;
-        else
+            // The handle's previous file still exists, so what is cached is that file's content.
+            const AssetMetadata* previous = m_Registry.GetMetadata(meta.Handle);
+            if (previous && previous->FilePath != path && fs::exists(previous->FilePath, ec))
+                m_Loaded.erase(meta.Handle);
+        } else {
             meta.Handle = UUID(); // fresh random handle for a new asset
+            if (isCopy)
+                ECHELON_LOG_WARN("[Asset] '{}' has the same handle as another asset (copied with its .meta?); "
+                                 "giving it a new one.", key);
+        }
 
-        meta.FilePath     = absolutePath;
+        meta.FilePath     = path;
         meta.IsMemoryOnly = false;
 
         // Type is authoritative from the importer that handles this extension.
-        const std::string ext = ToLower(absolutePath.extension().string());
+        const std::string ext = ToLower(path.extension().string());
         auto iit = m_ImportersByExt.find(ext);
         if (iit != m_ImportersByExt.end())
             meta.Type = iit->second->GetAssetType();
@@ -273,18 +339,18 @@ namespace Echelon {
         if (meta.Type == AssetType::Scene)
             meta.WatchForChanges = false;
 
-        std::error_code ec;
-        meta.LastWriteTime = fs::last_write_time(absolutePath, ec);
+        meta.LastWriteTime = fs::last_write_time(path, ec);
 
         m_Registry.SetMetadata(meta);
 
 #ifndef ECHELON_DIST
         if (!meta.IsMemoryOnly && meta.WatchForChanges)
-            m_Watcher.Watch(absolutePath);
+            m_Watcher.Watch(path);
 #endif
 
-        // Persist the sidecar so the handle is stable across runs.
-        if (!fs::exists(metaPath, ec))
+        // Persist a new handle so it is stable across runs. Never write through a symlink.
+        const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
+        if ((!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
             SaveMeta(meta, metaPath);
 
         return meta.Handle;
@@ -302,7 +368,14 @@ namespace Echelon {
         }
 
         ImportContext ctx(meta.FilePath);
-        ImportResult  result = it->second->Import(ctx);
+        ImportResult  result;
+        try {
+            result = it->second->Import(ctx);
+        } catch (const std::exception& e) {   // e.g. bad_alloc on a huge or damaged file
+            result = ImportResult(std::string("Exception: ") + e.what());
+        } catch (...) {
+            result = ImportResult(std::string("Unknown exception"));
+        }
         if (!result.IsSuccess() || !result.GetAsset()) {
             ECHELON_LOG_ERROR("[Asset] Import failed for '{}': {}", meta.FilePath.string(), result.GetMessage());
             return nullptr;

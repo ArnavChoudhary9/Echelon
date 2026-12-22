@@ -4,6 +4,7 @@
 
 #include "yaml-cpp/yaml.h"
 
+#include <algorithm>
 #include <cctype>
 #include <exception>
 #include <string>
@@ -60,6 +61,32 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
+    // Limits: these numbers go straight to the GPU API
+    // ------------------------------------------------------------------
+    static constexpr double kMaxResourceSide = 16384;   // the usual GPU texture limit
+    static constexpr double kMaxScale        = 4;       // of the viewport
+    static constexpr double kMaxSamples      = 64;      // the backend lowers it to what the GPU supports
+    static constexpr double kMaxGroupCount   = 65535;   // per axis, guaranteed by OpenGL and Vulkan
+    static constexpr double kMaxBinding      = 79;      // OpenGL guarantees 80 texture units
+
+    /** @brief Read a number, moving it into [min, max] (with a warning) if it is outside. */
+    static double ReadInRange(const YAML::Node& n, const char* what, const std::string& path,
+                              uint32_t def, double min, double max) {
+        // Read as double so negative, huge and .inf values are seen; the uint32_t fallback keeps hex working.
+        const double value   = n.as<double>(n.as<uint32_t>(def));
+        const double clamped = value >= min ? std::min(value, max) : min;   // NaN becomes min
+        if (clamped != value)
+            ECHELON_LOG_WARN("[RenderPipelineImporter] '{}': {} {} is out of range; using {}.",
+                             path, what, value, clamped);
+        return clamped;
+    }
+
+    static uint32_t ReadCount(const YAML::Node& n, const char* what, const std::string& path,
+                              uint32_t def, double min, double max) {
+        return static_cast<uint32_t>(ReadInRange(n, what, path, def, min, max));
+    }
+
+    // ------------------------------------------------------------------
     // Node parsers
     // ------------------------------------------------------------------
 
@@ -107,11 +134,11 @@ namespace Echelon {
                                             TextureFormat::RGBA8_UNORM);
                     if (Lower(r["size"].as<std::string>("swapchain")) == "fixed") {
                         rd.SizePolicy = ResourceSizePolicy::Fixed;
-                        rd.Width  = r["width"].as<uint32_t>(0u);
-                        rd.Height = r["height"].as<uint32_t>(0u);
+                        rd.Width  = ReadCount(r["width"], "width", path, 0, 1, kMaxResourceSide);
+                        rd.Height = ReadCount(r["height"], "height", path, 0, 1, kMaxResourceSide);
                     } else {
                         rd.SizePolicy = ResourceSizePolicy::SwapchainRelative;
-                        rd.Scale      = r["scale"].as<float>(1.0f);
+                        rd.Scale      = static_cast<float>(ReadInRange(r["scale"], "scale", path, 1, 0, kMaxScale));
                     }
                     d.Resources.push_back(std::move(rd));
                 }
@@ -124,7 +151,7 @@ namespace Echelon {
                     pd.Type    = ParseType(p["type"].as<std::string>("graphics"));
                     pd.Enabled = p["enabled"].as<bool>(true);
                     pd.Shader  = p["shader"].as<std::string>("");
-                    pd.Samples = p["samples"].as<uint32_t>(1u);
+                    pd.Samples = ReadCount(p["samples"], "samples", path, 1, 1, kMaxSamples);
 
                     if (const YAML::Node cols = p["color"]) {
                         for (const auto& c : cols) pd.ColorOutputs.push_back(ParseColor(c));
@@ -136,15 +163,15 @@ namespace Echelon {
                         for (const auto& in : ins) {
                             PassInput pi;
                             pi.Resource       = in["resource"].as<std::string>("");
-                            pi.Binding        = in["binding"].as<uint32_t>(0u);
+                            pi.Binding        = ReadCount(in["binding"], "binding", path, 0, 0, kMaxBinding);
                             pi.AsStorageImage  = in["storage"].as<bool>(false);
                             pd.Inputs.push_back(std::move(pi));
                         }
                     }
                     if (const YAML::Node g = p["groups"]; g && g.IsSequence() && g.size() >= 3) {
-                        pd.GroupCountX = g[0].as<uint32_t>(0u);
-                        pd.GroupCountY = g[1].as<uint32_t>(0u);
-                        pd.GroupCountZ = g[2].as<uint32_t>(0u);
+                        pd.GroupCountX = ReadCount(g[0], "groups", path, 0, 0, kMaxGroupCount);
+                        pd.GroupCountY = ReadCount(g[1], "groups", path, 0, 0, kMaxGroupCount);
+                        pd.GroupCountZ = ReadCount(g[2], "groups", path, 0, 0, kMaxGroupCount);
                     }
 
                     d.Passes.push_back(std::move(pd));

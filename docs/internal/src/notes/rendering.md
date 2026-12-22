@@ -102,4 +102,5 @@ UBO members that neither provides are zero, and a zero `BaseColor` or
 `RayRenderer::LoadShaderAsset(name)`: a bare name that exists in
 `<exe>/Shaders/` → built-in. Otherwise `AssetManager::GetHandle(name)`:
 primitive name → `shader:` prefix (= `<exe>/Shaders/`) → path relative to the
-project's `Assets/` → absolute path.
+project's `Assets/` → absolute path. The file must end up inside `Assets/` or
+`<exe>/Shaders/` (`AssetManager::ResolveAssetFile`).

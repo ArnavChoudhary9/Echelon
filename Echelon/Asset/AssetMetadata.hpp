@@ -31,7 +31,8 @@ namespace Echelon {
     /** @brief Write a .meta sidecar (Handle + Type). Returns false on I/O error (logged). */
     bool SaveMeta(const AssetMetadata& meta, const fs::path& metaPath);
 
-    /** @brief Read a .meta sidecar. Returns nullopt if missing or unparseable (logged). */
+    /** @brief Read a .meta sidecar. Returns nullopt if missing, or (logged) if it is not a
+     *  regular file, cannot be parsed or has no valid handle. */
     std::optional<AssetMetadata> LoadMeta(const fs::path& metaPath);
 
 } // namespace Echelon

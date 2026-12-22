@@ -3,13 +3,28 @@
 #include "Core/Log.hpp"
 #include "Instrumentation/Instrumentation.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <memory>
+#include <string>
+
+// Image limits: a tiny compressed file can decode to gigabytes.
+static constexpr int    kMaxImageSide    = 16384;                  // the usual GPU texture limit
+static constexpr size_t kMaxDecodedBytes = size_t(512) << 20;      // e.g. 16384x8192 RGBA8 or 8192x4096 HDR
+
+// stb's working buffers follow the compressed stream, not the image size, so cap those too
+// (twice the pixels, for 16-bit PNGs, plus row filter bytes).
+static constexpr size_t kMaxStbAllocation = 2 * kMaxDecodedBytes + (size_t(1) << 20);
+static void* StbMalloc(size_t size)           { return size <= kMaxStbAllocation ? std::malloc(size) : nullptr; }
+static void* StbRealloc(void* p, size_t size) { return size <= kMaxStbAllocation ? std::realloc(p, size) : nullptr; }
+#define STBI_MALLOC(size)     StbMalloc(size)
+#define STBI_REALLOC(p, size) StbRealloc(p, size)
+#define STBI_FREE(p)          std::free(p)
+
 // stb_image: the single translation unit that carries the implementation.
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
-
-#include <algorithm>
-#include <cctype>
-#include <string>
 
 namespace Echelon {
 
@@ -56,11 +71,21 @@ namespace Echelon {
         int width = 0, height = 0, channels = 0;
         const bool isHDR = stbi_is_hdr(path.c_str()) != 0;
 
+        // A failure here falls through to the decoder, which reports the reason.
+        if (stbi_info(path.c_str(), &width, &height, &channels)) {
+            const size_t bytes = static_cast<size_t>(width) * height * 4 * (isHDR ? sizeof(float) : 1);
+            if (width > kMaxImageSide || height > kMaxImageSide || bytes > kMaxDecodedBytes)
+                return ImportResult("image too large: " + std::to_string(width) + "x" + std::to_string(height) +
+                                    " (limits: " + std::to_string(kMaxImageSide) + " per side, " +
+                                    std::to_string(kMaxDecodedBytes >> 20) + " MiB decoded)");
+        }
+
         auto texture = CreateRef<TextureAsset>();
 
         if (isHDR) {
             // HDR is always linear (scene-referred radiance); decode to float RGBA.
-            float* data = stbi_loadf(path.c_str(), &width, &height, &channels, 4);
+            std::unique_ptr<float, decltype(&stbi_image_free)> data(
+                stbi_loadf(path.c_str(), &width, &height, &channels, 4), &stbi_image_free);
             if (!data) {
                 const char* reason = stbi_failure_reason();
                 if (!reason) reason = "unknown";
@@ -68,9 +93,9 @@ namespace Echelon {
                 return ImportResult(std::string("stb_image (hdr): ") + reason);
             }
             const size_t byteCount = static_cast<size_t>(width) * height * 4 * sizeof(float);
-            const auto* bytes = reinterpret_cast<const uint8_t*>(data);
+            const auto* bytes = reinterpret_cast<const uint8_t*>(data.get());
             std::vector<uint8_t> pixels(bytes, bytes + byteCount);
-            stbi_image_free(data);
+            data.reset();
 
             texture->SetData(std::move(pixels), static_cast<uint32_t>(width),
                              static_cast<uint32_t>(height), TextureFormat::RGBA32_FLOAT,
@@ -83,7 +108,8 @@ namespace Echelon {
 
         // LDR: force 4 channels (RGBA8) so the GPU format always matches — simplest
         // and avoids row-alignment / format-mismatch pitfalls for odd channel counts.
-        stbi_uc* data = stbi_load(path.c_str(), &width, &height, &channels, 4);
+        std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> data(
+            stbi_load(path.c_str(), &width, &height, &channels, 4), &stbi_image_free);
         if (!data) {
             const char* reason = stbi_failure_reason();
             if (!reason) reason = "unknown";
@@ -96,8 +122,8 @@ namespace Echelon {
                                             : TextureFormat::RGBA8_SRGB;
 
         const size_t byteCount = static_cast<size_t>(width) * height * 4;
-        std::vector<uint8_t> pixels(data, data + byteCount);
-        stbi_image_free(data);
+        std::vector<uint8_t> pixels(data.get(), data.get() + byteCount);
+        data.reset();
 
         texture->SetData(std::move(pixels), static_cast<uint32_t>(width),
                          static_cast<uint32_t>(height), format, /*generateMips*/ true);

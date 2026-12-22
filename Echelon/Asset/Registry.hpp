@@ -19,6 +19,10 @@ namespace Echelon {
     class AssetRegistry {
     public:
         void SetMetadata(const AssetMetadata& meta) {
+            // A moved asset: a new file at the old path must not resolve to this handle.
+            if (const AssetMetadata* old = GetMetadata(meta.Handle); old && old->FilePath != meta.FilePath)
+                m_PathIndex.erase(old->FilePath.string());
+
             m_Assets[meta.Handle] = meta;
             if (!meta.FilePath.empty())
                 m_PathIndex[meta.FilePath.string()] = meta.Handle;

@@ -3,6 +3,9 @@
 Supported formats: `.png`, `.jpg`/`.jpeg`, `.tga`, `.bmp`, `.psd`, `.gif`,
 `.hdr`. Textures get mipmaps automatically.
 
+Images can be up to 16384 pixels per side and 512 MiB once decoded (4 bytes per
+pixel, 16 for `.hdr`), for example 16384×8192, or 8192×4096 for `.hdr`.
+
 ## Putting a texture on an object
 
 1. Copy the image under `Assets/`, for example `Assets/Images/Wood.png`.
