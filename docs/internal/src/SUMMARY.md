@@ -6,6 +6,7 @@
 
 - [Board (Kanban)](board.md)
 - [Product Requirements (PRD)](prd.md)
+- [Plan: Debug Console](plans/debug-console.md)
 
 # Engineering
 

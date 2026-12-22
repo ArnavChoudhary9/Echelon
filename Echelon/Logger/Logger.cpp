@@ -25,14 +25,27 @@ Logger::~Logger() {
         spdlog::drop(m_Name);
 }
 
-void Logger::Trace (const std::string& message) const { m_Logger->trace (message); }
-void Logger::Info  (const std::string& message) const { m_Logger->info  (message); }
-void Logger::Debug (const std::string& message) const { m_Logger->debug (message); }
-void Logger::Warn  (const std::string& message) const { m_Logger->warn  (message); }
-void Logger::Error (const std::string& message) const { m_Logger->error (message); }
-void Logger::Fatal (const std::string& message) const { m_Logger->critical(message); }
+void Logger::Log(spdlog::source_loc loc, LogLevel level, const std::string& message) const {
+    m_Logger->log(loc, static_cast<spdlog::level::level_enum>(level), spdlog::string_view_t(message));
+}
+
+void Logger::Trace (const std::string& message) const { Log({}, LogLevel::Trace, message); }
+void Logger::Info  (const std::string& message) const { Log({}, LogLevel::Info,  message); }
+void Logger::Debug (const std::string& message) const { Log({}, LogLevel::Debug, message); }
+void Logger::Warn  (const std::string& message) const { Log({}, LogLevel::Warn,  message); }
+void Logger::Error (const std::string& message) const { Log({}, LogLevel::Error, message); }
+void Logger::Fatal (const std::string& message) const { Log({}, LogLevel::Fatal, message); }
 
 void Logger::AddSink(const Ref<Sink>& sink) {
     sink->set_pattern(SPDLOG_PATTERN_DEFAULT);
     m_Logger->sinks().push_back(sink->GetSink());
+}
+
+void Logger::AddSinksFrom(const Logger& other) {
+    const auto& sinks = other.m_Logger->sinks();
+    m_Logger->sinks().insert(m_Logger->sinks().end(), sinks.begin(), sinks.end());
+}
+
+void Logger::CopyLevelFrom(const Logger& other) {
+    m_Logger->set_level(other.m_Logger->level());
 }

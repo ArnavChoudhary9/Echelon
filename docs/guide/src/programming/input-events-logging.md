@@ -66,8 +66,9 @@ ECHELON_LOG_ERROR("Could not open {}", path);
 ECHELON_LOG_FATAL("Unrecoverable");
 ```
 
-Messages use `{}` placeholders (fmt style). They go to the terminal and to
-`ECHELON.log`. In **Dist** builds every logging macro compiles to nothing.
+Messages use `{}` placeholders (fmt style). They go to the terminal, to
+`ECHELON.log`, and to the editor's [Console](../editor/console.md), where the
+tooltip shows the file and line of the call. In **Dist** builds every logging macro compiles to nothing.
 
 ## Profiling
 

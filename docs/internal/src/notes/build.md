@@ -47,6 +47,17 @@ copy of `DefaultProject` is never refreshed from source. Delete it to reseed.
 
 `ECHELON_DIST` compiles out logging macros, instrumentation
 (`ECHELON_PROFILE` defaults to 0) **and** the file watcher / hot reload.
+The console registry and `LogBuffer` stay in; see
+[Debug console](editor.md#dist).
+
+## `__FILE__` is trimmed to repo-relative paths
+
+The log macros record `__FILE__`, which the Console shows as `file:line`. The
+`-fmacro-prefix-map` options in the root `premake5.lua` rewrite it to
+`Echelon/Scene/Scene.cpp` style. The **last** matching map wins, so their order
+matters; the final `/=/` one leaves absolute (system header) paths alone. The
+flag is GCC/Clang only and is filtered to the gmake actions, so Visual Studio
+builds record the full, untrimmed path.
 
 ## Graphics backend selection
 

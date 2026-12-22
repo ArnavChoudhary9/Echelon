@@ -10,12 +10,16 @@
  *
  * OS pickers (FileDialog) block until the user answers, so they run on a detached
  * worker thread and are polled each frame: the editor keeps drawing meanwhile.
+ *
+ * Failures go to the Console through Console::Print, not ECHELON_LOG_ERROR: the user is
+ * waiting for an answer, and log_level or a Dist build would drop a log line.
  */
 
 #include "EditorContext.hpp"
-#include "MessageModal.hpp"
 #include "RecentProjects.hpp"
 
+#include "Echelon/Console/Console.hpp"
+#include "Echelon/Logger/LogBuffer.hpp"
 #include "Echelon/Platform/FileDialog.hpp"
 #include "Echelon/Renderer/RendererLoader.hpp"
 
@@ -28,6 +32,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <string>
 #include <thread>
 
 class ProjectManager {
@@ -65,9 +70,12 @@ public:
     /** @brief Popups + picker polling; call every frame at the root ImGui ID stack. */
     void DrawModals() {
         PollPick();
-        m_MessageDrawn = false;
         DrawNewProjectModal();
-        if (!m_MessageDrawn) m_Message.Draw();
+        // Focusing another window closes an open modal, which would throw away the form.
+        if (m_ShowConsole && !ImGui::IsPopupOpen(kNewPopup)) {
+            m_ShowConsole = false;
+            PublishEvent(ShowConsoleEvent{});
+        }
     }
 
 private:
@@ -84,6 +92,7 @@ private:
 
     void StartPick(PickKind kind, std::function<FileDialog::Result()> fn) {
         if (m_Pick) return;   // one OS dialog at a time
+        if (kind == PickKind::Location) m_FormError.clear();
         auto pick = std::make_shared<Pick>();
         pick->Kind = kind;
         m_Pick = pick;
@@ -100,9 +109,11 @@ private:
         const auto& r = pick->Result;
 
         if (r.Status == FileDialog::DialogStatus::Error) {
-            m_Message.Show("File dialog unavailable",
-                           "Couldn't open the system file dialog:\n" + r.Error +
-                           "\n\nType the path instead.");
+            const std::string error = "Couldn't open the system file dialog: " + r.Error;
+            if (pick->Kind == PickKind::Location && ImGui::IsPopupOpen(kNewPopup))
+                ReportFormError(error + ". Type the path instead.");
+            else   // also Browse, when the dialog was closed before the picker answered
+                ReportError(error);
             return;
         }
         if (!r) return;   // cancelled
@@ -110,10 +121,22 @@ private:
         if (pick->Kind == PickKind::Location) {
             CopyTo(m_Location, r.Path.string());
         } else if (r.Path.extension() != ".ehproj") {
-            m_Message.Show("Not a project", "Pick a .ehproj file.");
+            ReportError("Not a project: " + r.Path.string() + ". Pick a .ehproj file.");
         } else {
             PublishEvent(ProjectSwitchRequestedEvent{ r.Path });
         }
+    }
+
+    // The Console comes forward as soon as no New Project dialog is in the way.
+    void ReportError(const std::string& error) {
+        Console::Print(LogLevel::Error, error);
+        m_ShowConsole = true;
+    }
+
+    // Shown inside the New Project dialog, which hides the Console.
+    void ReportFormError(const std::string& error) {
+        Console::Print(LogLevel::Error, error);
+        m_FormError = error;
     }
 
     // ------------------------------------------------------------------
@@ -147,12 +170,12 @@ private:
         label("Name");
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::InputText("##Name", m_Name, sizeof(m_Name));
+        if (ImGui::InputText("##Name", m_Name, sizeof(m_Name))) m_FormError.clear();
 
         label("Location");
         const float browseW = ImGui::CalcTextSize("Browse...").x + ImGui::GetStyle().FramePadding.x * 2.0f;
         ImGui::SetNextItemWidth(-(browseW + ImGui::GetStyle().ItemSpacing.x));
-        ImGui::InputText("##Location", m_Location, sizeof(m_Location));
+        if (ImGui::InputText("##Location", m_Location, sizeof(m_Location))) m_FormError.clear();
         ImGui::SameLine();
         ImGui::BeginDisabled(m_Pick != nullptr);
         if (ImGui::Button("Browse...")) {
@@ -168,8 +191,10 @@ private:
                                                   : m_Templates[m_TemplateIndex].Name.c_str();
         if (ImGui::BeginCombo("##Pipeline", preview)) {
             for (int i = 0; i < static_cast<int>(m_Templates.size()); ++i) {
-                if (ImGui::Selectable(m_Templates[i].Name.c_str(), i == m_TemplateIndex))
+                if (ImGui::Selectable(m_Templates[i].Name.c_str(), i == m_TemplateIndex)) {
                     m_TemplateIndex = i;
+                    m_FormError.clear();
+                }
                 if (ImGui::IsItemHovered() && !m_Templates[i].Description.empty())
                     ImGui::SetTooltip("%s", m_Templates[i].Description.c_str());
             }
@@ -185,17 +210,18 @@ private:
 
         const fs::path target = fs::path(m_Location) / m_Name;
         const std::string problem = Validate(target);
+        const ImVec4 errorColor(1.0f, 0.45f, 0.4f, 1.0f);
 
         ImGui::Spacing();
         if (problem.empty())
             ImGui::TextDisabled("Creates %s", target.string().c_str());
         else
-            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", problem.c_str());
+            ImGui::TextColored(errorColor, "%s", problem.c_str());
         ImGui::Separator();
 
         ImGui::BeginDisabled(!problem.empty() || m_Pick != nullptr);
         if (ImGui::Button("Create", ImVec2(120, 0)) ||
-            (problem.empty() && !m_Pick && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
+            (problem.empty() && !m_Pick && ImGui::IsKeyPressed(ImGuiKey_Enter, false))) {   // no repeat: a failure keeps the dialog open
             if (CreateProject(target)) ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
@@ -203,9 +229,12 @@ private:
         if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
             ImGui::CloseCurrentPopup();
 
-        // Nested inside this modal: opening it at the root would close the form.
-        m_Message.Draw();
-        m_MessageDrawn = true;
+        // Last, so the fields and buttons stay put when it appears or clears.
+        if (!m_FormError.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(errorColor, "%s", m_FormError.c_str());
+            ImGui::PopTextWrapPos();
+        }
 
         ImGui::EndPopup();
     }
@@ -232,7 +261,7 @@ private:
         try {
             if (!Project::Create(target, m_Name, templ)) throw std::runtime_error("Project::Create failed");
         } catch (const std::exception& e) {
-            m_Message.Show("Couldn't create project", target.string() + "\n\n" + e.what());
+            ReportFormError("Couldn't create project " + target.string() + ": " + e.what());
             return false;
         }
         PublishEvent(ProjectSwitchRequestedEvent{ target });
@@ -249,6 +278,7 @@ private:
     };
 
     void ResetNewProjectForm() {
+        m_FormError.clear();
         CopyTo(m_Name, "NewProject");
         CopyTo(m_Location, DefaultLocation().string());
 
@@ -302,11 +332,11 @@ private:
     }
 
     RecentProjects        m_Recent;
-    MessageModal          m_Message;
     std::shared_ptr<Pick> m_Pick;
 
     bool                  m_OpenNewPopup = false;
-    bool                  m_MessageDrawn = false;
+    bool                  m_ShowConsole = false;   // an error waits for the Console to come forward
+    std::string           m_FormError;   // last Browse/Create failure, until the next edit or attempt
     char                  m_Name[128]     = {};
     char                  m_Location[1024] = {};
     std::vector<Template> m_Templates;
