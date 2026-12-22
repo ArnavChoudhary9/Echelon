@@ -21,6 +21,7 @@ or by hand:  python3 scripts/setup.py [--force] [--archive PATH]
 """
 
 import argparse
+import hashlib
 import os
 import platform
 import shutil
@@ -33,6 +34,17 @@ from pathlib import Path
 
 # Single source of truth for the Slang version. Bump this to upgrade the SDK.
 SLANG_VERSION = "2026.14.1"
+
+# SHA-256 of each platform's release archive. Update together with SLANG_VERSION, from the
+# asset digests at https://api.github.com/repos/shader-slang/slang/releases/tags/v<version>
+SLANG_SHA256 = {
+    "linux-x86_64":    "21f2d7847385a770e569fb61b1507a7794d742d97850bce0432bff0032ca005f",
+    "linux-aarch64":   "438325c6529ba658f571614d9d551cdff09e730836d29c26c290afc8ed996985",
+    "macos-x86_64":    "adc5e179f5584ca572293e93612df9f0b6be8a46dcb53622238efc7a62b1da2f",
+    "macos-aarch64":   "92da7ab6226dd951037cd85397f830ae78fe40fbbb8928882e0b2654e468fdd4",
+    "windows-x86_64":  "5ed0a59d650a0af0aca45d5db4e083b3d8fb5cea05748747dd95dfbe9c580658",
+    "windows-aarch64": "5067047bb35ae5675b06a3467d0b302d9816727450a803cb3770660bef684f37",
+}
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SLANG_DIR = REPO_ROOT / "Vendor" / "slang"
@@ -78,13 +90,31 @@ def download(url, dest):
         shutil.copyfileobj(resp, out)
 
 
+def verify(archive, asset, expected):
+    """Stop unless `archive` is byte for byte the pinned release asset."""
+    digest = hashlib.sha256()
+    with open(archive, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        sys.exit(f"error: SHA-256 mismatch for {archive}\n"
+                 f"  expected {expected} ({asset})\n"
+                 f"  got      {digest.hexdigest()}\n"
+                 f"Nothing was installed. For another Slang version, update SLANG_VERSION and "
+                 f"SLANG_SHA256 in scripts/setup.py.")
+
+
 def extract(archive, dest):
     if archive.suffix == ".zip":
         with zipfile.ZipFile(archive) as zf:
             zf.extractall(dest)
     else:
         with tarfile.open(archive) as tf:
-            tf.extractall(dest)
+            # Older Python versions have no extraction filters.
+            if hasattr(tarfile, "data_filter"):
+                tf.extractall(dest, filter="data")
+            else:
+                tf.extractall(dest)
 
 
 def reset_dir(path):
@@ -130,7 +160,7 @@ def main():
     ap = argparse.ArgumentParser(description="Fetch the Slang SDK for this platform.")
     ap.add_argument("--force", action="store_true", help="re-download even if already present")
     ap.add_argument("--archive", metavar="PATH",
-                    help="use a local Slang release archive instead of downloading")
+                    help="use a local copy of the pinned Slang release archive instead of downloading")
     args = ap.parse_args()
 
     if already_installed() and not args.force:
@@ -148,6 +178,8 @@ def main():
             url = (f"https://github.com/shader-slang/slang/releases/download/"
                    f"v{SLANG_VERSION}/{asset}")
             download(url, archive)
+
+        verify(archive, asset, SLANG_SHA256[f"{os_tag}-{arch_tag}"])
 
         extracted = tmp / "extracted"
         extracted.mkdir()

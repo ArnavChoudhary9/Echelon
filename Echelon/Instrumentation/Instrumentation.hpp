@@ -2,6 +2,7 @@
 
 #include "Echelon/Core/Base.hpp"
 #include "Echelon/Core/Log.hpp"
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <sstream>
@@ -40,7 +41,11 @@ namespace Echelon {
 		Instrumentor(const Instrumentor&) = delete;
 		Instrumentor(Instrumentor&&) = delete;
 
-        void BeginSession(const std::string& name, const fs::path& filepath = "results.json") {
+        static constexpr size_t DefaultMaxBytes = 100'000'000;
+
+        /** @brief Record into `filepath` until EndSession(), or until the file reaches `maxBytes`. */
+        void BeginSession(const std::string& name, const fs::path& filepath = "results.json",
+                          size_t maxBytes = DefaultMaxBytes) {
             std::lock_guard lock(m_Mutex);
             if (m_CurrentSession) {
                 // If there is already a current session, then close it before beginning new one.
@@ -54,7 +59,9 @@ namespace Echelon {
 
             if (m_OutputStream.is_open()) {
                 m_CurrentSession = new InstrumentationSession{ name };
+                m_BytesLeft = maxBytes;
                 WriteHeader();
+                m_Recording = true;
             } else {
                 ECHELON_LOG_ERROR("Instrumentor could not open results file '{0}'.", filepath.string());
             }
@@ -66,6 +73,8 @@ namespace Echelon {
 		}
 
         void WriteProfile(const ProfileResult& result) {
+            if (!m_Recording.load(std::memory_order_relaxed)) return;
+
             std::stringstream json;
 
             std::string name = result.Name;
@@ -82,11 +91,20 @@ namespace Echelon {
             json << "\"ts\":" << result.Start.count();
             json << "}";
 
-            std::lock_guard lock(m_Mutex);
-            if (m_CurrentSession) {
-                m_OutputStream << json.str();
+            const std::string event = json.str();
+
+            std::unique_lock lock(m_Mutex);
+            if (!m_CurrentSession) return;
+            if (event.size() <= m_BytesLeft) {
+                m_BytesLeft -= event.size();
+                m_OutputStream << event;
                 m_OutputStream.flush();
+                return;
             }
+            const std::string session = m_CurrentSession->Name;
+            InternalEndSession();
+            lock.unlock();   // never call the logger with the lock held
+            ECHELON_LOG_WARN("Profiling session '{0}' reached its size limit; recording stopped.", session);
         }
 
         static Instrumentor& Get() {
@@ -110,6 +128,7 @@ namespace Echelon {
 
         void InternalEndSession() {
             if (m_CurrentSession) {
+                m_Recording = false;
                 WriteFooter();
                 m_OutputStream.close();
                 delete m_CurrentSession;
@@ -121,6 +140,8 @@ namespace Echelon {
 		std::mutex m_Mutex;
 		InstrumentationSession* m_CurrentSession;
 		std::ofstream m_OutputStream;
+		size_t m_BytesLeft = 0;
+		std::atomic<bool> m_Recording{ false };
     };
 
     class InstrumentationTimer {
