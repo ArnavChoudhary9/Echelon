@@ -87,8 +87,6 @@ namespace Echelon {
 
     private:
         void EnsureUpToDate(EntityRegistry& registry);
-        void TraverseNode(UUID uuid, int depth,
-                          const std::function<void(UUID, int)>& callback) const;
 
         bool m_IsDirty = true;
 

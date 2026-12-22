@@ -77,19 +77,22 @@ namespace Echelon {
     void SceneGraph::TraverseDFS(EntityRegistry& registry,
                                   const std::function<void(UUID uuid, int depth)>& callback) {
         EnsureUpToDate(registry);
-        for (const auto& rootUUID : m_RootEntities) {
-            TraverseNode(rootUUID, 0, callback);
-        }
-    }
+        // An explicit stack, so a deep hierarchy can't overflow the call stack.
+        std::vector<std::pair<UUID, int>> pending;
+        for (auto root = m_RootEntities.rbegin(); root != m_RootEntities.rend(); ++root)
+            pending.emplace_back(*root, 0);
 
-    void SceneGraph::TraverseNode(UUID uuid, int depth,
-                                   const std::function<void(UUID, int)>& callback) const {
-        callback(uuid, depth);
-        auto it = m_Nodes.find(uuid);
-        if (it != m_Nodes.end()) {
-            for (const auto& childUUID : it->second.ChildrenUUIDs) {
-                TraverseNode(childUUID, depth + 1, callback);
-            }
+        while (!pending.empty()) {
+            const auto [uuid, depth] = pending.back();
+            pending.pop_back();
+            callback(uuid, depth);
+
+            auto it = m_Nodes.find(uuid);
+            if (it == m_Nodes.end())
+                continue;
+            const auto& children = it->second.ChildrenUUIDs;
+            for (auto child = children.rbegin(); child != children.rend(); ++child)   // reversed: the first is popped first
+                pending.emplace_back(*child, depth + 1);
         }
     }
 }

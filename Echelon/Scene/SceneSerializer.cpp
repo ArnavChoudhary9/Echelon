@@ -6,8 +6,81 @@
 #include "yaml-cpp/yaml.h"
 
 #include <fstream>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace Echelon {
+
+    namespace {
+        // Traversals elsewhere recurse once per level (RenderGraph, Hierarchy panel), so cap the depth.
+        constexpr int kMaxHierarchyDepth = 1024;
+
+        /**
+         * @brief Make the parent/child links of freshly loaded entities consistent.
+         *
+         * Parent is authoritative (world transforms use it); Children only gives the order.
+         * @param entities Every loaded entity, in file order.
+         */
+        void RepairHierarchy(EntityRegistry& registry, const std::vector<entt::entity>& entities) {
+            std::unordered_map<UUID, entt::entity> byId;
+            for (auto e : entities)
+                byId[registry.get<IDComponent>(e).ID] = e;
+
+            auto parentOf = [&](entt::entity e) -> std::optional<UUID>& {
+                return registry.get<RelationshipComponent>(e).Parent;
+            };
+
+            // 1. Cut parents that are unknown, close a loop or are nested too deep.
+            size_t cut = 0;
+            std::unordered_map<entt::entity, int> depths;   // 0 = on the path being walked
+            std::vector<entt::entity> path;
+            for (auto e : entities) {
+                path.clear();
+                for (auto current = e; depths.try_emplace(current, 0).second;) {
+                    path.push_back(current);
+                    auto& parent = parentOf(current);
+                    if (!parent)
+                        break;
+                    auto it = byId.find(*parent);
+                    auto seen = it != byId.end() ? depths.find(it->second) : depths.end();
+                    if (it == byId.end() || (seen != depths.end() && seen->second == 0)) {
+                        parent.reset();
+                        ++cut;
+                        break;
+                    }
+                    current = it->second;
+                }
+                for (auto node = path.rbegin(); node != path.rend(); ++node) {
+                    auto& parent = parentOf(*node);
+                    int depth = parent ? depths[byId[*parent]] + 1 : 1;
+                    if (depth > kMaxHierarchyDepth) {
+                        parent.reset();
+                        ++cut;
+                        depth = 1;
+                    }
+                    depths[*node] = depth;
+                }
+            }
+            if (cut > 0)
+                ECHELON_LOG_WARN("[SceneSerializer] {} invalid parent link(s) (unknown, looping or too deep); "
+                                 "those entities are now at the root", cut);
+
+            // 2. Rebuild Children from Parent: listed children first, in their order.
+            std::unordered_set<entt::entity> placed;
+            for (auto e : entities) {
+                const UUID id = registry.get<IDComponent>(e).ID;
+                auto& children = registry.get<RelationshipComponent>(e).Children;
+                std::erase_if(children, [&](const UUID& child) {
+                    auto it = byId.find(child);
+                    return it == byId.end() || parentOf(it->second) != id || !placed.insert(it->second).second;
+                });
+            }
+            for (auto e : entities)
+                if (const auto& parent = parentOf(e); parent && !placed.contains(e))
+                    registry.get<RelationshipComponent>(byId[*parent]).Children.push_back(registry.get<IDComponent>(e).ID);
+        }
+    }
 
     SceneSerializer::SceneSerializer(const Ref<Scene>& scene)
         : m_Scene(scene) {}
@@ -70,8 +143,9 @@ namespace Echelon {
         auto registry = m_Scene->GetEntityRegistry().lock();
         if (registry) {
             auto view = registry->view<IDComponent>();
-            for (auto&& [entityID, id] : view.each()) {
-                Entity entity(entityID, m_Scene);
+            // EnTT iterates newest first: go backwards so loading restores the same order.
+            for (auto it = view.rbegin(); it != view.rend(); ++it) {
+                Entity entity(*it, m_Scene);
                 if (!entity)
                     continue;
                 SerializeEntity(entity, out);
@@ -109,15 +183,21 @@ namespace Echelon {
             return false;
         }
 
-        auto sceneName = data["Scene"].as<std::string>("Untitled Scene");
-        m_Scene->SetName(sceneName);
+        // An empty or cut-off file must not pass for an empty scene (Serialize writes `Entities: []`).
+        if (!data.IsMap() || !data["Scene"] || (data["Entities"] && !data["Entities"].IsSequence())) {
+            ECHELON_LOG_ERROR("[SceneSerializer] Not a valid scene file: {}", filepath.string());
+            return false;
+        }
+
+        m_Scene->SetName(data["Scene"].as<std::string>("Untitled Scene"));
+        m_Scene->Clear();
 
         auto entities = data["Entities"];
         if (!entities)
             return true; // Valid but empty scene
 
-        // Clear existing entities
-        m_Scene->Clear();
+        std::unordered_set<UUID>  usedIds;
+        std::vector<entt::entity> loaded;
 
         // Component Deserialize() helpers call node.as<T>(), which throws
         // YAML::TypedBadConversion on malformed / hand-edited data. Catch it so a
@@ -127,15 +207,23 @@ namespace Echelon {
                 // Recover UUID
                 UUID entityUUID;
                 if (entityNode["IDComponent"])
-                    entityUUID = entityNode["IDComponent"]["ID"].as<UUID>();
+                    entityUUID = entityNode["IDComponent"]["ID"].as<UUID>(UUID::Null());
 
                 // Recover tag / name
                 std::string name = "Entity";
                 if (entityNode["TagComponent"])
                     name = entityNode["TagComponent"]["Tag"].as<std::string>("Entity");
 
+                // Lookups are by ID, so a shared one would make edits hit the wrong entity.
+                if (entityUUID.IsNull() || !usedIds.insert(entityUUID).second) {
+                    ECHELON_LOG_WARN("[SceneSerializer] Entity '{}' has a duplicate or invalid ID; giving it a new one", name);
+                    entityUUID = UUID();
+                    usedIds.insert(entityUUID);
+                }
+
                 // Create entity with specific UUID
                 Entity entity = m_Scene->AddEntityWithUUID(entityUUID, name);
+                loaded.push_back(entity);
 
                 // TransformComponent
                 if (entityNode["TransformComponent"]) {
@@ -188,6 +276,8 @@ namespace Echelon {
             m_Scene->Clear();
             return false;
         }
+
+        RepairHierarchy(*m_Scene->GetEntityRegistry().lock(), loaded);
 
         // Rebuild the scene graph after loading
         m_Scene->MarkSceneGraphDirty();

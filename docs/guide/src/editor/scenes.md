@@ -67,4 +67,8 @@ Entities:
 ```
 
 If you write entities by hand, give each a **unique** ID. Any UUID string
-works.
+works except all zeros. An entity with a duplicate or invalid ID gets a new one
+when the scene loads.
+
+`Parent` decides the hierarchy; `Children` only sets the order. Links that don't
+match, form a loop or go deeper than 1024 levels are repaired on load.

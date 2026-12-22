@@ -26,6 +26,8 @@
 #include "glm/gtx/quaternion.hpp"
 #include "glm/gtx/matrix_decompose.hpp"
 
+#include <cmath>
+
 namespace Echelon {
 
     /** @brief Compose an entity's LOCAL transform matrix (T * R * S). Rotation is euler degrees. */
@@ -43,16 +45,27 @@ namespace Echelon {
      * local matrix is decomposed into position / euler-degrees rotation / scale.
      * Shear introduced by non-uniform parent scale cannot be represented by TRS and
      * is discarded — an accepted limitation for editor reparenting.
+     *
+     * @return false (tc left untouched) when the matrix has no finite TRS, e.g. a zero scale.
      */
-    inline void DecomposeToTransform(const glm::mat4& m, TransformComponent& tc) {
+    inline bool DecomposeToTransform(const glm::mat4& m, TransformComponent& tc) {
         glm::vec3 scale(1.0f), translation(0.0f), skew(0.0f);
         glm::vec4 perspective(0.0f);
         glm::quat orientation(1.0f, 0.0f, 0.0f, 0.0f);
-        if (glm::decompose(m, scale, orientation, translation, skew, perspective)) {
-            tc.Position = translation;
-            tc.Scale    = scale;
-            tc.Rotation = glm::degrees(glm::eulerAngles(orientation));
-        }
+
+        // glm::decompose rejects small determinants, so give it unit-length axes and
+        // multiply the lengths back in afterwards.
+        const glm::vec3 lengths(glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2])));
+        const glm::mat4 unit(m[0] / lengths.x, m[1] / lengths.y, m[2] / lengths.z, m[3]);
+        if (!glm::decompose(unit, scale, orientation, translation, skew, perspective))
+            return false;
+
+        const TransformComponent result(translation, glm::degrees(glm::eulerAngles(orientation)), scale * lengths);
+        for (int i = 0; i < 3; ++i)
+            if (!std::isfinite(result.Position[i]) || !std::isfinite(result.Rotation[i]) || !std::isfinite(result.Scale[i]))
+                return false;
+        tc = result;
+        return true;
     }
 
     namespace Detail {
