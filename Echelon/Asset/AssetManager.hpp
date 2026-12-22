@@ -69,6 +69,9 @@ namespace Echelon {
          * lazily, but a scene loaded straight from its handle would otherwise fail.
          * Scanning the project's asset tree on open makes every persisted handle
          * resolvable up front. Recursive; type-agnostic; safe to call repeatedly.
+         *
+         * When several files carry the same handle (an asset copied with its `.meta`), the
+         * oldest `.meta` keeps it, then the shorter path, then alphabetical order.
          */
         void RefreshRegistry(const fs::path& directory);
 
@@ -85,8 +88,9 @@ namespace Echelon {
 
         /**
          * @brief Resolve a source string to a handle.
-         * @param source A built-in primitive name (e.g. "Cube") or a path relative
-         *               to the active project's Assets directory (or absolute).
+         * @param source A built-in primitive name (e.g. "Cube"), "shader:<name>", or a
+         *               path relative to the active project's Assets directory (or absolute).
+         *               Files must pass ResolveAssetFile().
          * @return A handle, or UUID::Null() if it cannot be resolved (logged).
          */
         UUID GetHandle(const std::string& source);
@@ -121,8 +125,21 @@ namespace Echelon {
         AssetManager(const AssetManager&) = delete;
         AssetManager& operator=(const AssetManager&) = delete;
 
-        /** @brief Ensure a file asset is known (create/read its .meta); returns its handle. */
-        UUID ImportAsset(const fs::path& absolutePath);
+        /**
+         * @brief Canonical path of a file that may be loaded as an asset, or empty.
+         *
+         * Scenes and materials may come from someone else, so a path must name a regular file
+         * with a known importer that, after resolving ".." and symlinks, is inside the project's
+         * Assets/ or <exe>/Shaders. Scenes may be anywhere in the project (Project::OpenScene).
+         */
+        fs::path ResolveAssetFile(const fs::path& path) const;
+
+        /** @brief True if another existing asset (or a built-in) already owns this handle. */
+        bool IsHandleTaken(const UUID& handle, const fs::path& path) const;
+
+        /** @brief Ensure a file asset is known (create/read its .meta); returns its handle.
+         *  @param path A path returned by ResolveAssetFile(). */
+        UUID ImportAsset(const fs::path& path);
 
         /** @brief Run the extension-matched importer for a file asset. */
         Ref<Asset> LoadFromFile(const AssetMetadata& meta);

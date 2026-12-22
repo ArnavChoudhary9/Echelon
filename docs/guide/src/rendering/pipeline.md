@@ -99,8 +99,8 @@ RenderPipeline:
 | `name`   | any identifier | How passes refer to it |
 | `format` | see below | Pixel format |
 | `size`   | `swapchain` (default) or `fixed` | Follow the viewport size, or use a fixed size |
-| `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution) |
-| `width`, `height` | integers | For `fixed` size |
+| `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution), up to `4` |
+| `width`, `height` | integers, 1 to 16384 | For `fixed` size |
 
 **Formats** (case-insensitive): `RGBA8_UNORM`/`rgba8`, `RGBA8_SRGB`,
 `BGRA8_UNORM`, `BGRA8_SRGB`, `RGBA16_FLOAT`/`rgba16f`, `RGBA32_FLOAT`/`rgba32f`,
@@ -119,11 +119,14 @@ don't declare it.
 | `type`    | all        | `graphics`, `fullscreen` or `compute` |
 | `enabled` | all        | `false` to switch the pass off (default `true`) |
 | `shader`  | fullscreen, compute, optional for graphics | Shader to run |
-| `samples` | graphics   | MSAA sample count (default 1) |
+| `samples` | graphics   | MSAA sample count (default 1, up to 64 or what the GPU supports) |
 | `color`   | graphics, fullscreen | List of colour outputs |
 | `depth`   | graphics   | Depth output |
 | `inputs`  | fullscreen, compute | Textures the shader reads (or, for compute, writes) |
-| `groups`  | compute    | Dispatch size `[x, y, z]` in thread groups |
+| `groups`  | compute    | Dispatch size `[x, y, z]` in thread groups, up to 65535 each |
+
+Input `binding` numbers go from 0 to 79. Numbers outside these ranges are moved
+to the nearest limit, with a warning in the Console.
 
 ### Pass types
 

@@ -8,6 +8,16 @@ the importer registered for the extension**, never from the `.meta`.
 `RefreshRegistry(Assets/)` seeds handles from existing sidecars on project
 load, so scenes that store handles resolve without a path import first.
 
+`ResolveAssetFile` decides which files may be loaded or get a `.meta`: regular
+files with a known importer whose canonical path is inside `Assets/` or
+`<exe>/Shaders/`. Scenes may be anywhere in the project, because
+`Project::OpenScene` passes absolute `Scenes/` paths through `GetHandle`.
+The registry is keyed by canonical path.
+
+A handle belongs to one file. If its owner still exists and its `.meta` still
+says so, another file with that handle is a copy and gets a new one; otherwise
+the asset was moved and keeps it.
+
 Components store both a handle and a readable `*Source` path. On change they
 bump `Version` through `Invalidate()` and set `ResolveEpoch = UINT64_MAX` to
 force re-resolution.
