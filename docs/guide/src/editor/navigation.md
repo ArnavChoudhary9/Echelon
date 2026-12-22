@@ -27,10 +27,16 @@ object under the cursor.
 
 | Shortcut        | Where              | Action |
 | --------------- | ------------------ | ------ |
-| `Ctrl+S`        | anywhere           | Save the current scene |
+| `Ctrl+S`        | anywhere*          | Save the current scene |
+| `Ctrl+O`        | anywhere*          | Open a project |
+| `Ctrl+Shift+N`  | anywhere*          | Create a new project |
 | `P`             | viewport focused   | Toggle Play / Stop |
 | `` ` ``         | viewport focused   | Toggle free camera |
 | `Esc`           | exit dialog        | Cancel exit |
+
+\* Except while you're typing in a text field, such as the
+[Console](console.md)'s input line. The Console has
+[its own keys](console.md#commands).
 
 ## Panel layout
 

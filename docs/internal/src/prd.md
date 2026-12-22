@@ -17,7 +17,7 @@ The development will follow an **incremental MVP approach**, starting with a min
 
 2. **Incremental Development (MVP → Full Engine)**
 
-   * **MVP**: Core engine loop, OpenGL backend, ImGui integration, Event + Logging system, **Scripting Layer (Lua or Python)**.
+   * **MVP**: Core engine loop, OpenGL backend, ImGui integration, Event + Logging system, **Scripting Layer (AngelScript)**.
    * Later iterations: Vulkan, PBR, Ray Tracing, Audio, Physics, Render Graph, Profiling, etc.
 
 ---
@@ -55,9 +55,9 @@ The development will follow an **incremental MVP approach**, starting with a min
   * Subscription-based logging.
   * Output to console, file, and ImGui panel.
 
-* **Scripting Layer (Lua/Python)**
+* **Scripting Layer (AngelScript)**
 
-  * Embed Lua or Python interpreter.
+  * Embed the AngelScript engine.
   * Expose engine APIs (input, events, entity transforms, rendering commands).
   * Attach scripts to entities (via ECS or simple binding in MVP).
   * Hot-reload support for faster iteration.
@@ -119,7 +119,7 @@ The development will follow an **incremental MVP approach**, starting with a min
 
 ### 6. **Scripting System (Phase 1)**
 
-* Embedded Lua or Python.
+* Embedded AngelScript.
 * API exposure:
 
   * Input (keyboard, mouse).
@@ -138,7 +138,7 @@ The development will follow an **incremental MVP approach**, starting with a min
   * OpenGL renderer.
   * ImGui debug UI.
   * Event + logging system.
-  * **Scripting integration (Lua or Python)**.
+  * **Scripting integration (AngelScript)**.
   * Core loop with scripting hooks.
 
 ---

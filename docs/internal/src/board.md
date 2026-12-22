@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-21, after the bug-fix batch merged into `dev`.*
+*Last reviewed: 2026-12-22, after the debug console landed on `pre-dev`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -23,12 +23,15 @@ link to a note or file when more context is needed.
 
 **Engine**
 - Use the per-project `Builds/` and `Resources/` folders (created on every project; kept on purpose for future build output / packed resources)
-- Scripting layer (Lua or Python) with hot reload, `onStart/onUpdate/onEvent` (PRD Phase 1, still missing)
+- AngelScript runtime: embed the engine, script components (`onStart/onUpdate/onEvent`), hot reload, Play Mode systems (PRD Phase 1, still missing)
+- Script output into the console: a `Script` logger with the `LogBuffer` sink, `print()`/`log()` bindings, errors carry the script's `file:line` ([hooks](notes/editor.md#where-angelscript-plugs-in))
+- Script REPL: `Console::SetFallback` runs typed lines through the AngelScript evaluator
+- Scripts register commands: bind `Console::Register` for scripts
+- CVars: a typed registry (`r.vsync 0`) readable from code and scripts, saved per project
 - Gameplay runtime for Play Mode (component update systems)
 - Physics (Bullet / PhysX)
 - Audio (OpenAL / FMOD)
 - Custom asset build: packing + compression for shipping
-- Logger for renderer plugins (renderer currently logs through the core logger)
 - RefCount / GC toggle (PRD Phase 4)
 
 **Rendering**
@@ -40,7 +43,7 @@ link to a note or file when more context is needed.
 - Fix material: the old TODO card just said "fixing material". Needs a clearer description
 
 **Editor**
-- Debug console panel: route `MessageModal` errors (project manager) and log output there
+- Jump to source: double-click a Console entry with a `File` to open it in an external editor (`$EDITOR`/VS Code)
 - Startup project hub (new/open/recent) when launched without a project
 - New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
 - Transform gizmos in the viewport
@@ -54,15 +57,22 @@ link to a note or file when more context is needed.
 - Windows/macOS `OS` backends: `GetUserConfigDir` + `Relaunch` are stubs (`Platform/Backends/{Windows,MacOS}/*OS.cpp`); NFD itself already supports both
 - Basic pipeline is defined twice (inline in `Project.cpp` and `Ray/Templates/Pipelines/Basic.ehpipeline`): keep in sync or dedupe
 - `RenderPassGraph::IsValid()` still means "has ≥1 pass" though zero-pass pipelines are now valid; unused, fix or remove
-- Automated tests (none exist)
+- Automated tests (none exist): an `EchelonTests` premake project (doctest, one vendored header) on its own branch; start by making the debug console's throwaway checks permanent
 - Commit `.meta` files for `DefaultProject` assets
 
 ## 🚧 In Progress
 
-*Nothing in flight. The working tree is clean, and the last work was the renderer/engine
-decoupling (2026-08-25).*
+*Nothing in flight. The last work was the debug console (2026-12-22), which is on `pre-dev`
+waiting for the user's test.*
 
 ## ✅ Done
+
+- **2026-12-22 debug console** (on `pre-dev`, awaiting the user's test; [plan](plans/debug-console.md), [notes](notes/editor.md#debug-console)):
+  - `feat/log-capture`: `LogBuffer` ring buffer + spdlog sink; `ECHELON_LOG_*` record `file:line`; Ray logs through its own `RAY` logger
+  - `feat/console-commands`: `Console` command registry (tokenizer, completion, script fallback); built-ins `help`, `log_level`, `vsync`, `renderer`, `stats`
+  - `feat/console-panel`: Console tab beside the Content Browser: level/source/search filters, collapse, copy, unseen counts, `clear`, saved command history
+  - `feat/console-errors`: project-manager errors go to the Console or inline in the New Project dialog; `MessageModal` removed
+  - `docs/console`: Console page in the User Guide, internals notes, AngelScript as the planned scripting language
 
 - **2026-12-21 project manager** (merged into `dev`):
   - `feat/platform-dialogs`: `Platform/FileDialog` (pick folder / open / save) on nativefiledialog-extended (portal backend, vendored D-Bus headers, no -devel package); `Platform/OS` (user config dir, relaunch after clean shutdown)

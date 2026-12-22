@@ -11,7 +11,7 @@ Reopen a closed panel from the **View** menu.
 | ---- | ---- | ------------ |
 | File | Save Scene (`Ctrl+S`) | Writes the current scene to its `.ehscene` file |
 | File | Exit | Asks whether to save, then quits |
-| View | Hierarchy / Inspector / Stats / Content Browser / Toolbar | Show or hide a panel |
+| View | Hierarchy / Inspector / Stats / Content Browser / Console / Toolbar | Show or hide a panel |
 
 Closing the window with the title-bar **X** shows the same *Save & Exit /
 Exit without Saving / Cancel* dialog. Echelon **never saves silently**, so press
@@ -81,3 +81,9 @@ The **Content Browser** is a file browser rooted at your project folder.
 | `.ehmaterial`       | Inspector → Material field        | Swap the material |
 | image (`.png`, …)   | Inspector → material texture slot | Assign the texture |
 | `.ehscene`          | Viewport                          | Open that scene |
+
+## Console
+
+The **Console**, a tab beside the Content Browser, shows log messages from the
+engine, the renderer and the editor, and runs typed commands. Its title counts
+warnings and errors you haven't seen yet. See [Console](../editor/console.md).

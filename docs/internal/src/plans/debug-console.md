@@ -1,7 +1,6 @@
 # Plan: Debug Console
 
-*Status: **approved** (2026-12-22). Branches fork from `pre-dev` after
-work package 0 lands. Everything merges into `pre-dev`; the user tests there and merges to `dev`.*
+*Status: **implemented on `pre-dev`** (2026-12-22), awaiting the user's test before it merges to `dev`.*
 
 A Unity-style Console tab, docked beside the Content Browser. It shows every log line
 from the engine, the renderer and the editor, and takes commands. It is built so the

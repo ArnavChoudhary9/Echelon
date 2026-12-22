@@ -1,6 +1,7 @@
 # Troubleshooting
 
-Always check `ECHELON.log` next to the executable first.
+Always check the [Console](editor/console.md) first, or `ECHELON.log` next to
+the executable if the editor doesn't open.
 
 ### The viewport is tiny or missing
 
@@ -24,9 +25,11 @@ Usually a custom shader:
 - Compute shaders must declare an explicit format on storage images
   (`[[vk::image_format("rgba16f")]]`).
 
-### "File dialog unavailable" when clicking Browse… or Open Project
+### Browse… or Open Project… shows an error instead of a file picker
 
-The system file picker couldn't start. On Linux it comes from
+The system file picker couldn't start. For **Open Project…** the error is in
+the [Console](editor/console.md), which comes to the front; for **Browse…** it's
+the red line in the New Project dialog. On Linux the picker comes from
 *xdg-desktop-portal*; minimal window managers may not run one (install
 `xdg-desktop-portal-gtk` or `-kde`). Meanwhile, type the path into the
 Location field, or open a project from a terminal with
@@ -48,6 +51,7 @@ the shader and the Slang error. Fix and save; it hot-reloads.
 ### My changes were lost
 
 Echelon only saves the scene when you press **Ctrl+S** or choose **Save & Exit**.
+**Ctrl+S** does nothing while you're typing in a text field; click outside it first.
 Changes made during Play Mode are always discarded on Stop. If the process is
 killed (crash, `kill -9`, closing the terminal), nothing is saved.
 

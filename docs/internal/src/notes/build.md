@@ -47,6 +47,8 @@ copy of `DefaultProject` is never refreshed from source. Delete it to reseed.
 
 `ECHELON_DIST` compiles out logging macros, instrumentation
 (`ECHELON_PROFILE` defaults to 0) **and** the file watcher / hot reload.
+The console registry and `LogBuffer` stay in; see
+[Debug console](editor.md#dist).
 
 ## Graphics backend selection
 

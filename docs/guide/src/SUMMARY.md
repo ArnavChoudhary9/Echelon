@@ -16,6 +16,7 @@
 - [Components Reference](editor/components.md)
 - [Moving Around and Shortcuts](editor/navigation.md)
 - [Play Mode](editor/play-mode.md)
+- [Console](editor/console.md)
 
 # Assets
 
