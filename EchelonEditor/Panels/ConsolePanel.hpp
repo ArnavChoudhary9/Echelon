@@ -38,6 +38,10 @@ public:
         m_ShowSub = OnMessage<ShowConsoleEvent>([this](const ShowConsoleEvent&) {
             m_Open = true;
             m_FocusRequested = true;
+            // The error it was opened for must not be filtered out.
+            m_ShowLevel[LevelSlot(LogLevel::Error)] = m_Sources["Console"] = true;
+            m_Search.Clear();
+            m_Dirty = true;
         });
     }
 
