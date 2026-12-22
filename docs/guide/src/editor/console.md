@@ -20,7 +20,7 @@ The **source** is the part of the program the line came from:
 | `ECHELON`        | The engine and the editor: assets, shader compilation, scenes, projects |
 | `RAY`            | The renderer |
 | `Echelon Editor` | Startup: window, renderer and project loading |
-| `Console`        | The commands you type, and their replies |
+| `Console`        | The commands you type, their replies, and errors from opening or creating a project |
 
 **Right-click** a line for:
 

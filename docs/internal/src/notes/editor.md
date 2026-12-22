@@ -148,8 +148,8 @@ Commands answer with `Console::Print`, which pushes straight into `LogBuffer`
 as source `Console` and bypasses spdlog. So `log_level off` can't hide the reply
 to `help`, and replies work in Dist. The cost is that they never reach the
 terminal or the log files. Use `ECHELON_LOG_*` in a command only for something
-that belongs in the log. For the same reason, submitting a line makes the
-`Console` source visible again if it was hidden.
+that belongs in the log. Submitting a line (or a `ShowConsoleEvent`)
+calls `Reveal()`: it undoes any filter or search hiding the line and scrolls to it.
 
 ### Dist
 
