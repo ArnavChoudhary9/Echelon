@@ -69,6 +69,9 @@ struct ProjectSwitchRequestedEvent {
     fs::path Project;
 };
 
+// Bring the Console tab to the front (published when an action the user started fails).
+struct ShowConsoleEvent {};
+
 // ------------------------------------------------------------------
 // Toolbar icon sets (dark = white icons, light = black icons)
 // ------------------------------------------------------------------
@@ -106,6 +109,9 @@ struct EditorContext {
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
     bool      ViewportFocused = false;
     bool      ViewportHovered = false;
+
+    // Dock node of the Content Browser (ImGuiID), so the Console can dock beside it
+    unsigned int ContentBrowserDockId = 0;
 
     // Frame timing (for the Stats panel)
     float LastDeltaTime = 0.0f;
