@@ -5,7 +5,8 @@ the executable if the editor doesn't open.
 
 ### The viewport is tiny or missing
 
-The default layout expects a large window. Maximize the editor window, drag
+The default layout needs a window of about 1920×1080 or larger, the size the
+editor opens at. On a smaller screen, maximize the editor window, drag
 the panel splitters, or delete `imgui.ini` next to the executable to reset the
 layout.
 

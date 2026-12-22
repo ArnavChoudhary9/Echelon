@@ -53,6 +53,6 @@ files (`profile_startup.json`, `profile_runtime.json`,
 
 ## Window size
 
-The default editor layout is tuned for a large window. If the 3D viewport looks
-squashed or invisible at startup, **maximize the window**. You can also drag
+The editor opens at 1920×1080, and its default layout is tuned for that size or
+larger. If the 3D viewport looks small, **maximize the window**. You can also drag
 the panel splitters, and the editor saves your layout in `imgui.ini`.
