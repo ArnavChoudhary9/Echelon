@@ -139,6 +139,10 @@ group "App"
     include(appProject)   -- EchelonEditor by default; override with --project=NAME
 group ""
 
+group "Tests"
+    include "EchelonTests"
+group ""
+
 -- ============================================================
 -- Clean action  (premake5 clean)
 -- ============================================================
@@ -152,6 +156,7 @@ newaction {
         os.rmdir("./Makefile")
         os.remove("./Echelon/Makefile")
         os.remove("./" .. (appProject or "EchelonEditor") .. "/Makefile")
+        os.remove("./EchelonTests/Makefile")
         os.remove("./Vendor/Makefile")
         print("Done.")
     end
