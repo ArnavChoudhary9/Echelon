@@ -82,3 +82,14 @@ engine: it changes struct layouts in `nfd.h`.
 A clean Debug build has 4 warnings, all inside the vendored
 `tinyobjloader` header (`-Winvalid-constexpr`, unused functions). Project
 code builds warning-free under `-Wall -Wextra -Wpedantic`.
+
+## Tests
+
+`EchelonTests/` is a headless doctest binary (no window or GL). It builds with the rest of the workspace:
+
+```sh
+make config=debug EchelonTests
+./bin/Debug-linux-x86_64/EchelonTests/EchelonTests
+```
+
+Premake globs the sources, so re-run it after adding a test file.

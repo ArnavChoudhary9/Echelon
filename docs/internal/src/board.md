@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-22, after the debug console was merged into `dev` and `main`.*
+*Last reviewed: 2026-12-23, after the tests and audit fixes landed on `pre-dev`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -10,29 +10,17 @@ link to a note or file when more context is needed.
 | Card | Where | Notes |
 | ---- | ----- | ----- |
 | Play Mode spins every mesh except one tagged `Ground` | `EchelonEditor/EditorLayer.hpp` `OnUpdate()` | Placeholder; replace when a gameplay runtime exists |
-| OBJ meshes without normals get `(0,0,1)` for every vertex | `Asset/Importers/OBJ/OBJImporter.cpp` | Should compute face/smooth normals |
 | `.mtl` files ignored | OBJ importer | Was "`.obj and .mtl`" in the old TODO |
 | Texture colour space chosen by file-name heuristic only | `Asset/Importers/Texture/TextureImporter.cpp` | Needs a per-asset `.meta` override |
-| **HIGH** A start scene that fails to load is replaced by an empty one; saving overwrites the original | `Application.cpp`, `Project.cpp` | Back it up first |
-| **HIGH, security** `StartScene` may point outside the project; saving overwrites that file | `Project.cpp` `Load()` | Refuse paths outside the root |
-| **HIGH** Saves truncate the file first and never check the write; Save & Exit ignores a failed save | `SceneSerializer`, `Project`, `.meta` and material saves, `EditorLayer.hpp` | Write a temp file, check, rename |
-| **HIGH, security** A pipeline declaring `editor_entityid` as RGBA32F overflows the stack on a viewport click | `OpenGLFramebuffer.cpp` `ReadPixel`, `RenderPassGraph.cpp` | Honour `outSize`; reject duplicate resources |
-| **HIGH** Dropping a scene on the viewport discards unsaved changes without asking | `ViewportPanel.hpp`, `EditorLayer.hpp` | Reuse the save prompt |
-| Plain-text `.ehproj`/`.ehscene`, a bare `Game.ehproj` argument, a read-only project or working folder, or a missing renderer crash startup | `Project.cpp`, `SceneSerializer.cpp`, `Application.cpp`, `EntryPoint.cpp` | Uncaught exceptions / null renderer |
-| New Project then Cancel leaves the new project active | `ProjectManager.hpp` | Restore the previous one |
-| **Security** Scene/material asset paths can leave the project; stray `.meta` files, also for folders | `AssetManager.cpp` `GetHandle()` | Regular file inside Assets/Shaders only |
-| Copied asset + `.meta` share one handle; empty or damaged `.meta` breaks the asset | `AssetManager.cpp`, `AssetMetadata.cpp` | New handle, written back |
-| **Security** Tiny images can decode to gigabytes; pipeline sizes, samples, scale, bindings and group counts are unchecked | `TextureImporter.cpp`, `RenderPipelineImporter.cpp` | Cap and range-check |
-| Broken parent/child links or duplicate IDs in a scene crash on Delete | `SceneSerializer.cpp`, `Scene.cpp` | Rebuild `Children` from `Parent` |
-| Unknown light type reads past an array; the unused camera projection's settings are lost | `Components.hpp` |  |
-| Zero or tiny parent scale ruins the transform on reparent; every save flips entity order | `Scene.cpp`, `TransformUtils.hpp`, `SceneSerializer.cpp` |  |
-| Changing a mesh in the Inspector does nothing until the scene reloads | `InspectorPanel.hpp` | Clear `RuntimeMesh` |
-| Save Material can write to the old path or outside the project; material edits are lost on exit without a prompt; int parameters show wrong values | `InspectorPanel.hpp` |  |
-| Closing the window while Switch Project is open makes the editor look frozen | `EditorLayer.hpp` |  |
-| **Security** The Slang download has no hash check | `scripts/setup.py` | Pin SHA-256 |
-| Profile files grow about 1.3 GB/hour in Debug; `premake5 clean` deletes the working DefaultProject | `Instrumentation.hpp`, `premake5.lua` |  |
-| File watchers: Windows reuses a pending buffer; macOS loses a file after an atomic save; Linux loses a recreated folder; relative project paths lose reloads | `Platform/Backends/*/*FileWatcher.cpp` | Windows/macOS found by reading only |
-| Renderer: same-named passes share a shader; link failures aren't pink; a pipeline broken at startup isn't retried | `RayRenderer.cpp`, `OpenGLShader.cpp` |  |
+| Unsaved material edits are lost on exit; the prompt only covers the scene | `EditorLayer.hpp`, `InspectorPanel.hpp` | |
+| macOS: a file stops hot-reloading after an atomic save, which the engine's own saves now use | `Platform/Backends/MacOS/MacOSFileWatcher.cpp` | Reopen on rename/delete; found by reading only |
+| Windows: the watcher reuses a pending buffer and breaks above 63 folders | `Platform/Backends/Windows/WindowsFileWatcher.cpp` | Found by reading only |
+| Linux: a folder renamed away and recreated is no longer watched | `LinuxFileWatcher.cpp` | |
+| **Security** A project's `.slang` can probably `#include`/`import` files outside the project | `ShaderImporter.cpp` | Not tested |
+| Breadcrumb `..` in a linked `Scenes/` folder browses outside the project | `ContentBrowserPanel.hpp` | |
+| `imgui.ini`, logs and `./DefaultProject` resolve against the current folder, so starting elsewhere loses the layout | `Application.cpp`, `EditorLayer.hpp` | |
+| Closing the window over the New Project dialog discards what was typed | `EditorLayer.hpp` | |
+| Mesa segfaults linking a shader with a very large vertex output (`float4 v[100]`) | driver, via `OpenGLShader.cpp` | Seen once; not from engine changes |
 
 ## 🔍 Docs needing verification
 
@@ -79,14 +67,19 @@ link to a note or file when more context is needed.
 - Windows/macOS `OS` backends: `GetUserConfigDir` + `Relaunch` are stubs (`Platform/Backends/{Windows,MacOS}/*OS.cpp`); NFD itself already supports both
 - Basic pipeline is defined twice (inline in `Project.cpp` and `Ray/Templates/Pipelines/Basic.ehpipeline`): keep in sync or dedupe
 - `RenderPassGraph::IsValid()` still means "has ≥1 pass" though zero-pass pipelines are now valid; unused, fix or remove
-- Automated tests (none exist): an `EchelonTests` premake project (doctest, one vendored header) on its own branch; start by making the debug console's throwaway checks permanent
 - Commit `.meta` files for `DefaultProject` assets
 
 ## 🚧 In Progress
 
-- Automated tests, OBJ normals and the audit fixes above (found by reading the code, 2026-12-22): unverified work on local branches; `pre-dev` has the `EchelonTests` scaffold and the 1920×1080 editor window
+*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, waiting for the user\'s test.*
 
 ## ✅ Done
+
+- **2026-12-23 tests, bug and security fixes** (on `pre-dev`, awaiting the user\'s test):
+  - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
+  - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
+  - Asset and start-scene paths stay inside the project (linked `.ehscene` allowed); image and pipeline sizes capped; Slang download hash-checked
+  - Scene hierarchy validated; OBJ normals computed; renderer and editor crash fixes; prompt on scene drop; window opens at 1920×1080
 
 - **2026-12-22 debug console** (tested by the user, merged into `dev` and `main`; [plan](plans/debug-console.md), [notes](notes/editor.md#debug-console)):
   - `feat/log-capture`: `LogBuffer` ring buffer + spdlog sink; `ECHELON_LOG_*` record `file:line`; Ray logs through its own `RAY` logger

@@ -175,3 +175,7 @@ Echelon/
 ## License
 
 See [LICENSE](LICENSE).
+
+## Tests
+
+After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests`.
