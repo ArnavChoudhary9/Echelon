@@ -1,6 +1,6 @@
 # Plan: Debug Console
 
-*Status: **implemented on `pre-dev`** (2026-12-22), awaiting the user's test before it merges to `dev`.*
+*Status: **done** (2026-12-22): tested by the user and merged into `dev` and `main`.*
 
 A Unity-style Console tab, docked beside the Content Browser. It shows every log line
 from the engine, the renderer and the editor, and takes commands. It is built so the
