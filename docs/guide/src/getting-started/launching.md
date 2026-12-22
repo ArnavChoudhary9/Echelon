@@ -36,12 +36,13 @@ currently how you make a new project; see [Projects](../editor/projects.md).
 
 ## Logs
 
-Everything is logged to the terminal and to files next to the executable:
+Everything is logged to the editor's [Console](../editor/console.md), to the
+terminal, and to files next to the executable:
 
 - `ECHELON.log`: engine messages (asset loading, shader compilation, renderer)
 - `Echelon Editor.log`: application messages
 
-When something doesn't look right, these files are the first place to look.
+When something doesn't look right, the logs are the first place to look.
 Shader compile errors, missing assets and unresolved materials are all
 reported there. Debug and Release builds also write Chrome-trace profiling
 files (`profile_startup.json`, `profile_runtime.json`,

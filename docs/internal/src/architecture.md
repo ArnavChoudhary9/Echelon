@@ -12,7 +12,7 @@ EchelonEditor (exe) ──links──▶ libEchelon (engine core, shared lib)
 
 | Module | Owns | Must NOT own |
 | ------ | ---- | ------------ |
-| **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, instrumentation; GraphicsAPI HAL + OpenGL backend + glad + GLFW; ECS/Scene/Project; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
+| **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, console commands, instrumentation; GraphicsAPI HAL + OpenGL backend + glad + GLFW; ECS/Scene/Project; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
 | **Ray** (`Ray/`) | Shader ABI (`Shaders/Ray.slang` + CPU mirror `ABI/RayConstants.hpp`); pass-graph **runtime** (`Render/RenderPassGraph`); scene draw-list (`Render/RenderGraph`); material→GPU cache (`Material/RayMaterialCache`); shadows, IBL, bloom/tonemap shaders | Any Slang linkage, any GLFW/glad of its own |
 | **EchelonEditor** (`EchelonEditor/`) | Panels, editor camera, picking (`Shaders/EntityID.slang`, injected via `SetAuxiliaryPipeline`), play-mode scene copy, icons/layout resources | Anything a game would need at runtime |
 
@@ -48,6 +48,7 @@ Window::SwapBuffers
 | How is the pass graph ordered and executed? | `Ray/Render/RenderPassGraph.cpp` |
 | How does a scene become draw calls? | `Ray/Render/RenderGraph.cpp`, `Ray/RayRenderer.cpp` `ExecuteDrawList` |
 | How are system vs material bindings split? | `Ray/ABI/RayConstants.hpp` (`IsSystemUniformName` / `IsSystemSamplerName`) |
+| How do log lines reach the Console, and where are commands registered? | `Echelon/Logger/LogBuffer.hpp`, `Echelon/Console/Console.hpp` |
 | How do editor panels talk to each other? | `EchelonEditor/EditorContext.hpp` (state) + EventBus (commands) |
 
 A knowledge graph of the codebase is in `graphify-out/` (run `/graphify` to
