@@ -190,7 +190,8 @@ public:
         });
 
         dispatcher.Dispatch<MouseScrolledEvent>([this](MouseScrolledEvent& e) {
-            if (!m_Ctx->IsPlaying && m_Ctx->CameraActive())
+            // Viewport only: scrolling a panel (e.g. the Console) must not dolly the camera.
+            if (!m_Ctx->IsPlaying && m_Ctx->CameraActive() && m_Ctx->ViewportHovered)
                 m_ScrollDelta += e.GetYOffset();
             return false;
         });
@@ -486,12 +487,14 @@ private:
 
             const float speed = m_Ctx->MoveSpeed * (Input::IsKeyPressed(Key::LeftShift) ? 4.0f : 1.0f);
             glm::vec3 move(0.0f);
-            if (Input::IsKeyPressed(Key::W)) move += cam.GetForward();
-            if (Input::IsKeyPressed(Key::S)) move -= cam.GetForward();
-            if (Input::IsKeyPressed(Key::A)) move -= cam.GetRight();
-            if (Input::IsKeyPressed(Key::D)) move += cam.GetRight();
-            if (Input::IsKeyPressed(Key::E)) move.y += 1.0f;
-            if (Input::IsKeyPressed(Key::Q)) move.y -= 1.0f;
+            if (!ImGui::GetIO().WantTextInput) {   // free-cam stays on while typing in a panel
+                if (Input::IsKeyPressed(Key::W)) move += cam.GetForward();
+                if (Input::IsKeyPressed(Key::S)) move -= cam.GetForward();
+                if (Input::IsKeyPressed(Key::A)) move -= cam.GetRight();
+                if (Input::IsKeyPressed(Key::D)) move += cam.GetRight();
+                if (Input::IsKeyPressed(Key::E)) move.y += 1.0f;
+                if (Input::IsKeyPressed(Key::Q)) move.y -= 1.0f;
+            }
             if (glm::length(move) > 0.001f)
                 m_Ctx->EditorPos += glm::normalize(move) * speed * deltaTime;
         }

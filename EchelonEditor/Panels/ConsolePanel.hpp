@@ -348,6 +348,8 @@ private:
         m_History.Add(line);
         m_HistoryPos = m_History.Get().size();
 
+        m_Sources["Console"] = true;   // a typed command must never look ignored
+        m_Dirty = true;
         LogBuffer::Get().Push(LogLevel::Info, "Console", "> " + line);
         if (Console::Execute(line) == Console::ExecResult::Unknown) {
             const Console::Args args = Console::Tokenize(line);

@@ -45,7 +45,7 @@ namespace Echelon::Console {
     /** @brief Handler for lines that are not commands (nullptr clears). */
     void SetFallback(Fallback fn);
 
-    /** @brief Reply to a typed line. Always reaches the console, even when log_level or Dist drops logs. */
+    /** @brief Reply to a typed line, as source "Console". Not a log: log_level and Dist never drop it. */
     void Print(LogLevel level, const std::string& message);
 
     /** @brief All commands, sorted by name. */
