@@ -31,6 +31,7 @@ public:
 
 protected:
     void OnDraw() override {
+        m_Ctx->ContentBrowserDockId = ImGui::GetWindowDockID();
         DrawNavBar();
         ImGui::Separator();
         DrawBreadcrumb();
