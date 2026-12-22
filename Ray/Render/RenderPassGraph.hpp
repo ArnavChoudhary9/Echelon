@@ -69,7 +69,7 @@ namespace Echelon {
          * Safe to call again to hot-reload a new description; previously
          * registered execute callbacks are kept. Returns false (and leaves the
          * graph empty) if the description is invalid (missing resource, cycle,
-         * duplicate producer) — the caller should fall back to a known-good desc.
+         * duplicate producer, duplicate resource name, empty or duplicate pass name) — the caller should fall back to a known-good desc.
          */
         bool CompileFrom(const RenderPipelineDesc& desc,
                          const Ref<Device>& device,

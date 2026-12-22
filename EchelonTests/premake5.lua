@@ -12,8 +12,10 @@ project "EchelonTests"
     objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
 
     files { "**.hpp", "**.cpp" }
+    -- Ray is a plugin that exports only its factory, so its testable sources are compiled in.
+    files { "../Ray/Render/RenderPassGraph.cpp" }
 
-    includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }
+    includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor", "%{wks.location}/Ray" }
     UseDeps("doctest", "spdlog", "glm", "entt", "yaml", "uuid")
     links { "Echelon" }
 

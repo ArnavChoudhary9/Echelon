@@ -217,17 +217,17 @@ namespace Echelon {
             return false;
 
         const TextureFormat fmt = m_Desc.ColorAttachments[attachmentIndex].Format;
+        if (outSize < TexelSize(fmt))
+            return false;
         const GLenum glFormat = OpenGLUtils::ToGLFormat(fmt);
         const GLenum glType   = OpenGLUtils::ToGLDataType(fmt);
 
-        // m_FBO holds the sampleable single-sample textures (it is the resolve FBO when MSAA),
-        // so reading from it returns resolved pixels.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_FBO);
+        // With MSAA, m_FBO is multisampled and glReadPixels rejects it: read the resolved copy.
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_ResolveFBO ? m_ResolveFBO : m_FBO);
         glReadBuffer(GL_COLOR_ATTACHMENT0 + attachmentIndex);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glReadPixels(x, y, 1, 1, glFormat, glType, out);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        (void)outSize;
         return true;
     }
 

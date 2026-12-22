@@ -11,6 +11,7 @@ namespace Echelon {
     {
         m_Program = glCreateProgram();
 
+        bool stagesOk = true;
         std::vector<GLuint> shaders;
         for (const auto& stage : desc.Stages) {
             GLuint shader = CompileStage(stage);
@@ -18,6 +19,8 @@ namespace Echelon {
                 glAttachShader(m_Program, shader);
                 shaders.push_back(shader);
                 m_Stages.insert(stage.Stage);
+            } else {
+                stagesOk = false;   // already logged; the remaining stages could still link on their own
             }
         }
 
@@ -37,6 +40,11 @@ namespace Echelon {
         for (GLuint s : shaders) {
             glDetachShader(m_Program, s);
             glDeleteShader(s);
+        }
+
+        if (!linked || !stagesOk) {
+            glDeleteProgram(m_Program);
+            m_Program = 0;
         }
     }
 

@@ -96,6 +96,22 @@ namespace Echelon {
         return fmt == TextureFormat::R32_UINT;
     }
 
+    /** @brief Bytes one texel takes in CPU memory (pixel readback). Unknown formats are treated as RGBA8. */
+    inline uint32_t TexelSize(TextureFormat fmt)
+    {
+        switch (fmt) {
+            case TextureFormat::R8_UNORM:           return 1;
+            case TextureFormat::RG8_UNORM:
+            case TextureFormat::R16_FLOAT:
+            case TextureFormat::D16_UNORM:          return 2;
+            case TextureFormat::RGBA16_FLOAT:
+            case TextureFormat::RG32_FLOAT:
+            case TextureFormat::D32_FLOAT_S8_UINT:  return 8;
+            case TextureFormat::RGBA32_FLOAT:       return 16;
+            default:                                return 4;
+        }
+    }
+
     // ================================================================
     // Shader stage  (shared: Shader, DescriptorSet)
     // ================================================================

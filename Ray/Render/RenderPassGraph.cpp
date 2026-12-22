@@ -95,11 +95,28 @@ namespace Echelon {
         for (const auto& p : desc.Passes)
             if (p.Enabled) passes.push_back(&p);
 
+        // Pipelines, input sets and callbacks are all keyed by pass name.
+        std::unordered_set<std::string> passNames;
+        for (const PassDesc* p : passes) {
+            if (p->Name.empty()) {
+                RAY_LOG_ERROR("RenderPassGraph: a pass has no name; every pass needs a unique name");
+                return false;
+            }
+            if (!passNames.insert(p->Name).second) {
+                RAY_LOG_ERROR("RenderPassGraph: more than one pass is named '{}'; pass names must be unique "
+                              "(names starting with 'editor_' are used by the editor)", p->Name);
+                return false;
+            }
+        }
+
         // ---- Declared resource names (for validation) ----
         std::unordered_set<std::string> declared;
         for (const auto& r : desc.Resources) {
-            if (!declared.insert(r.Name).second)
-                RAY_LOG_WARN("RenderPassGraph: duplicate resource '{}'", r.Name);
+            if (!declared.insert(r.Name).second) {
+                RAY_LOG_ERROR("RenderPassGraph: resource '{}' is declared more than once; resource names must be "
+                              "unique (names starting with 'editor_' are used by the editor)", r.Name);
+                return false;
+            }
         }
 
         // ---- Producer map: resource -> index into `passes` ----
