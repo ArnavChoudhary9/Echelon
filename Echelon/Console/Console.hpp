@@ -12,10 +12,13 @@
  * Main thread only. See docs/internal/src/plans/debug-console.md.
  */
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace Echelon { enum class LogLevel : uint8_t; }   // Logger/LogBuffer.hpp
 
 namespace Echelon::Console {
 
@@ -26,7 +29,12 @@ namespace Echelon::Console {
     struct CommandInfo { std::string Name, Usage, Help; };
     enum class ExecResult { Ok, Empty, Unknown, Failed };
 
-    /** @brief Register (or replace, with a warning) a command. */
+    /**
+     * @brief Register (or replace, with a warning) a command.
+     *
+     * A plugin must Unregister its commands, and clear its fallback, before it is
+     * unloaded: the registry would otherwise hold code that no longer exists.
+     */
     void Register(const std::string& name, const std::string& usage,
                   const std::string& help, CommandFn fn);
     void Unregister(const std::string& name);
@@ -36,6 +44,9 @@ namespace Echelon::Console {
 
     /** @brief Handler for lines that are not commands (nullptr clears). */
     void SetFallback(Fallback fn);
+
+    /** @brief Reply to a typed line. Always reaches the console, even when log_level or Dist drops logs. */
+    void Print(LogLevel level, const std::string& message);
 
     /** @brief All commands, sorted by name. */
     std::vector<CommandInfo> List();

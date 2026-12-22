@@ -124,6 +124,9 @@ namespace Echelon {
          */
         Ref<Project> GetProject() const { return m_Project; }
 
+        /** @brief Duration of the last frame, in seconds. */
+        float GetFrameDuration() const { return m_FrameDuration; }
+
         /** @brief Request a graceful shutdown; the run loop exits and layers detach cleanly. */
         void Close() { m_Running = false; }
 
