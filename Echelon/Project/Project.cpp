@@ -1,5 +1,6 @@
 #include "Project.hpp"
 
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneSerializer.hpp"
@@ -8,6 +9,7 @@
 #include "yaml-cpp/yaml.h"
 
 #include <fstream>
+#include <vector>
 
 namespace Echelon {
 
@@ -27,15 +29,42 @@ namespace Echelon {
     }
 
     void Project::EnsureDirectories() const {
-        fs::create_directories(m_Config.RootDirectory);
-        fs::create_directories(m_Config.ScenesDirectory);
-        fs::create_directories(m_Config.AssetsDirectory);
-        fs::create_directories(m_Config.ResourcesDirectory);
-        fs::create_directories(m_Config.BuildsDirectory);
+        for (const fs::path& dir : { m_Config.RootDirectory, m_Config.ScenesDirectory, m_Config.AssetsDirectory,
+                                     m_Config.ResourcesDirectory, m_Config.BuildsDirectory }) {
+            std::error_code ec;   // not fatal: a read-only project can still be opened
+            fs::create_directories(dir, ec);
+            if (ec)
+                ECHELON_LOG_ERROR("[Project] Could not create folder {}: {}", dir.string(), ec.message());
+        }
     }
 
     fs::path Project::GetProjectFilePath() const {
-        return m_Config.RootDirectory / (m_Config.Name + ".ehproj");
+        return m_ProjectFile;
+    }
+
+    bool Project::IsInsideProject(const fs::path& path) const {
+        std::error_code ec;
+        const fs::path root = fs::weakly_canonical(m_Config.RootDirectory, ec);
+        if (ec) return false;
+        const fs::path real = fs::weakly_canonical(FollowSymlinks(path), ec);
+        if (ec) return false;
+        const fs::path relative = real.lexically_relative(root);
+        return !relative.empty() && *relative.begin() != "..";
+    }
+
+    fs::path Project::ResolveScenePath(const fs::path& path) const {
+        if (path.is_absolute()) return path;
+
+        // Relative paths resolve against the Scenes directory first. Fall back
+        // to the project root so legacy "Scenes/<name>" values (which would
+        // otherwise double the Scenes segment) still resolve. If neither
+        // exists, only a legacy value keeps the root path.
+        std::error_code ec;
+        const fs::path inScenes = m_Config.ScenesDirectory / path;
+        const fs::path inRoot   = m_Config.RootDirectory / path;
+        if (fs::exists(inScenes, ec)) return inScenes;
+        const bool legacyPrefix = !path.empty() && *path.begin() == "Scenes";
+        return legacyPrefix || fs::exists(inRoot, ec) ? inRoot : inScenes;
     }
 
     // ------------------------------------------------------------------
@@ -47,18 +76,23 @@ namespace Echelon {
 
         project->m_Config.Name          = name;
         project->m_Config.RootDirectory = fs::absolute(projectDir);
+        project->m_ProjectFile          = project->m_Config.RootDirectory / (name + ".ehproj");
         project->DeriveSubPaths();
         project->EnsureDirectories();
+
+        std::error_code ec;
 
         // Create a default empty scene if one does not already exist, and adopt
         // it as the current scene so a freshly-created project is immediately
         // usable (and SaveScene() has a valid path to write to).
         auto defaultSceneRelative = std::string("Default.ehscene");
         auto defaultScenePath     = project->m_Config.ScenesDirectory / defaultSceneRelative;
-        if (!fs::exists(defaultScenePath)) {
+        // symlink_status: a dangling link counts as existing, so nothing is written through it.
+        if (!fs::exists(fs::symlink_status(defaultScenePath, ec))) {
             auto scene = CreateRef<Scene>("Default Scene");
             SceneSerializer serializer(scene);
-            serializer.Serialize(defaultScenePath);
+            if (!serializer.Serialize(defaultScenePath))
+                return nullptr;   // already logged
 
             project->m_CurrentScene     = scene;
             project->m_CurrentScenePath = defaultScenePath;
@@ -68,9 +102,8 @@ namespace Echelon {
         // Seed the render pipeline from the chosen template, else (or if the copy fails)
         // the basic one below (create only: deleting it later is a valid opt-out).
         auto pipelinePath = project->m_Config.AssetsDirectory / "Pipelines" / "Forward.ehpipeline";
-        if (!pipelineTemplate.empty() && !fs::exists(pipelinePath)) {
-            fs::create_directories(pipelinePath.parent_path());
-            std::error_code ec;
+        fs::create_directories(pipelinePath.parent_path(), ec);
+        if (!pipelineTemplate.empty() && !fs::exists(pipelinePath, ec)) {
             if (fs::copy_file(pipelineTemplate, pipelinePath, ec))
                 ECHELON_LOG_INFO("[Project] Created render pipeline from template {}: {}",
                                  pipelineTemplate.string(), pipelinePath.string());
@@ -78,8 +111,7 @@ namespace Echelon {
                 ECHELON_LOG_ERROR("[Project] Could not copy pipeline template {} ({}); using the basic pipeline",
                                   pipelineTemplate.string(), ec.message());
         }
-        if (!fs::exists(pipelinePath)) {
-            fs::create_directories(pipelinePath.parent_path());
+        if (!fs::exists(pipelinePath, ec)) {
             std::ofstream(pipelinePath) <<
                 "# Basic render pipeline: one forward pass straight to the backbuffer.\n"
                 "# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.\n"
@@ -100,7 +132,8 @@ namespace Echelon {
         // when resolved and leave the start scene unloadable.
         project->m_Config.StartScene = defaultSceneRelative;
 
-        project->Save();
+        if (!project->Save())
+            return nullptr;   // already logged
 
         s_ActiveProject = project;
 
@@ -114,33 +147,42 @@ namespace Echelon {
     // Load
     // ------------------------------------------------------------------
     Ref<Project> Project::Load(const fs::path& projectFilePath) {
-        if (!fs::exists(projectFilePath)) {
+        std::error_code ec;
+        if (!fs::exists(projectFilePath, ec)) {
             ECHELON_LOG_ERROR("[Project] File not found: {}", projectFilePath.string());
             return nullptr;
         }
 
-        YAML::Node data;
-        try {
-            data = YAML::LoadFile(projectFilePath.string());
-        }
-        catch (const YAML::Exception& e) {
-            ECHELON_LOG_ERROR("[Project] YAML parse error: {}", e.what());
-            return nullptr;
-        }
-
-        auto projectNode = data["Project"];
-        if (!projectNode) {
-            ECHELON_LOG_ERROR("[Project] Missing 'Project' root key in {}", projectFilePath.string());
-            return nullptr;
-        }
-
         auto project = CreateRef<Project>();
-        project->m_Config.Name          = projectNode["Name"].as<std::string>("Untitled");
-        project->m_Config.RootDirectory = projectFilePath.parent_path();
+        // Absolute, so assets register under the same path that later lookups use.
+        project->m_ProjectFile          = fs::absolute(projectFilePath);
+        project->m_Config.RootDirectory = project->m_ProjectFile.parent_path();
         project->DeriveSubPaths();
 
-        if (projectNode["StartScene"])
-            project->m_Config.StartScene = projectNode["StartScene"].as<std::string>("");
+        try {
+            YAML::Node data = YAML::LoadFile(projectFilePath.string());
+            auto projectNode = data["Project"];   // throws when the file is plain text
+            if (!projectNode) {
+                ECHELON_LOG_ERROR("[Project] Missing 'Project' root key in {}", projectFilePath.string());
+                return nullptr;
+            }
+            project->m_Config.Name = projectNode["Name"].as<std::string>("Untitled");
+            if (projectNode["StartScene"])
+                project->m_Config.StartScene = projectNode["StartScene"].as<std::string>("");
+        }
+        catch (const std::exception& e) {
+            ECHELON_LOG_ERROR("[Project] Could not read {}: {}", projectFilePath.string(), e.what());
+            return nullptr;
+        }
+
+        // The start scene is also where the first save goes, so a downloaded project
+        // must not be able to aim it at another file of the user.
+        fs::path& startScene = project->m_Config.StartScene;
+        if (!startScene.empty() && !project->IsInsideProject(project->ResolveScenePath(startScene))) {
+            ECHELON_LOG_ERROR("[Project] Ignoring start scene '{}': it is outside the project folder {}",
+                              startScene.string(), project->m_Config.RootDirectory.string());
+            startScene.clear();
+        }
 
         // Ensure directories exist even when loading (defensive)
         project->EnsureDirectories();
@@ -151,6 +193,49 @@ namespace Echelon {
         // by scenes resolve without a prior path-based import.
         AssetManager::Get().RefreshRegistry(project->m_Config.AssetsDirectory);
         return project;
+    }
+
+    // ------------------------------------------------------------------
+    // Load or create
+    // ------------------------------------------------------------------
+    Ref<Project> Project::LoadOrCreate(const fs::path& requestedPath) {
+        std::error_code ec;
+        const fs::path path = fs::absolute(requestedPath);
+
+        std::vector<fs::path> files;
+        if (fs::is_directory(path, ec)) {
+            for (const auto& entry : fs::directory_iterator(path, ec))
+                if (entry.path().extension() == ".ehproj") files.push_back(entry.path());
+        } else if (fs::exists(path, ec) && path.extension() == ".ehproj") {
+            files.push_back(path);   // the user pointed directly at a .ehproj file
+        }
+
+        for (const fs::path& file : files) {
+            ECHELON_LOG_INFO("[Project] Loading {}", file.string());
+            if (auto project = Load(file)) return project;
+        }
+
+        // Nothing loaded: (re)create a project at the requested location.
+        const fs::path dir = path.extension() == ".ehproj" ? path.parent_path() : path;
+        std::string name = dir.filename().string();
+        if (name.empty()) name = "DefaultProject";
+
+        // Move aside what could not be read and what Create would overwrite. An unreadable
+        // file that kept its name could be picked again at the next launch.
+        files.push_back(dir / (name + ".ehproj"));
+        for (const fs::path& file : files) {
+            if (!fs::exists(fs::symlink_status(file, ec))) continue;
+            const fs::path backup = BackupFile(file);
+            if (backup.empty() || !fs::remove(file, ec)) {
+                ECHELON_LOG_ERROR("[Project] Could not back up {}; leaving the project as it is", file.string());
+                return nullptr;
+            }
+            ECHELON_LOG_ERROR("[Project] Replacing project file {}; the old one is kept as {}",
+                              file.string(), backup.string());
+        }
+
+        ECHELON_LOG_INFO("[Project] Creating new project '{}' at: {}", name, dir.string());
+        return Create(dir, name);
     }
 
     // ------------------------------------------------------------------
@@ -167,13 +252,11 @@ namespace Echelon {
         out << YAML::EndMap; // Project
         out << YAML::EndMap; // root
 
-        std::ofstream fout(GetProjectFilePath());
-        if (!fout.is_open()) {
+        if (!WriteFileAtomic(GetProjectFilePath(), out.c_str())) {
             ECHELON_LOG_ERROR("[Project] Could not write to {}", GetProjectFilePath().string());
             return false;
         }
 
-        fout << out.c_str();
         return true;
     }
 
@@ -195,24 +278,10 @@ namespace Echelon {
     }
 
     Ref<Scene> Project::OpenScene(const fs::path& path) {
-        fs::path fullPath;
+        const fs::path fullPath = ResolveScenePath(path);
 
-        if (path.is_absolute()) {
-            fullPath = path;
-        } else {
-            // Relative paths resolve against the Scenes directory first. Fall back
-            // to the project root so legacy "Scenes/<name>" values (which would
-            // otherwise double the Scenes segment) still resolve. If neither
-            // exists, keep the canonical Scenes path for a clear error message.
-            fullPath = m_Config.ScenesDirectory / path;
-            if (!fs::exists(fullPath)) {
-                fs::path rootRelative = m_Config.RootDirectory / path;
-                if (fs::exists(rootRelative))
-                    fullPath = rootRelative;
-            }
-        }
-
-        if (!fs::exists(fullPath)) {
+        std::error_code ec;
+        if (!fs::exists(fullPath, ec)) {
             ECHELON_LOG_ERROR("[Project] Scene file not found: {}", fullPath.string());
             return nullptr;
         }
@@ -220,7 +289,6 @@ namespace Echelon {
         // Load through the unified asset pipeline (SceneImporter handles .ehscene).
         // Pass an absolute path so GetHandle does not re-resolve it against the
         // project's Assets directory. forceReload always reads the current file.
-        std::error_code ec;
         fs::path absPath = fs::absolute(fullPath, ec);
         if (ec) absPath = fullPath;
         UUID handle = AssetManager::Get().GetHandle(absPath.string());
@@ -233,6 +301,41 @@ namespace Echelon {
         m_CurrentScene = scene;
         m_CurrentScenePath = fullPath;
         ECHELON_LOG_INFO("[Project] Opened scene: {}", fullPath.string());
+        return m_CurrentScene;
+    }
+
+    Ref<Scene> Project::OpenStartScene() {
+        std::error_code ec;
+        const fs::path start = m_Config.StartScene.empty() ? fs::path("Default.ehscene") : m_Config.StartScene;
+        fs::path path = ResolveScenePath(start);
+
+        // NewScene() below makes `path` the save target, so nothing readable or unreadable
+        // may be there without a backup.
+        bool usable = IsInsideProject(path);
+        if (usable && fs::exists(path, ec)) {
+            if (auto scene = OpenScene(path)) return scene;
+
+            const fs::path backup = BackupFile(path);
+            usable = !backup.empty();
+            if (usable)
+                ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded, so an empty scene is open instead. "
+                                  "Saving replaces the file; a copy is kept as {}", path.string(), backup.string());
+            else
+                ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded or backed up", path.string());
+        } else if (usable && !m_Config.StartScene.empty()) {
+            ECHELON_LOG_WARN("[Project] Start scene '{}' is missing; starting with an empty one", start.string());
+        }
+
+        if (!usable) {
+            int n = 1;
+            do path = m_Config.ScenesDirectory / ("Default" + std::to_string(n++) + ".ehscene");
+            while (fs::exists(fs::symlink_status(path, ec)));
+            ECHELON_LOG_ERROR("[Project] An empty scene is open instead; saving writes it to {}", path.string());
+        }
+
+        // Not written to disk here: an empty file is pointless and misleading.
+        NewScene("Default Scene");
+        m_CurrentScenePath = path;
         return m_CurrentScene;
     }
 
@@ -274,7 +377,8 @@ namespace Echelon {
         fs::path fullPath = m_Config.ScenesDirectory / relativePath;
 
         // Ensure the directory exists
-        fs::create_directories(fullPath.parent_path());
+        std::error_code ec;
+        fs::create_directories(fullPath.parent_path(), ec);
 
         SceneSerializer serializer(m_CurrentScene);
         if (!serializer.Serialize(fullPath)) {

@@ -1,11 +1,11 @@
 #include "SceneSerializer.hpp"
 #include "Scene.hpp"
 #include "ECS/Components.hpp"
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 
 #include "yaml-cpp/yaml.h"
 
-#include <fstream>
 
 namespace Echelon {
 
@@ -81,13 +81,11 @@ namespace Echelon {
         out << YAML::EndSeq;
         out << YAML::EndMap;
 
-        std::ofstream fout(filepath);
-        if (!fout.is_open()) {
+        if (!WriteFileAtomic(filepath, out.c_str())) {
             ECHELON_LOG_ERROR("[SceneSerializer] Could not write to {}", filepath.string());
             return false;
         }
 
-        fout << out.c_str();
         return true;
     }
 

@@ -6,6 +6,9 @@
 
 #include "spdlog/sinks/stdout_color_sinks.h"
 #include "spdlog/sinks/basic_file_sink.h"
+#include "spdlog/sinks/null_sink.h"
+
+#include <iostream>
 
 namespace Echelon {
     /**
@@ -57,14 +60,20 @@ namespace Echelon {
     );
 
     /**
-     * @brief Creates a file sink for logging to a file.
+     * @brief Creates a file sink for logging to a file. If the file can't be opened
+     *        (e.g. a read-only working directory) the sink discards everything instead.
      * 
      * @param filename 
      * @return const Ref<Sink> 
      */
     inline const Ref<Sink> FileSink(const fs::path& filename) {
-        return std::make_shared<Sink>(
-            std::make_shared<spdlog::sinks::basic_file_sink_mt>(filename.string(), true)
-        );
+        try {
+            return std::make_shared<Sink>(
+                std::make_shared<spdlog::sinks::basic_file_sink_mt>(filename.string(), true)
+            );
+        } catch (const spdlog::spdlog_ex& e) {
+            std::cerr << "No log file: " << e.what() << '\n';
+            return std::make_shared<Sink>(std::make_shared<spdlog::sinks::null_sink_mt>());
+        }
     }
 }

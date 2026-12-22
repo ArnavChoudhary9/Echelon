@@ -6,6 +6,7 @@
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Asset/Material/MaterialTemplate.hpp"
+#include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"          // SaveMaterial
 #include "Echelon/Asset/Importers/Material/MaterialTemplateImporter.hpp"  // SaveMaterialTemplate
 
@@ -145,8 +146,9 @@ private:
         std::unordered_set<std::string> seen;
         try {
             for (const auto& e : fs::directory_iterator(m_CurrentPath)) {
-                // Hide asset sidecar metadata — it is an implementation detail.
-                if (e.path().extension() == ".meta") continue;
+                // Hide asset sidecar metadata and what a crashed save left — implementation details.
+                if (e.path().extension() == ".meta" ||
+                    e.path().extension() == Echelon::kTempFileExtension) continue;
                 const std::string ps = e.path().string();
                 if (!seen.insert(ps).second) continue;
                 entries.push_back({ e, e.is_directory() });

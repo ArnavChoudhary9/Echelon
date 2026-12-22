@@ -1,0 +1,80 @@
+#include "FileUtils.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace Echelon {
+
+    fs::path FollowSymlinks(fs::path path) {
+        std::error_code ec;
+        for (int hops = 0; hops < 40 && fs::is_symlink(path, ec); ++hops) {
+            const fs::path target = fs::read_symlink(path, ec);
+            if (ec) break;
+            path = path.parent_path() / target;   // an absolute target replaces the whole path
+        }
+        return path;
+    }
+
+    bool WriteFileAtomic(const fs::path& path, std::string_view text) {
+        std::error_code ec;
+        const fs::path target = FollowSymlinks(path);
+        const fs::file_status old = fs::symlink_status(target, ec);
+        const bool replacing = fs::exists(old);
+        if (replacing) {
+            if (!fs::is_regular_file(old)) return false;
+            // rename() would replace a read-only file, which a plain write refuses.
+            constexpr auto writeBits = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+            if ((old.permissions() & writeBits) == fs::perms::none) return false;
+        }
+
+        fs::path temp = target;
+        temp += kTempFileExtension;
+        // Left by a crashed save, or a planted link that opening would write through.
+        fs::remove(temp, ec);
+
+        std::ofstream out(temp);
+        if (!out) return false;
+        bool ok = true;
+        if (replacing) {
+            fs::permissions(temp, old.permissions(), ec);
+            ok = !ec;
+        }
+        out << text;
+        out.close();
+        // shortcut: no fsync, so a power cut right after a save can still lose it; add one if that is ever reported.
+        if (ok && out) {
+            fs::rename(temp, target, ec);
+            if (!ec) return true;
+        }
+        fs::remove(temp, ec);
+        return false;
+    }
+
+    static bool SameContent(const fs::path& a, const fs::path& b) {
+        std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+        using It = std::istreambuf_iterator<char>;
+        return fa && fb && std::equal(It(fa), It(), It(fb), It());
+    }
+
+    fs::path BackupFile(const fs::path& file) {
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec)) return {};
+        for (int i = 0; i < 1000; ++i) {
+            fs::path backup = file;
+            backup += i == 0 ? std::string(".bak") : ".bak" + std::to_string(i);
+            const fs::file_status status = fs::symlink_status(backup, ec);
+            if (fs::exists(status)) {
+                // Reuse it, or every launch with the same broken file would add a copy.
+                if (fs::is_regular_file(status) && SameContent(file, backup)) return backup;
+                continue;
+            }
+            if (fs::copy_file(file, backup, ec)) return backup;
+            fs::remove(backup, ec);   // a partial copy
+            return {};
+        }
+        return {};
+    }
+
+} // namespace Echelon

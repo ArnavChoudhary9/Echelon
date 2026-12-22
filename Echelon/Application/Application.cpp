@@ -11,8 +11,6 @@
 #include "ImGui/ImGuiManager.hpp"
 #include "Layer/Overlay.hpp"
 
-#include <filesystem>
-
 namespace Echelon {
     Application* Application::s_Instance = nullptr;
 
@@ -198,96 +196,20 @@ namespace Echelon {
     }
 
     void Application::InitializeProject() {
-        std::error_code ec;
-
-        fs::path projectPath;
-
-        // Check if a project path was supplied via command-line args
         // argv[0] = executable, argv[1] = project path (if present)
-        if (m_Config.Args.GetArgCount() > 1 && m_Config.Args.GetArg(1)) {
+        fs::path projectPath = "./DefaultProject";
+        if (m_Config.Args.GetArgCount() > 1 && m_Config.Args.GetArg(1))
             projectPath = m_Config.Args.GetArg(1);
-        } else {
-            projectPath = fs::path("./DefaultProject");
-        }
 
-        // Determine if this is an existing project or a new one
-        // Look for a .ehproj file in the directory
-        fs::path ehprojFile;
-        if (fs::is_directory(projectPath, ec)) {
-            for (const auto& entry : fs::directory_iterator(projectPath, ec)) {
-                if (entry.path().extension() == ".ehproj") {
-                    ehprojFile = entry.path();
-                    break;
-                }
-            }
-        } else if (fs::exists(projectPath, ec) && projectPath.extension() == ".ehproj") {
-            // The user pointed directly at a .ehproj file
-            ehprojFile = projectPath;
-        }
-
-        // Try to load an existing project first.
-        if (!ehprojFile.empty()) {
-            m_Logger.Info("Loading project from: {}", ehprojFile.string());
-            m_Project = Project::Load(ehprojFile);
-            if (m_Project)
-                m_Logger.Info("Project '{}' loaded successfully.", m_Project->GetConfig().Name);
-            else
-                m_Logger.Error("Failed to load project from: {}; recreating a default project.",
-                               ehprojFile.string());
-        }
-
-        // Recovery: if there was no project to load, or loading failed (missing /
-        // corrupt), (re)create one at the requested location.
+        m_Project = Project::LoadOrCreate(projectPath);
         if (!m_Project) {
-            fs::path projectDir = (projectPath.extension() == ".ehproj")
-                                      ? projectPath.parent_path()
-                                      : projectPath;
-
-            std::string projectName = projectDir.filename().string();
-            if (projectName.empty()) projectName = "DefaultProject";
-
-            m_Logger.Info("Creating new project '{}' at: {}", projectName, projectDir.string());
-            m_Project = Project::Create(projectDir, projectName);
-            m_Logger.Info("Project '{}' created.", m_Project->GetConfig().Name);
-        }
-
-        // Whether loaded or created, make sure a usable current scene exists.
-        EnsureProjectHasScene();
-    }
-
-    void Application::EnsureProjectHasScene() {
-        if (!m_Project || m_Project->GetCurrentScene())
-            return; // Nothing to do — Create() already adopts a fresh scene.
-
-        // Prefer the configured start scene.
-        const fs::path& startScene = m_Project->GetConfig().StartScene;
-        if (!startScene.empty() && m_Project->OpenScene(startScene))
+            m_Logger.Error("Could not open or create a project at {}; nothing can be saved.", projectPath.string());
             return;
+        }
+        m_Logger.Info("Project '{}' opened.", m_Project->GetConfig().Name);
 
-        // Either no start scene is configured, or the file it points to is missing
-        // or unreadable (deleted / corrupt). Recreate an empty scene so the project
-        // stays usable, keeping the configured path where possible.
-        fs::path relativePath = startScene.empty() ? fs::path("Default.ehscene")
-                                                   : startScene;
-
-        // SaveSceneAs resolves relative to the Scenes directory; strip a legacy
-        // "Scenes/" prefix so the recreated file lands in the right place.
-        if (!relativePath.empty() && *relativePath.begin() == "Scenes")
-            relativePath = relativePath.lexically_relative("Scenes");
-
-        if (startScene.empty())
-            m_Logger.Info("Project has no start scene; creating a default one.");
-        else
-            m_Logger.Warn("Start scene '{}' is missing or unreadable; recreating it.",
-                          startScene.string());
-
-        // Configure the start scene path up front so the in-memory scene adopts it
-        // (NewScene assigns m_CurrentScenePath from StartScene). Deliberately do NOT
-        // write the scene to disk here — an empty file is pointless and misleading;
-        // the scene is written on the first SaveScene (e.g. graceful shutdown) once it
-        // actually has content.
-        m_Project->GetConfig().StartScene = relativePath;
-        m_Project->NewScene("Default Scene");
-        m_Project->Save();   // persist the project config (StartScene)
+        // Create() already adopts a fresh scene.
+        if (!m_Project->GetCurrentScene())
+            m_Project->OpenStartScene();
     }
 }

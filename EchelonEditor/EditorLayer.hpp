@@ -205,7 +205,7 @@ public:
                                Input::IsKeyPressed(Key::RightControl));
             // Ctrl+S saves the active scene (matches the File-menu accelerator).
             if (ctrl && e.GetKeyCode() == Key::S) {
-                if (auto project = Application::Get().GetProject()) project->SaveScene();
+                if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
                 return false;
             }
             const bool shift = Input::IsKeyPressed(Key::LeftShift) ||
@@ -249,7 +249,7 @@ public:
                 m_ProjectManager.DrawMenuItems();
                 ImGui::Separator();
                 if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                    if (auto project = Application::Get().GetProject()) project->SaveScene();
+                    if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Exit")) m_ExitRequested = true;   // routed through the confirm modal
@@ -289,6 +289,25 @@ public:
     virtual void OnImGUIEnd()    override {}
 
 private:
+    // Every save goes through here: callers must not quit or switch project when it fails.
+    bool SaveScene() {
+        m_SaveError.clear();
+        auto project = Application::Get().GetProject();
+        if (project && project->SaveScene()) return true;
+        m_SaveError = project ? "The scene was not saved. Couldn't write " + project->GetCurrentScenePath().string()
+                              : std::string("The scene was not saved: no project is open.");
+        Console::Print(LogLevel::Error, m_SaveError);
+        return false;
+    }
+
+    // Inside the exit / switch prompts, which hide the Console.
+    void DrawSaveError() {
+        if (m_SaveError.empty()) return;
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", m_SaveError.c_str());
+        ImGui::PopTextWrapPos();
+    }
+
     // ------------------------------------------------------------------
     // Exit confirmation (replaces the old silent save-on-exit)
     // ------------------------------------------------------------------
@@ -311,10 +330,11 @@ private:
             auto doClose = [] { Application::Get().Close(); };
 
             if (ImGui::Button("Save & Exit", ImVec2(150, 0))) {
-                if (auto project = Application::Get().GetProject()) project->SaveScene();
-                m_ExitRequested = false;
-                ImGui::CloseCurrentPopup();
-                doClose();
+                if (SaveScene()) {
+                    m_ExitRequested = false;
+                    ImGui::CloseCurrentPopup();
+                    doClose();
+                }
             }
             ImGui::SameLine();
             if (ImGui::Button("Exit without Saving", ImVec2(190, 0))) {
@@ -325,8 +345,10 @@ private:
             ImGui::SameLine();
             if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 m_ExitRequested = false;
+                m_SaveError.clear();
                 ImGui::CloseCurrentPopup();
             }
+            DrawSaveError();
             ImGui::EndPopup();
         }
     }
@@ -359,16 +381,17 @@ private:
             };
 
             if (ImGui::Button("Save & Open")) {
-                if (auto project = Application::Get().GetProject()) project->SaveScene();
-                relaunch();
+                if (SaveScene()) relaunch();
             }
             ImGui::SameLine();
             if (ImGui::Button("Open without Saving")) relaunch();
             ImGui::SameLine();
             if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                 m_PendingProjectSwitch.reset();
+                m_SaveError.clear();
                 ImGui::CloseCurrentPopup();
             }
+            DrawSaveError();
             ImGui::EndPopup();
         }
     }
@@ -732,4 +755,5 @@ private:
 
     // Exit-confirmation modal state (set by the menu "Exit" or a window-close veto).
     bool     m_ExitRequested = false;
+    std::string m_SaveError;   // last failed save, shown in the exit / switch prompts
 };

@@ -37,10 +37,21 @@ through `Application::Close()`.
 ## Project recovery
 
 `Application::InitializeProject`: argv[1] (dir or `.ehproj`), else
-`./DefaultProject` relative to the **CWD**. If loading fails, a new project
-is created in place. `EnsureProjectHasScene` recreates a missing start
-scene **in memory only** and doesn't write an empty file. `StartScene` is
-relative to `Scenes/`, and a legacy `Scenes/` prefix is stripped.
+`./DefaultProject` relative to the **CWD**. `Project::LoadOrCreate` creates a
+new project in place if loading fails, after moving the unreadable `.ehproj` to
+`.bak`. It returns null if nothing can be written: `GetProject()` can be null.
+
+`Project::OpenStartScene` replaces a missing start scene **in memory only** and
+doesn't write an empty file. Its path becomes the save target, so a file that
+exists but doesn't load is copied to `.bak` first, and a `StartScene` outside the
+project (after `..` and symlinks) is dropped by `Load`. `StartScene` is
+relative to `Scenes/`; a legacy `Scenes/` prefix still resolves.
+
+## Saves go through WriteFileAtomic
+
+`Core/FileUtils.hpp`: write `<file>.ehtmp`, check it, rename over the target. The
+watcher sees `IN_MOVED_TO` for the real name; the temporary name is not
+registered, so it is ignored. Never save user files with a bare `std::ofstream`.
 
 ## New projects get a basic pipeline
 

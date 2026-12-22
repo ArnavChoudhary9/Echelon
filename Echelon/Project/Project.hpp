@@ -78,7 +78,8 @@ namespace Echelon {
          * @param name             Human-readable project name.
          * @param pipelineTemplate Optional .ehpipeline to copy as the project's render
          *                         pipeline (e.g. <exe>/Templates/Pipelines/HDR.ehpipeline).
-         * @return Ref<Project> The newly created project.
+         * @return Ref<Project> The newly created project, or nullptr if it could not be written
+         *         (the active project is then unchanged).
          */
         static Ref<Project> Create(const fs::path& projectDir, const std::string& name = "Untitled",
                                    const fs::path& pipelineTemplate = {});
@@ -90,6 +91,14 @@ namespace Echelon {
          * @return Ref<Project> The loaded project, or nullptr on failure.
          */
         static Ref<Project> Load(const fs::path& projectFilePath);
+
+        /**
+         * @brief Load the project at @p path (a folder or a .ehproj file), or create one there
+         *        if there is none or it can't be read. An unreadable .ehproj is kept as a .bak file.
+         *
+         * @return Ref<Project> The project, or nullptr if one could be neither loaded nor created.
+         */
+        static Ref<Project> LoadOrCreate(const fs::path& path);
 
         /**
          * @brief Save the current project state to its .ehproj file.
@@ -109,7 +118,7 @@ namespace Echelon {
         const fs::path& GetBuildsDirectory()    const { return m_Config.BuildsDirectory; }
 
         /**
-         * @brief Get the full path to the .ehproj file.
+         * @brief Get the full path to the .ehproj file (the one the project was loaded from).
          */
         fs::path GetProjectFilePath() const;
 
@@ -133,6 +142,15 @@ namespace Echelon {
          * @return Ref<Scene> The loaded scene, or nullptr on failure.
          */
         Ref<Scene> OpenScene(const fs::path& path);
+
+        /**
+         * @brief Open the configured start scene (Default.ehscene if none is set). If it can't be
+         *        opened, an empty scene with a save path takes its place; an existing file at that
+         *        path has been backed up first.
+         *
+         * @return Ref<Scene> The current scene, never null.
+         */
+        Ref<Scene> OpenStartScene();
 
         /**
          * @brief Save the current scene to its current path.
@@ -175,7 +193,14 @@ namespace Echelon {
          */
         void DeriveSubPaths();
 
+        /** @brief True if @p path, with ".." and symlinks resolved, is in the project folder. */
+        bool IsInsideProject(const fs::path& path) const;
+
+        /** @brief Full path of a scene given relative to Scenes/ (or the root), or absolute. */
+        fs::path ResolveScenePath(const fs::path& path) const;
+
         ProjectConfig m_Config;
+        fs::path m_ProjectFile;
         Ref<Scene> m_CurrentScene;
         fs::path m_CurrentScenePath;
 
