@@ -8,7 +8,7 @@ cd bin/Debug-linux-x86_64/EchelonEditor
 ```
 
 With no arguments the editor opens `./DefaultProject` **in the current
-working directory**, so start it from its own folder as shown (the build
+working directory**, so to get the sample project start it from its own folder as shown (the build
 places a copy of `DefaultProject` there).
 That's a sample project with a ground plane, five PBR spheres, a textured cube,
 a monkey model, and four lights.

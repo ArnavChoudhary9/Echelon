@@ -27,12 +27,15 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "MaterialSavePath.hpp"
 
+#include "Echelon/Console/Console.hpp"
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Asset/Material/MaterialTemplate.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"   // SaveMaterial
 
 #include "imgui_internal.h"   // PushMultiItemsWidths for the vec3 control
+#include "misc/cpp/imgui_stdlib.h"
 
 #include <entt/entt.hpp>
 #include <cstring>
@@ -150,6 +153,7 @@ private:
             if (DrawSourceField(c.MeshSource, "DND_MESH", m_MeshOptions)) {
                 c.MeshHandle   = UUID::Null();
                 c.ResolveEpoch = UINT64_MAX;
+                c.RuntimeMesh  = nullptr;   // the renderer only looks a mesh up when there is none
                 c.Invalidate();
             }
             ImGui::TextDisabled(c.IsValid() ? "resolved" : "unresolved");
@@ -159,6 +163,7 @@ private:
             if (DrawSourceField(c.MaterialSource, "DND_MATERIAL", m_MaterialOptions)) {
                 c.MaterialHandle = UUID::Null();
                 c.ResolveEpoch   = UINT64_MAX;
+                c.RuntimeMaterial = nullptr;   // or the old one stays shown when the new source is empty
                 c.Invalidate();
             }
             ImGui::TextDisabled(c.RuntimeMaterial ? "resolved" : "unresolved (default pipeline)");
@@ -221,9 +226,12 @@ private:
             if (fileBacked) {
                 ImGui::Spacing();
                 if (ImGui::Button("Save Material")) {
-                    if (auto project = Application::Get().GetProject()) {
-                        fs::path path = project->GetAssetsDirectory() / src;
-                        Echelon::SaveMaterial(mat, path);
+                    const fs::path path = MaterialSavePath(c.MaterialHandle, src);
+                    if (path.empty() || !Echelon::SaveMaterial(mat, path)) {
+                        Console::Print(LogLevel::Error, path.empty()
+                            ? "The material was not saved: its file is not in the project's Assets folder."
+                            : "The material was not saved. Couldn't write " + path.string());
+                        PublishEvent(ShowConsoleEvent{});
                     }
                 }
             }
@@ -239,13 +247,9 @@ private:
 
         if (entity.HasComponent<TagComponent>()) {
             auto& tag = entity.GetComponent<TagComponent>().Tag;
-            char buffer[256];
-            std::memset(buffer, 0, sizeof(buffer));
-            std::strncpy(buffer, tag.c_str(), sizeof(buffer) - 1);
             ImGui::SetNextItemWidth(
                 ImGui::GetContentRegionAvail().x - addBtnW - ImGui::GetStyle().ItemSpacing.x);
-            if (ImGui::InputText("##Tag", buffer, sizeof(buffer)))
-                tag = buffer;
+            ImGui::InputText("##Tag", &tag);
             ImGui::SameLine();
         }
 
@@ -384,11 +388,8 @@ private:
             ImGui::SetNextItemWidth(
                 ImGui::GetContentRegionAvail().x - btnW - ImGui::GetStyle().ItemSpacing.x);
 
-            char buf[256] = {};
-            std::strncpy(buf, source.c_str(), sizeof(buf) - 1);
-            if (ImGui::InputText("##src", buf, sizeof(buf))) {
-                source = buf; changed = true;
-            }
+            if (ImGui::InputText("##src", &source))
+                changed = true;
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(dndType)) {
                     source = static_cast<const char*>(p->Data); changed = true;
@@ -528,7 +529,9 @@ private:
                 break;
             }
             case MaterialParamType::Int: {
+                // Int params keep their bits in Data; a file may still say Float for one.
                 int v = static_cast<int>(current.Data[0]);
+                if (current.Type == MaterialParamType::Int) std::memcpy(&v, current.Data, sizeof(v));
                 if (ImGui::DragInt("##v", &v))
                     { mat.Params[name] = MaterialParam::MakeInt(v); changed = true; }
                 break;
@@ -569,12 +572,10 @@ private:
 
         ImGui::TableSetColumnIndex(1);
         auto it = mat.Textures.find(slotName);
-        const std::string cur = (it != mat.Textures.end()) ? it->second : std::string();
-        char buf[256] = {};
-        std::strncpy(buf, cur.c_str(), sizeof(buf) - 1);
+        std::string path = (it != mat.Textures.end()) ? it->second : std::string();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::InputText("##t", buf, sizeof(buf)))
-            { mat.Textures[slotName] = buf; mat.Invalidate(); }
+        if (ImGui::InputText("##t", &path))
+            { mat.Textures[slotName] = path; mat.Invalidate(); }
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("DND_IMAGE"))
                 { mat.Textures[slotName] = static_cast<const char*>(p->Data); mat.Invalidate(); }

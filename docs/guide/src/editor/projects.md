@@ -109,7 +109,7 @@ Echelon tries hard to always open:
   [Console](console.md) shows where. To repair a scene, close the editor
   **without saving** and fix the original file.
 - A save that fails (disk full, read-only file) leaves the old file as it was.
-  **Save & Exit** and **Save & Open** then stay open and show the error.
+  The exit, switch-project and open-scene prompts then stay open and show the error.
 
 ## Version control
 

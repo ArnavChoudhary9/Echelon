@@ -40,7 +40,8 @@ against hints like `normal`, `_orm`, `roughness`. The default is sRGB. A
 
 ## Scene save only on explicit request
 
-Scenes are written by `Project::SaveScene()` from Ctrl+S or the exit modal.
+Scenes are written by `Project::SaveScene()` from Ctrl+S or a save prompt (exit, switch
+project, open scene).
 Killing the process (`timeout`, SIGKILL) skips everything. In automated runs, quit
 through `Application::Close()`.
 

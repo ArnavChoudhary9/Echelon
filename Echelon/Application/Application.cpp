@@ -6,10 +6,13 @@
 #include "Platform/Input.hpp"
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
+#include "Renderer/RendererLoader.hpp"
 #include "Asset/AssetManager.hpp"
 #include "Console/Console.hpp"
 #include "ImGui/ImGuiManager.hpp"
 #include "Layer/Overlay.hpp"
+
+#include <stdexcept>
 
 namespace Echelon {
     Application* Application::s_Instance = nullptr;
@@ -62,8 +65,19 @@ namespace Echelon {
         {
             if (Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer))
                 m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetActiveName());
-            else
-                m_Logger.Error("Failed to initialize renderer '{}'.", m_Config.DefaultRenderer);
+            else {
+                const std::string error = "Failed to initialize renderer '" + m_Config.DefaultRenderer +
+                    "' (library: " + RendererLoader::ResolveLibraryPath(m_Config.DefaultRenderer).string() + ").";
+                m_Logger.Error("{}", error);
+                // Nothing above can run without a renderer. ~Application will not run, so
+                // release what it would have, in its order.
+                Project::SetActive(nullptr);
+                m_Project = nullptr;
+                AssetManager::Get().Shutdown();
+                Renderer::Get().Shutdown();
+                s_Instance = nullptr;
+                throw std::runtime_error(error);
+            }
         }
 
         // ---- Register the built-in console commands ----

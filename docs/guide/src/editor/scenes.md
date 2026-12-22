@@ -39,7 +39,8 @@ move, rotate and scale with their parent.
   under `Scenes/`.
 - To open another scene, drag its `.ehscene` file from the Content Browser into
   the viewport. You can't do this during Play Mode.
-- Leaving the editor asks whether to save. Nothing is saved automatically.
+- Leaving the editor, switching project or opening another scene asks whether to
+  save first. Nothing is saved automatically.
 
 ## The scene file
 
