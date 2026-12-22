@@ -7,6 +7,7 @@
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
 #include "Asset/AssetManager.hpp"
+#include "Console/Console.hpp"
 #include "ImGui/ImGuiManager.hpp"
 #include "Layer/Overlay.hpp"
 
@@ -65,6 +66,9 @@ namespace Echelon {
             else
                 m_Logger.Error("Failed to initialize renderer '{}'.", m_Config.DefaultRenderer);
         }
+
+        // ---- Register the built-in console commands ----
+        Console::RegisterBuiltins();
 
         // ---- Initialise ImGui ----
         // After the renderer so the GL context + glad loader exist. Overlays drive
