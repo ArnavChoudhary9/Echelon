@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-22, after the debug console landed on `pre-dev`.*
+*Last reviewed: 2026-12-22, after the debug console was merged into `dev` and `main`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -65,12 +65,11 @@ link to a note or file when more context is needed.
 
 ## 🚧 In Progress
 
-*Nothing in flight. The last work was the debug console (2026-12-22), which is on `pre-dev`
-waiting for the user's test.*
+*Nothing in flight.*
 
 ## ✅ Done
 
-- **2026-12-22 debug console** (on `pre-dev`, awaiting the user's test; [plan](plans/debug-console.md), [notes](notes/editor.md#debug-console)):
+- **2026-12-22 debug console** (tested by the user, merged into `dev` and `main`; [plan](plans/debug-console.md), [notes](notes/editor.md#debug-console)):
   - `feat/log-capture`: `LogBuffer` ring buffer + spdlog sink; `ECHELON_LOG_*` record `file:line`; Ray logs through its own `RAY` logger
   - `feat/console-commands`: `Console` command registry (tokenizer, completion, script fallback, `Print` for replies); built-ins `help`, `log_level`, `vsync`, `renderer`, `stats`
   - `feat/console-panel`: Console tab beside the Content Browser: level/source/search filters, collapse, copy, unseen counts, `clear`, saved command history
