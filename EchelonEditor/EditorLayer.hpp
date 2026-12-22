@@ -54,9 +54,10 @@ public:
         // ---- Fonts (must be loaded before the first BeginFrame builds the atlas) ----
         {
             ImGuiIO& io = ImGui::GetIO();
-            io.Fonts->AddFontFromFileTTF("EditorResources/Fonts/opensans/OpenSans-Bold.ttf", 28.0f);
+            const fs::path fonts = RendererLoader::ExecutableDir() / "EditorResources/Fonts/opensans";
+            io.Fonts->AddFontFromFileTTF((fonts / "OpenSans-Bold.ttf").string().c_str(), 28.0f);
             io.FontDefault = io.Fonts->AddFontFromFileTTF(
-                "EditorResources/Fonts/opensans/OpenSans-Regular.ttf", 28.0f);
+                (fonts / "OpenSans-Regular.ttf").string().c_str(), 28.0f);
         }
 
         // ---- Load or create scene ----
@@ -99,7 +100,8 @@ public:
             m_Ctx->Selection = e.Entity;
         });
         m_SceneLoadSub = OnMessage<SceneLoadRequestedEvent>([this](const SceneLoadRequestedEvent& e) {
-            OnLoadScene(e.Path);
+            // Loading replaces the scene, so the prompt asks first (see OnImGUIRender).
+            if (!m_Ctx->IsPlaying && Application::Get().GetProject()) m_PendingSceneLoad = e.Path;
         });
         m_MeshSpawnSub = OnMessage<MeshSpawnRequestedEvent>([this](const MeshSpawnRequestedEvent& e) {
             OnSpawnMesh(e.MeshSource);
@@ -208,6 +210,8 @@ public:
                 if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
                 return false;
             }
+            // A second dialog would fight an open prompt for the screen.
+            if (PromptPending()) return false;
             const bool shift = Input::IsKeyPressed(Key::LeftShift) ||
                                Input::IsKeyPressed(Key::RightShift);
             if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
@@ -282,8 +286,19 @@ public:
     }
 
     virtual void OnImGUIRender() override {
-        DrawExitModal();
-        DrawSwitchProjectModal();
+        // One prompt at a time: two modals close each other every frame and neither shows.
+        if (m_ExitRequested) {
+            // Exiting supersedes whatever else was about to replace the scene.
+            if (m_PendingProjectSwitch || m_PendingSceneLoad) m_SaveError.clear();
+            m_PendingProjectSwitch.reset();
+            m_PendingSceneLoad.reset();
+            DrawExitModal();
+        } else if (m_PendingProjectSwitch) {
+            m_PendingSceneLoad.reset();
+            DrawSwitchProjectModal();
+        } else if (m_PendingSceneLoad) {
+            DrawSceneLoadModal();
+        }
         m_ProjectManager.DrawModals();
     }
     virtual void OnImGUIEnd()    override {}
@@ -309,91 +324,74 @@ private:
     }
 
     // ------------------------------------------------------------------
-    // Exit confirmation (replaces the old silent save-on-exit)
+    // Save / discard / cancel prompts
     // ------------------------------------------------------------------
-    void DrawExitModal() {
-        static constexpr const char* kPopup = "Exit Echelon?";
-        if (!m_ExitRequested) return;
+    enum class Choice { None, Proceed, Cancel };
 
-        if (!ImGui::IsPopupOpen(kPopup))
-            ImGui::OpenPopup(kPopup);
-
-        const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-
-        if (ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextUnformatted("Save changes to the scene before exiting?");
-            ImGui::Spacing();
-            ImGui::Separator();
-            ImGui::Spacing();
-
-            auto doClose = [] { Application::Get().Close(); };
-
-            if (ImGui::Button("Save & Exit", ImVec2(150, 0))) {
-                if (SaveScene()) {
-                    m_ExitRequested = false;
-                    ImGui::CloseCurrentPopup();
-                    doClose();
-                }
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Exit without Saving", ImVec2(190, 0))) {
-                m_ExitRequested = false;
-                ImGui::CloseCurrentPopup();
-                doClose();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-                m_ExitRequested = false;
-                m_SaveError.clear();
-                ImGui::CloseCurrentPopup();
-            }
-            DrawSaveError();
-            ImGui::EndPopup();
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Project switch confirmation: save / discard / cancel, then relaunch into it
-    // ------------------------------------------------------------------
-    void DrawSwitchProjectModal() {
-        static constexpr const char* kPopup = "Switch Project?";
-        if (!m_PendingProjectSwitch) return;
-
-        if (!ImGui::IsPopupOpen(kPopup))
-            ImGui::OpenPopup(kPopup);
+    // Proceed means the scene was saved, or the user chose to discard it.
+    Choice DrawSavePrompt(const char* title, const std::string& message,
+                          const char* save, const char* discard) {
+        if (!ImGui::IsPopupOpen(title))
+            ImGui::OpenPopup(title);
 
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing,
                                 ImVec2(0.5f, 0.5f));
-        if (ImGui::BeginPopupModal(kPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Open '%s'?", m_PendingProjectSwitch->string().c_str());
-            ImGui::TextUnformatted("The editor restarts into it. Save changes to the scene first?");
+        Choice choice = Choice::None;
+        if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(message.c_str());
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
 
-            auto relaunch = [this] {
-                // Absolute: the relaunched editor resolves relative paths against its CWD.
-                const std::string target = fs::absolute(*m_PendingProjectSwitch).string();
-                m_PendingProjectSwitch.reset();
-                ImGui::CloseCurrentPopup();
-                Application::Get().RequestRelaunch({ target });
-            };
+            if (ImGui::Button(save) && SaveScene()) choice = Choice::Proceed;
+            ImGui::SameLine();
+            if (ImGui::Button(discard)) choice = Choice::Proceed;
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) choice = Choice::Cancel;
+            DrawSaveError();
 
-            if (ImGui::Button("Save & Open")) {
-                if (SaveScene()) relaunch();
-            }
-            ImGui::SameLine();
-            if (ImGui::Button("Open without Saving")) relaunch();
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-                m_PendingProjectSwitch.reset();
+            if (choice != Choice::None) {
                 m_SaveError.clear();
                 ImGui::CloseCurrentPopup();
             }
-            DrawSaveError();
             ImGui::EndPopup();
         }
+        return choice;
+    }
+
+    void DrawExitModal() {
+        const Choice choice = DrawSavePrompt("Exit Echelon?", "Save changes to the scene before exiting?",
+                                             "Save & Exit", "Exit without Saving");
+        if (choice == Choice::None) return;
+        m_ExitRequested = false;
+        if (choice == Choice::Proceed) Application::Get().Close();
+    }
+
+    // Relaunches the editor into the chosen project.
+    void DrawSwitchProjectModal() {
+        const Choice choice = DrawSavePrompt("Switch Project?",
+            "Open '" + m_PendingProjectSwitch->string() + "'?\n"
+            "The editor restarts into it. Save changes to the scene first?",
+            "Save & Open", "Open without Saving");
+        if (choice == Choice::None) return;
+        // Absolute: the relaunched editor resolves relative paths against its CWD.
+        if (choice == Choice::Proceed)
+            Application::Get().RequestRelaunch({ fs::absolute(*m_PendingProjectSwitch).string() });
+        m_PendingProjectSwitch.reset();
+    }
+
+    // Edits are not tracked, so this asks every time, like the exit and switch prompts.
+    void DrawSceneLoadModal() {
+        const Choice choice = DrawSavePrompt("Open Scene?",
+            "Open '" + *m_PendingSceneLoad + "'?\nSave changes to the current scene first?",
+            "Save & Open", "Open without Saving");
+        if (choice == Choice::None) return;
+        if (choice == Choice::Proceed) OnLoadScene(*m_PendingSceneLoad);
+        m_PendingSceneLoad.reset();
+    }
+
+    bool PromptPending() const {
+        return m_ExitRequested || m_PendingProjectSwitch || m_PendingSceneLoad;
     }
 
     // ------------------------------------------------------------------
@@ -656,9 +654,10 @@ private:
     // Load a PNG from disk and upload it to the GPU as a TextureAsset.
     static Ref<TextureAsset> LoadIcon(const char* path) {
         int w, h, ch;
-        unsigned char* data = stbi_load(path, &w, &h, &ch, 4);
+        const std::string file = (RendererLoader::ExecutableDir() / path).string();
+        unsigned char* data = stbi_load(file.c_str(), &w, &h, &ch, 4);
         if (!data) {
-            ECHELON_LOG_WARN("[Editor] Icon not found: {}", path);
+            ECHELON_LOG_WARN("[Editor] Icon not found: {}", file);
             return nullptr;
         }
         std::vector<uint8_t> pixels(data, data + w * h * 4);
@@ -740,6 +739,7 @@ private:
     // File > New / Open / Open Recent; a chosen project lands in m_PendingProjectSwitch.
     ProjectManager          m_ProjectManager;
     std::optional<fs::path> m_PendingProjectSwitch;
+    std::optional<std::string> m_PendingSceneLoad;   // dropped scene awaiting the prompt
 
     // Input accumulation (OnEvent → OnUpdate).
     float m_LastMouseX  = 0.0f;

@@ -15,6 +15,7 @@ project "EchelonEditor"
         "**.hpp",
         "**.cpp",
         "../Echelon/Application/EntryPoint.cpp",
+        "%{wks.location}/Vendor/ImGUI/misc/cpp/imgui_stdlib.cpp",
     }
 
     includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }

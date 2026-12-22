@@ -15,6 +15,7 @@
 #include "EditorContext.hpp"
 
 #include <entt/entt.hpp>
+#include <algorithm>
 #include <cstdint>
 
 class ViewportPanel : public Panel {
@@ -29,7 +30,9 @@ public:
         m_Ctx->ViewportFocused = ImGui::IsWindowFocused();
         m_Ctx->ViewportHovered = ImGui::IsWindowHovered();
 
-        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        // Negative when the panel is shorter than its tab bar.
+        const ImVec2 region = ImGui::GetContentRegionAvail();
+        const ImVec2 avail(std::max(region.x, 0.0f), std::max(region.y, 0.0f));
         m_Ctx->ViewportSize = { avail.x, avail.y };
 
         auto* renderer = Renderer::Get().GetActive();
