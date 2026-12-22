@@ -42,14 +42,21 @@ namespace Echelon {
         return m_ProjectFile;
     }
 
-    bool Project::IsInsideProject(const fs::path& path) const {
+    bool Project::IsScenePathAllowed(const fs::path& path) const {
+        const auto isInside = [](const fs::path& file, const fs::path& directory) {
+            const fs::path relative = file.lexically_relative(directory);
+            return !relative.empty() && *relative.begin() != "..";
+        };
         std::error_code ec;
         const fs::path root = fs::weakly_canonical(m_Config.RootDirectory, ec);
         if (ec) return false;
         const fs::path real = fs::weakly_canonical(FollowSymlinks(path), ec);
         if (ec) return false;
-        const fs::path relative = real.lexically_relative(root);
-        return !relative.empty() && *relative.begin() != "..";
+        if (isInside(real, root)) return true;
+
+        // Only links lead outside: fine for a scene (e.g. a shared Scenes/ folder), not for other files.
+        return real.extension() == ".ehscene" &&
+               isInside(path.lexically_normal(), m_Config.RootDirectory.lexically_normal());
     }
 
     fs::path Project::ResolveScenePath(const fs::path& path) const {
@@ -178,8 +185,8 @@ namespace Echelon {
         // The start scene is also where the first save goes, so a downloaded project
         // must not be able to aim it at another file of the user.
         fs::path& startScene = project->m_Config.StartScene;
-        if (!startScene.empty() && !project->IsInsideProject(project->ResolveScenePath(startScene))) {
-            ECHELON_LOG_ERROR("[Project] Ignoring start scene '{}': it is outside the project folder {}",
+        if (!startScene.empty() && !project->IsScenePathAllowed(project->ResolveScenePath(startScene))) {
+            ECHELON_LOG_ERROR("[Project] Ignoring start scene '{}': it is not a scene inside the project folder {}",
                               startScene.string(), project->m_Config.RootDirectory.string());
             startScene.clear();
         }
@@ -202,29 +209,32 @@ namespace Echelon {
         std::error_code ec;
         const fs::path path = fs::absolute(requestedPath);
 
+        const bool isFile = path.extension() == ".ehproj" && !fs::is_directory(path, ec);
+        const fs::path dir = isFile ? path.parent_path() : path;
+
+        // A file the user pointed at comes first. If it is missing or broken, a readable
+        // project beside it is opened: creating a new one there would replace it.
         std::vector<fs::path> files;
-        if (fs::is_directory(path, ec)) {
-            for (const auto& entry : fs::directory_iterator(path, ec))
-                if (entry.path().extension() == ".ehproj") files.push_back(entry.path());
-        } else if (fs::exists(path, ec) && path.extension() == ".ehproj") {
-            files.push_back(path);   // the user pointed directly at a .ehproj file
-        }
+        if (isFile && fs::exists(path, ec)) files.push_back(path);
+        for (const auto& entry : fs::directory_iterator(dir, ec))
+            if (entry.path().extension() == ".ehproj" && entry.path() != path) files.push_back(entry.path());
 
         for (const fs::path& file : files) {
             ECHELON_LOG_INFO("[Project] Loading {}", file.string());
-            if (auto project = Load(file)) return project;
+            if (auto project = Load(file)) {
+                if (isFile && file != path)
+                    ECHELON_LOG_ERROR("[Project] Could not open {}; opened {} instead", path.string(), file.string());
+                return project;
+            }
         }
 
         // Nothing loaded: (re)create a project at the requested location.
-        const fs::path dir = path.extension() == ".ehproj" ? path.parent_path() : path;
         std::string name = dir.filename().string();
         if (name.empty()) name = "DefaultProject";
 
-        // Move aside what could not be read and what Create would overwrite. An unreadable
-        // file that kept its name could be picked again at the next launch.
-        files.push_back(dir / (name + ".ehproj"));
+        // Move the unreadable files aside: Create would overwrite one of them, and any other
+        // could be picked again at the next launch.
         for (const fs::path& file : files) {
-            if (!fs::exists(fs::symlink_status(file, ec))) continue;
             const fs::path backup = BackupFile(file);
             if (backup.empty() || !fs::remove(file, ec)) {
                 ECHELON_LOG_ERROR("[Project] Could not back up {}; leaving the project as it is", file.string());
@@ -311,7 +321,7 @@ namespace Echelon {
 
         // NewScene() below makes `path` the save target, so nothing readable or unreadable
         // may be there without a backup.
-        bool usable = IsInsideProject(path);
+        bool usable = IsScenePathAllowed(path);
         if (usable && fs::exists(path, ec)) {
             if (auto scene = OpenScene(path)) return scene;
 

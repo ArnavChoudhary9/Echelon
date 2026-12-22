@@ -48,13 +48,14 @@ through `Application::Close()`.
 
 `Application::InitializeProject`: argv[1] (dir or `.ehproj`), else
 `./DefaultProject` relative to the **CWD**. `Project::LoadOrCreate` creates a
-new project in place if loading fails, after moving the unreadable `.ehproj` to
-`.bak`. It returns null if nothing can be written: `GetProject()` can be null.
+new project in place if no `.ehproj` in the folder loads, after moving the
+unreadable ones to `.bak`. It returns null if nothing can be written: `GetProject()` can be null.
 
 `Project::OpenStartScene` replaces a missing start scene **in memory only** and
 doesn't write an empty file. Its path becomes the save target, so a file that
 exists but doesn't load is copied to `.bak` first, and a `StartScene` outside the
-project (after `..` and symlinks) is dropped by `Load`. `StartScene` is
+project is dropped by `Load` (`IsScenePathAllowed`: symlinks may lead out, but only
+to a `.ehscene`; `AssetManager::ResolveAssetFile` uses the same rule). `StartScene` is
 relative to `Scenes/`; a legacy `Scenes/` prefix still resolves.
 
 ## Saves go through WriteFileAtomic

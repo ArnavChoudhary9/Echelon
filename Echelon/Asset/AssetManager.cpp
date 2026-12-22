@@ -264,7 +264,8 @@ namespace Echelon {
         std::error_code ec;
         const fs::path shaders = fs::canonical(RendererLoader::ExecutableDir() / "Shaders", ec);
         fs::path root, assets;
-        if (auto project = Project::GetActive()) {
+        const auto project = Project::GetActive();
+        if (project) {
             root   = fs::canonical(fs::current_path(ec) / project->GetRootDirectory(), ec);
             assets = fs::canonical(project->GetAssetsDirectory(), ec);
         }
@@ -284,7 +285,7 @@ namespace Echelon {
         const bool isScene = importer->second->GetAssetType() == AssetType::Scene;
         const bool allowed = IsInside(file, shaders)
                           || (IsInside(file, assets) && IsInside(assets, root))
-                          || (isScene && IsInside(file, root));
+                          || (isScene && project && project->IsScenePathAllowed(path));
         return allowed ? file : fs::path{};
     }
 
@@ -294,7 +295,9 @@ namespace Echelon {
         if (owner->IsMemoryOnly) return true;
 
         // Gone, or its .meta went elsewhere: the asset was moved, so the handle moves with it.
-        if (ResolveAssetFile(owner->FilePath) != owner->FilePath) return false;
+        // Not ResolveAssetFile(): it refuses the real path of a scene reached through a link.
+        std::error_code ec;
+        if (fs::canonical(owner->FilePath, ec) != owner->FilePath) return false;
         const auto ownerMeta = LoadMeta(MetaPathFor(owner->FilePath));
         return ownerMeta && ownerMeta->Handle == handle;
     }
@@ -436,6 +439,13 @@ namespace Echelon {
 
         Ref<Asset> fresh = LoadFromFile(*meta);
         if (!fresh) return false; // keep the previous asset on failure
+
+        // A shader can compile and still fail to link: try it before it replaces the working one.
+        if (auto* renderer = Renderer::Get().GetActive();
+            renderer && renderer->GetDevice() && fresh->GetType() == AssetType::Shader) {
+            fresh->UploadGPU(renderer);
+            if (!fresh->IsValid()) return false;
+        }
 
         auto it = m_Loaded.find(handle);
         if (it != m_Loaded.end() && it->second) {
