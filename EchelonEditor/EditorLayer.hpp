@@ -24,6 +24,7 @@
 #include "Panels/InspectorPanel.hpp"
 #include "Panels/StatsPanel.hpp"
 #include "Panels/ContentBrowserPanel.hpp"
+#include "Panels/ConsolePanel.hpp"
 #include "ProjectManager.hpp"
 
 #include "imgui.h"
@@ -118,12 +119,14 @@ public:
         m_Inspector      = CreateRef<InspectorPanel>(m_Ctx);
         m_Stats          = CreateRef<StatsPanel>(m_Ctx);
         m_ContentBrowser = CreateRef<ContentBrowserPanel>(m_Ctx);
+        m_Console        = CreateRef<ConsolePanel>(m_Ctx);
         auto& app = Application::Get();
         app.PushOverlay(m_Viewport);
         app.PushOverlay(m_Hierarchy);
         app.PushOverlay(m_Inspector);
         app.PushOverlay(m_Stats);
         app.PushOverlay(m_ContentBrowser);
+        app.PushOverlay(m_Console);          // after the Content Browser: docks beside it
         app.PushOverlay(m_Toolbar);
     }
 
@@ -194,8 +197,11 @@ public:
 
         dispatcher.Dispatch<KeyPressedEvent>([this](KeyPressedEvent& e) {
             if (e.GetRepeatCount() != 0) return false;
-            const bool ctrl = Input::IsKeyPressed(Key::LeftControl) ||
-                              Input::IsKeyPressed(Key::RightControl);
+            // Ctrl shortcuts stay off while typing in the Console, but not in other text
+            // fields: Ctrl+S must still save while e.g. an entity is being renamed.
+            const bool ctrl = !m_Ctx->ConsoleInputActive &&
+                              (Input::IsKeyPressed(Key::LeftControl) ||
+                               Input::IsKeyPressed(Key::RightControl));
             // Ctrl+S saves the active scene (matches the File-menu accelerator).
             if (ctrl && e.GetKeyCode() == Key::S) {
                 if (auto project = Application::Get().GetProject()) project->SaveScene();
@@ -253,6 +259,7 @@ public:
                 if (m_Inspector)      ImGui::MenuItem("Inspector",        nullptr, m_Inspector->OpenPtr());
                 if (m_Stats)          ImGui::MenuItem("Stats",            nullptr, m_Stats->OpenPtr());
                 if (m_ContentBrowser) ImGui::MenuItem("Content Browser",  nullptr, m_ContentBrowser->OpenPtr());
+                if (m_Console)        ImGui::MenuItem("Console",          nullptr, m_Console->OpenPtr());
                 if (m_Toolbar)        ImGui::MenuItem("Toolbar",          nullptr, m_Toolbar->OpenPtr());
                 ImGui::EndMenu();
             }
@@ -695,6 +702,7 @@ private:
     Ref<InspectorPanel>      m_Inspector;
     Ref<StatsPanel>          m_Stats;
     Ref<ContentBrowserPanel> m_ContentBrowser;
+    Ref<ConsolePanel>        m_Console;
 
     // Bus subscriptions (RAII).
     ScopedSubscription m_CmdSub;
