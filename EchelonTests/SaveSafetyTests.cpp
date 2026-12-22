@@ -126,7 +126,7 @@ TEST_CASE_FIXTURE(Fixture, "SaveSafety: a start scene outside the project is ref
     std::string start;
     SUBCASE("absolute")       { start = outside.string(); }
     SUBCASE("..")             { start = "../../Game-other/precious.txt"; }
-    SUBCASE("symlink")        { start = "link.ehscene"; fs::create_symlink(outside, Root / "Scenes/link.ehscene"); }
+    SUBCASE("symlink to another kind of file") { start = "link.ehscene"; fs::create_symlink(outside, Root / "Scenes/link.ehscene"); }
     SUBCASE("symlink folder") { start = "dir/precious.txt"; fs::create_directory_symlink(outside.parent_path(), Root / "Scenes/dir"); }
     SUBCASE("dangling symlink") {
         start = "link.ehscene";
@@ -148,6 +148,55 @@ TEST_CASE_FIXTURE(Fixture, "SaveSafety: a start scene outside the project is ref
     REQUIRE(project->SaveScene());
     CHECK(ReadFile(outside) == "precious");
     CHECK(CountFiles(outside.parent_path()) == 1);   // no .meta, no .bak, no new file
+}
+
+TEST_CASE_FIXTURE(Fixture, "SaveSafety: a scene outside the project is refused unless a link leads to it") {
+    const auto outside = Dir.Write("x.ehscene", kValid);
+    fs::create_directories(Root / "Scenes");
+    std::string start;
+    SUBCASE("absolute") { start = outside.string(); }
+    SUBCASE("..")       { start = "../../x.ehscene"; }
+    auto project = LoadWithStart(start);
+    REQUIRE(project);
+    CHECK(project->GetConfig().StartScene.empty());
+    CHECK_FALSE(project->OpenScene(start));
+    REQUIRE(project->OpenStartScene());
+    REQUIRE(project->SaveScene());
+    CHECK(ReadFile(outside) == kValid);
+    CHECK_FALSE(fs::exists(outside.string() + ".meta"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "SaveSafety: a scene reached through a link out of the project loads and saves") {
+    const auto shared = Dir.Write("Shared/Main.ehscene", kValid);
+    fs::create_directories(Root);
+    SUBCASE("linked Scenes folder") { fs::create_directory_symlink(shared.parent_path(), Root / "Scenes"); }
+    SUBCASE("linked file") {
+        fs::create_directories(Root / "Scenes");
+        fs::create_symlink(shared, Root / "Scenes/Main.ehscene");
+    }
+    auto project = LoadWithStart("Main.ehscene");
+    REQUIRE(project);
+    auto scene = project->OpenStartScene();
+    REQUIRE(scene);
+    CHECK(scene->GetName() == "Mine");
+    CHECK(project->GetCurrentScenePath() == Root / "Scenes/Main.ehscene");
+    scene->AddEntity("Added");
+    REQUIRE(project->SaveScene());
+    CHECK(ReadFile(shared).find("Added") != std::string::npos);
+    CHECK_FALSE(fs::exists(shared.string() + ".bak"));
+
+    // A copy made together with its .meta must not take over the handle, or reopening Main loads the copy.
+    fs::copy_file(shared, shared.parent_path() / "Copy.ehscene");
+    fs::copy_file(shared.string() + ".meta", shared.parent_path() / "Copy.ehscene.meta");
+    std::ofstream(shared.parent_path() / "Copy.ehscene") << "Scene: Copy\nEntities: []\n";
+    if (!fs::exists(Root / "Scenes/Copy.ehscene"))
+        fs::create_symlink(shared.parent_path() / "Copy.ehscene", Root / "Scenes/Copy.ehscene");
+    auto copy = project->OpenScene("Copy.ehscene");
+    REQUIRE(copy);
+    CHECK(copy->GetName() == "Copy");
+    auto again = project->OpenScene("Main.ehscene");
+    REQUIRE(again);
+    CHECK(again->GetName() == "Mine");
 }
 
 TEST_CASE_FIXTURE(Fixture, "SaveSafety: a start scene inside the project works, absolute or through a link") {
@@ -275,8 +324,14 @@ TEST_CASE_FIXTURE(Fixture, "SaveSafety: a malformed project file fails to load a
 TEST_CASE_FIXTURE(Fixture, "SaveSafety: a mistyped .ehproj name does not destroy the real one") {
     LoadWithStart("Mine.ehscene");
     const std::string text = ReadFile(Root / "Game.ehproj");
-    REQUIRE(Project::LoadOrCreate(Root / "Typo.ehproj"));
-    CHECK(ReadFile(Root / "Game.ehproj.bak") == text);
+    SUBCASE("missing") {}
+    SUBCASE("corrupt") { Write("Typo.ehproj", "hello"); }
+    auto project = Project::LoadOrCreate(Root / "Typo.ehproj");
+    REQUIRE(project);
+    CHECK(project->GetProjectFilePath() == Root / "Game.ehproj");
+    CHECK(project->GetConfig().StartScene == "Mine.ehscene");
+    CHECK(ReadFile(Root / "Game.ehproj") == text);
+    CHECK_FALSE(fs::exists(Root / "Game.ehproj.bak"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "SaveSafety: a path below an ordinary file gives no project instead of a crash") {

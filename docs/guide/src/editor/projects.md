@@ -35,7 +35,7 @@ Project:
 | Key          | Meaning |
 | ------------ | ------- |
 | `Name`       | Display name of the project |
-| `StartScene` | Scene opened at startup, **relative to `Scenes/`** (default `Default.ehscene`). It must be inside the project folder, also after following symlinks; anything else is ignored with an error. |
+| `StartScene` | Scene opened at startup, **relative to `Scenes/`** (default `Default.ehscene`). It must be inside the project folder; a symlink there may lead to a `.ehscene` file elsewhere. Anything else is ignored with an error. |
 
 To change which scene opens first, edit `StartScene`.
 
@@ -97,7 +97,9 @@ mv ~/MyGame/DefaultProject.ehproj ~/MyGame/MyGame.ehproj   # optional rename
 
 Echelon tries hard to always open:
 
-- If the `.ehproj` is missing or unreadable, a fresh project is created in that
+- If the `.ehproj` you open is missing or unreadable but the folder has another
+  readable one, that one is opened.
+- If the folder has no readable `.ehproj`, a fresh project is created in that
   folder. The unreadable file is kept as `.ehproj.bak`, and your existing
   `Assets/` and `Scenes/` files are not touched.
 - If the start scene is missing, an empty scene is opened under the same name.

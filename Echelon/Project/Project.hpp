@@ -93,8 +93,9 @@ namespace Echelon {
         static Ref<Project> Load(const fs::path& projectFilePath);
 
         /**
-         * @brief Load the project at @p path (a folder or a .ehproj file), or create one there
-         *        if there is none or it can't be read. An unreadable .ehproj is kept as a .bak file.
+         * @brief Load the project at @p path (a folder or a .ehproj file). If that file can't be
+         *        read, load another .ehproj in the same folder; if none can, create a project
+         *        there and keep each unreadable .ehproj as a .bak file.
          *
          * @return Ref<Project> The project, or nullptr if one could be neither loaded nor created.
          */
@@ -153,6 +154,12 @@ namespace Echelon {
         Ref<Scene> OpenStartScene();
 
         /**
+         * @brief True if the absolute @p path may be opened and saved as a scene: it is in the
+         *        project folder, or only symlinks take it out of there and it leads to a .ehscene.
+         */
+        bool IsScenePathAllowed(const fs::path& path) const;
+
+        /**
          * @brief Save the current scene to its current path.
          *        If the scene hasn't been saved before, this will fail.
          *        Use SaveSceneAs() for new scenes.
@@ -192,9 +199,6 @@ namespace Echelon {
          * @brief Populate derived paths (ScenesDirectory, etc.) from RootDirectory.
          */
         void DeriveSubPaths();
-
-        /** @brief True if @p path, with ".." and symlinks resolved, is in the project folder. */
-        bool IsInsideProject(const fs::path& path) const;
 
         /** @brief Full path of a scene given relative to Scenes/ (or the root), or absolute. */
         fs::path ResolveScenePath(const fs::path& path) const;

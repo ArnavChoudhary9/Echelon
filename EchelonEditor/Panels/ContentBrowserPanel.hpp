@@ -290,12 +290,12 @@ private:
         try {
             const fs::path assetsDir = m_RootPath / "Assets";
             if (fs::is_directory(assetsDir)) {
-                const fs::path rel = fs::relative(absPath, assetsDir);
+                const fs::path rel = absPath.lexically_relative(assetsDir);   // keeps links: a linked Scenes/ stays in the project
                 // rel starts with ".." when absPath is NOT under assetsDir
                 if (rel.begin() != rel.end() && rel.begin()->string() != "..")
                     return rel.string();
             }
-            return fs::relative(absPath, m_RootPath).string();
+            return absPath.lexically_relative(m_RootPath).string();
         } catch (...) { return absPath.string(); }
     }
 
