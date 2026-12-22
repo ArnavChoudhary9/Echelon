@@ -71,11 +71,11 @@ link to a note or file when more context is needed.
 
 ## 🚧 In Progress
 
-*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, waiting for the user\'s test.*
+*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, waiting for the user's test.*
 
 ## ✅ Done
 
-- **2026-12-23 tests, bug and security fixes** (on `pre-dev`, awaiting the user\'s test):
+- **2026-12-23 tests, bug and security fixes** (on `pre-dev`, awaiting the user's test):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
   - Asset and start-scene paths stay inside the project (linked `.ehscene` allowed); image and pipeline sizes capped; Slang download hash-checked
