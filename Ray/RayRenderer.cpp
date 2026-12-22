@@ -1,6 +1,6 @@
 #include "RayRenderer.hpp"
 
-#include "Echelon/Core/Log.hpp"
+#include "RayLog.hpp"
 #include "Echelon/GraphicsAPI/Buffer.hpp"
 #include "Echelon/GraphicsAPI/Pipeline.hpp"
 #include "Echelon/GraphicsAPI/Shader.hpp"
@@ -83,30 +83,37 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     bool RayRenderer::Init(void* windowHandle, uint32_t width, uint32_t height) {
+        INIT_RAY_LOGGER();
+        // Shutdown() skips a renderer whose Init failed, so release the logger here then.
+        struct LoggerGuard {
+            const bool& Initialized;
+            ~LoggerGuard() { if (!Initialized) { SHUTDOWN_RAY_LOGGER(); } }
+        } loggerGuard{ m_Initialized };
+
         m_ViewportWidth  = width;
         m_ViewportHeight = height;
         m_Stats          = {};
 
         m_GraphicsAPI = GraphicsAPI::Create(GraphicsAPI::GetDefaultBackend());
         if (!m_GraphicsAPI) {
-            ECHELON_LOG_ERROR("Ray: Failed to create GraphicsAPI");
+            RAY_LOG_ERROR("Ray: Failed to create GraphicsAPI");
             return false;
         }
 
         if (!m_GraphicsAPI->InitLoader()) {
-            ECHELON_LOG_ERROR("Ray: Failed to initialise graphics loader");
+            RAY_LOG_ERROR("Ray: Failed to initialise graphics loader");
             return false;
         }
 
         m_Device = m_GraphicsAPI->CreateDevice();
         if (!m_Device) {
-            ECHELON_LOG_ERROR("Ray: Failed to create device");
+            RAY_LOG_ERROR("Ray: Failed to create device");
             return false;
         }
 
         m_CommandBuffer = m_Device->CreateCommandBuffer();
         if (!m_CommandBuffer) {
-            ECHELON_LOG_ERROR("Ray: Failed to create command buffer");
+            RAY_LOG_ERROR("Ray: Failed to create command buffer");
             return false;
         }
 
@@ -118,7 +125,7 @@ namespace Echelon {
 
         m_Swapchain = m_Device->CreateSwapchain(swapDesc);
         if (!m_Swapchain) {
-            ECHELON_LOG_ERROR("Ray: Failed to create swapchain");
+            RAY_LOG_ERROR("Ray: Failed to create swapchain");
             return false;
         }
 
@@ -137,7 +144,7 @@ namespace Echelon {
         // Init — EnsureUpToDate() resolves the asset lazily on the first frame.)
         if (!TryLoadPipelineAsset()) {
             if (!m_PassGraph.CompileFrom(WithAuxiliary(DefaultForwardDesc()), m_Device, width, height)) {
-                ECHELON_LOG_ERROR("Ray: failed to compile default pass graph");
+                RAY_LOG_ERROR("Ray: failed to compile default pass graph");
                 return false;
             }
         }
@@ -149,7 +156,7 @@ namespace Echelon {
         CreateDefaultResources();
 
         m_Initialized = true;
-        ECHELON_LOG_INFO("Ray PBR Renderer initialised ({}x{})", width, height);
+        RAY_LOG_INFO("Ray PBR Renderer initialised ({}x{})", width, height);
         return true;
     }
 
@@ -207,7 +214,8 @@ namespace Echelon {
         m_GraphicsAPI       = nullptr;
         m_Initialized       = false;
 
-        ECHELON_LOG_INFO("Ray PBR Renderer shut down");
+        RAY_LOG_INFO("Ray PBR Renderer shut down");
+        SHUTDOWN_RAY_LOGGER();
     }
 
     // ------------------------------------------------------------------
@@ -232,13 +240,13 @@ namespace Echelon {
             handle = assets.GetHandle(name);               // project-relative or "shader:" handle
 
         if (handle.IsNull()) {
-            ECHELON_LOG_ERROR("Ray: could not resolve shader '{}'", name);
+            RAY_LOG_ERROR("Ray: could not resolve shader '{}'", name);
             return nullptr;
         }
 
         auto shader = assets.GetAssetAs<ShaderAsset>(handle);
         if (!shader) {
-            ECHELON_LOG_ERROR("Ray: '{}' is not a ShaderAsset", name);
+            RAY_LOG_ERROR("Ray: '{}' is not a ShaderAsset", name);
             return nullptr;
         }
 
@@ -395,8 +403,8 @@ namespace Echelon {
         }
         m_FlatPipeline  = BuildPipeline(m_Device, scenePass, m_FlatShaderAsset,  "Ray_FlatPipeline");
         m_ErrorPipeline = BuildPipeline(m_Device, scenePass, m_ErrorShaderAsset, "Ray_ErrorPipeline");
-        if (!m_FlatPipeline)  ECHELON_LOG_ERROR("Ray: no flat shader — default pipeline not built");
-        if (!m_ErrorPipeline) ECHELON_LOG_ERROR("Ray: no error shader — pink fallback unavailable");
+        if (!m_FlatPipeline)  RAY_LOG_ERROR("Ray: no flat shader — default pipeline not built");
+        if (!m_ErrorPipeline) RAY_LOG_ERROR("Ray: no error shader — pink fallback unavailable");
     }
 
     // ------------------------------------------------------------------
@@ -504,8 +512,8 @@ namespace Echelon {
         m_ShadowCubeShader  = LoadShaderAsset("ShadowCube.slang");
         m_ShadowDepthPipeline = BuildPipeline(m_Device, m_ShadowDepthPass, m_ShadowDepthShader, "Ray_ShadowDepthPipeline");
         m_ShadowCubePipeline  = BuildPipeline(m_Device, m_ShadowCubePass,  m_ShadowCubeShader,  "Ray_ShadowCubePipeline");
-        if (!m_ShadowDepthPipeline) ECHELON_LOG_ERROR("Ray: shadow depth pipeline unavailable (missing ShadowDepth.slang?)");
-        if (!m_ShadowCubePipeline)  ECHELON_LOG_ERROR("Ray: shadow cube pipeline unavailable (missing ShadowCube.slang?)");
+        if (!m_ShadowDepthPipeline) RAY_LOG_ERROR("Ray: shadow depth pipeline unavailable (missing ShadowDepth.slang?)");
+        if (!m_ShadowCubePipeline)  RAY_LOG_ERROR("Ray: shadow cube pipeline unavailable (missing ShadowCube.slang?)");
     }
 
     // Draw all scene geometry through a depth/distance pipeline (used by every shadow view).
@@ -692,7 +700,7 @@ namespace Echelon {
         auto prePipe = BuildFullscreenPipeline(m_Device, iblCubePass, preSh, "Ray_IblPre");
         auto lutPipe = BuildFullscreenPipeline(m_Device, iblLutPass, lutSh, "Ray_IblLut");
         if (!skyPipe || !irrPipe || !prePipe || !lutPipe) {
-            ECHELON_LOG_ERROR("Ray: IBL shaders unavailable — IBL disabled (constant ambient fallback)");
+            RAY_LOG_ERROR("Ray: IBL shaders unavailable — IBL disabled (constant ambient fallback)");
             return;
         }
 
@@ -787,8 +795,8 @@ namespace Echelon {
         ic.Params = glm::vec4(static_cast<float>(preMips - 1), 1.0f, 1.0f, 0.0f);
         if (m_IblUBO) m_IblUBO->SetData(&ic, sizeof(ic));
 
-        ECHELON_LOG_INFO("Ray: IBL precomputed (env {} / irr {} / prefilter {} x{} mips / BRDF {})",
-                         envSize, irrSize, preSize, preMips, lutSize);
+        RAY_LOG_INFO("Ray: IBL precomputed (env {} / irr {} / prefilter {} x{} mips / BRDF {})",
+                     envSize, irrSize, preSize, preMips, lutSize);
     }
 
     // ------------------------------------------------------------------
@@ -835,7 +843,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            ECHELON_LOG_ERROR("Ray: override shader '{}' (pass '{}') failed to load", shaderName, passName);
+            RAY_LOG_ERROR("Ray: override shader '{}' (pass '{}') failed to load", shaderName, passName);
             return nullptr;
         }
 
@@ -889,7 +897,7 @@ namespace Echelon {
 
         // A project without a pipeline file is a valid opt-out, not an error.
         if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath)) {
-            ECHELON_LOG_INFO("Ray: no project pipeline asset; using built-in basic pipeline");
+            RAY_LOG_INFO("Ray: no project pipeline asset; using built-in basic pipeline");
             return false;
         }
 
@@ -901,7 +909,7 @@ namespace Echelon {
         if (!asset || !asset->IsValid()) return false;
 
         m_PipelineAsset = asset;
-        ECHELON_LOG_INFO("Ray: using render pipeline asset '{}'", m_PipelinePath);
+        RAY_LOG_INFO("Ray: using render pipeline asset '{}'", m_PipelinePath);
         return RecompilePassGraph();
     }
 
@@ -918,7 +926,7 @@ namespace Echelon {
             if (m_PassGraph.CompileFrom(WithAuxiliary(m_PipelineAsset->GetDescription()), m_Device,
                                         m_ViewportWidth, m_ViewportHeight))
                 return true;
-            ECHELON_LOG_ERROR("Ray: pipeline asset failed to compile; using built-in default");
+            RAY_LOG_ERROR("Ray: pipeline asset failed to compile; using built-in default");
         }
         return m_PassGraph.CompileFrom(WithAuxiliary(DefaultForwardDesc()), m_Device,
                                        m_ViewportWidth, m_ViewportHeight);
@@ -1084,7 +1092,7 @@ namespace Echelon {
 
         if (lc.Count.x != m_LastLightCount) {
             m_LastLightCount = lc.Count.x;
-            ECHELON_LOG_INFO("Ray: gathered {} light(s) into g_Lights", lc.Count.x);
+            RAY_LOG_INFO("Ray: gathered {} light(s) into g_Lights", lc.Count.x);
         }
 
         m_LightUBO->SetData(&lc, sizeof(lc));
@@ -1235,7 +1243,7 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            ECHELON_LOG_ERROR("Ray: fullscreen pass '{}' declares no shader", passName);
+            RAY_LOG_ERROR("Ray: fullscreen pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -1247,7 +1255,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            ECHELON_LOG_ERROR("Ray: fullscreen shader '{}' failed to load", shaderName);
+            RAY_LOG_ERROR("Ray: fullscreen shader '{}' failed to load", shaderName);
             return nullptr;
         }
 
@@ -1309,7 +1317,7 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            ECHELON_LOG_ERROR("Ray: compute pass '{}' declares no shader", passName);
+            RAY_LOG_ERROR("Ray: compute pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -1320,7 +1328,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            ECHELON_LOG_ERROR("Ray: compute shader '{}' failed to load", shaderName);
+            RAY_LOG_ERROR("Ray: compute shader '{}' failed to load", shaderName);
             return nullptr;
         }
 

@@ -7,6 +7,7 @@
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
 #include "Asset/AssetManager.hpp"
+#include "Console/Console.hpp"
 #include "ImGui/ImGuiManager.hpp"
 #include "Layer/Overlay.hpp"
 
@@ -21,6 +22,7 @@ namespace Echelon {
         s_Instance = this;
         m_Logger.AddSink(ConsoleSink);
         m_Logger.AddSink(FileSink(config.Name + ".log"));
+        m_Logger.AddSink(LogBuffer::Get().GetSink());
 
         m_Logger.Info(
             "Application '{}' initialized with size {}x{}",
@@ -65,6 +67,9 @@ namespace Echelon {
             else
                 m_Logger.Error("Failed to initialize renderer '{}'.", m_Config.DefaultRenderer);
         }
+
+        // ---- Register the built-in console commands ----
+        Console::RegisterBuiltins();
 
         // ---- Initialise ImGui ----
         // After the renderer so the GL context + glad loader exist. Overlays drive

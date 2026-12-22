@@ -16,6 +16,8 @@
 
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -53,6 +55,19 @@ namespace Echelon {
 
         /** @brief Maximum entries kept (default 5000); the oldest are dropped first. */
         void SetCapacity(size_t capacity);
+
+    private:
+        class BufferSink;
+
+        LogBuffer();
+        void Append(LogEntry&& entry);   ///< assigns Seq and drops the oldest entries over capacity
+        void Trim();                     ///< caller holds m_Mutex
+
+        mutable std::mutex   m_Mutex;
+        std::deque<LogEntry> m_Entries;  ///< Seq is contiguous, ending at m_LastSeq
+        uint64_t             m_LastSeq  = 0;
+        size_t               m_Capacity = 5000;
+        Ref<Sink>            m_Sink;
     };
 
 } // namespace Echelon
