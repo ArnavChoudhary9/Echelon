@@ -26,6 +26,7 @@ namespace Echelon {
         bool HasStage(ShaderStage stage) const override;
         const ShaderReflection& GetReflection() const override { return m_Reflection; }
 
+        /** @brief The linked program, or 0 if a stage failed to compile or the program failed to link. */
         GLuint GetProgram() const { return m_Program; }
 
     private:

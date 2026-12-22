@@ -158,8 +158,8 @@ namespace Echelon {
          *
          * Used by editor tooling (e.g. GPU entity picking: read the entity-id at the
          * clicked pixel). @p x / @p y are in the attachment's own pixel space with the
-         * backend's native origin (OpenGL: bottom-left). @p out must hold at least the
-         * attachment's per-texel byte size. Returns false if unsupported or out of range.
+         * backend's native origin (OpenGL: bottom-left). Returns false if unsupported,
+         * out of range, or if @p outSize is smaller than the attachment's TexelSize().
          *
          * @param attachmentIndex Color attachment to sample.
          * @param x               Texel X.

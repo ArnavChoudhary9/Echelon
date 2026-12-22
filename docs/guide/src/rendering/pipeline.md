@@ -96,7 +96,7 @@ RenderPipeline:
 
 | Key      | Values | Meaning |
 | -------- | ------ | ------- |
-| `name`   | any identifier | How passes refer to it |
+| `name`   | any unique identifier not starting with `editor_` | How passes refer to it |
 | `format` | see below | Pixel format |
 | `size`   | `swapchain` (default) or `fixed` | Follow the viewport size, or use a fixed size |
 | `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution) |

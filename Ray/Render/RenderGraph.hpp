@@ -29,7 +29,9 @@
 
 #include "glm/glm.hpp"
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 #include <unordered_map>
 
@@ -122,6 +124,13 @@ namespace Echelon {
         uint32_t           EntityID    = 0;
         glm::vec3          Centroid    = glm::vec3(0.0f);   ///< world position proxy for the depth sort
     };
+
+    /** @brief Sort key for transparent draws. Never NaN, which std::sort's ordering rules don't allow. */
+    inline float TransparentSortKey(const glm::vec3& centroid, const glm::vec3& cameraPos) {
+        const glm::vec3 d    = centroid - cameraPos;
+        const float     dist = glm::dot(d, d);
+        return std::isnan(dist) ? std::numeric_limits<float>::infinity() : dist;
+    }
 
     // ================================================================
     // RenderGraph

@@ -881,6 +881,7 @@ namespace Echelon {
         for (auto& [name, sh] : m_FullscreenShaders)
             if (sh) sh->UploadGPU(this);                             // rebuild post GL programs if released
         if (m_PipelineAsset) RecompilePassGraph();
+        else                 TryLoadPipelineAsset();                // the file was broken at startup; it may be fixed now
         if (m_FlatShaderAsset)  m_FlatShaderAsset->UploadGPU(this);   // rebuild GL program if released
         if (m_ErrorShaderAsset) m_ErrorShaderAsset->UploadGPU(this);
         BuildDefaultPipeline();
@@ -916,6 +917,8 @@ namespace Echelon {
     bool RayRenderer::RecompilePassGraph() {
         // Fullscreen/override pipelines are built against per-pass RenderPass objects that
         // a recompile replaces, so drop them (rebuilt lazily against the new passes).
+        // The input sets hold the old passes' textures.
+        m_FullscreenSets.clear();
         m_FullscreenPipelines.clear();
         m_ComputePipelines.clear();
         m_OverridePipelines.clear();

@@ -30,7 +30,8 @@ namespace Echelon {
 
     Ref<Shader> OpenGLDevice::CreateShader(const ShaderDesc& desc)
     {
-        return CreateRef<OpenGLShader>(desc);
+        auto shader = CreateRef<OpenGLShader>(desc);
+        return shader->GetProgram() ? shader : nullptr;   // null → callers use their error fallback
     }
 
     Ref<Pipeline> OpenGLDevice::CreatePipeline(const PipelineDesc& desc)

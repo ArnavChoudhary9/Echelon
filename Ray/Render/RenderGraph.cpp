@@ -349,9 +349,8 @@ namespace Echelon {
     void RenderGraph::SortTransparent(const glm::vec3& cameraPos) {
         std::sort(m_TransparentDraws.begin(), m_TransparentDraws.end(),
                   [&](const TransparentDraw& a, const TransparentDraw& b) {
-                      float da = glm::dot(a.Centroid - cameraPos, a.Centroid - cameraPos);
-                      float db = glm::dot(b.Centroid - cameraPos, b.Centroid - cameraPos);
-                      return da > db;   // farthest first
+                      return TransparentSortKey(a.Centroid, cameraPos) >
+                             TransparentSortKey(b.Centroid, cameraPos);   // farthest first
                   });
     }
 
