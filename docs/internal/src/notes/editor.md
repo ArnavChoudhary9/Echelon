@@ -94,13 +94,20 @@ input is therefore gated on "camera mode" (Alt held, or free-cam via `` ` ``)
 rather than on ImGui focus, and the `P` / `` ` `` hotkeys check
 `ViewportFocused` so they don't fire while typing. Ctrl+S, Ctrl+O and
 Ctrl+Shift+N work outside the viewport too, so they check
-`!ImGui::GetIO().WantTextInput` instead.
+`EditorContext::ConsoleInputActive`, which `ConsolePanel` writes every frame.
+They are deliberately **not** gated on `io.WantTextInput`: Ctrl+S would then
+silently stop saving while, say, an entity is being renamed.
+
+The fly keys (WASD/QE) do check `WantTextInput`, because free-cam stays on while
+typing in a panel. The mouse wheel moves the camera only while
+`ViewportHovered`, so scrolling the Console doesn't.
 
 ## Debug console
 
 ```text
 spdlog loggers (ECHELON, RAY, app) → LogBuffer sink → ConsolePanel polls ReadSince
 ConsolePanel input line → Console::Execute → command, else fallback
+command replies → Console::Print → LogBuffer::Push (source "Console", no spdlog)
 ```
 
 The design and its rationale are in the [plan](../plans/debug-console.md).
@@ -128,12 +135,28 @@ because that is panel state. `Execute` is main thread only.
 instance across the engine, the renderer plugin and the executable. Moving
 either into a header can give each `.so` its own copy.
 
+The registry holds `std::function`s, so a **plugin must `Unregister` its commands
+and clear its fallback (`SetFallback(nullptr)`) before it is unloaded**.
+Otherwise the registry keeps pointers to code that no longer exists.
+
+`LogBuffer::Get()` is a deliberate leak (`new`, never deleted): loggers and
+threads may still log during static teardown.
+
+### Replies are not log lines
+
+Commands answer with `Console::Print`, which pushes straight into `LogBuffer`
+as source `Console` and bypasses spdlog. So `log_level off` can't hide the reply
+to `help`, and replies work in Dist. The cost is that they never reach the
+terminal or the log files. Use `ECHELON_LOG_*` in a command only for something
+that belongs in the log. For the same reason, submitting a line makes the
+`Console` source visible again if it was hidden.
+
 ### Dist
 
 `LogBuffer` and `Console` are **not** compiled out in Dist, but the
-`ECHELON_LOG_*` / `RAY_LOG_*` macros still are. The built-in commands report
-through those macros, so in Dist they run but print nothing. A game that wants
-console output there must use `LogBuffer::Push` or its own `Logger`.
+`ECHELON_LOG_*` / `RAY_LOG_*` macros still are. Command replies still work, since
+they go through `Console::Print`; what's missing is the engine's and renderer's
+log lines. The application's own `Logger` isn't a macro, so its lines remain.
 
 ### Focus policy
 
@@ -150,10 +173,11 @@ Console.
 
 Ray logs through `RAY_LOG_*` (`Ray/RayLog.hpp`), which makes it a separate
 source. The logger is created in `RayRenderer::Init` and copies the core
-logger's sinks with `Logger::AddSinksFrom`. Don't give it its own
+logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
+logger starts at trace, so a renderer swap would otherwise undo `log_level`). Don't give it its own
 `FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
-everything logged so far. It is reset in `Shutdown()`; before `Init` the macros
-fall back to the core logger.
+everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;
+outside that window the macros fall back to the core logger.
 
 ### The `###Console` window ID
 

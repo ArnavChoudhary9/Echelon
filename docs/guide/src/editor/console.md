@@ -9,23 +9,24 @@ It's a tab beside the Content Browser. If you closed it, reopen it with
 ## Reading a line
 
 Lines are coloured by level: Trace, Debug, Info, Warn, Error or Fatal. Hover a
-line to see when it was logged, its source, and the `file:line` in the code
-that logged it (when known).
+line to see when it was logged, its source and level, and the `file:line` in
+the code that logged it (when known). A message with several lines shows only
+its first line, ending in `...`; the tooltip has the full text.
 
 The **source** is the part of the program the line came from:
 
 | Source           | What it covers |
 | ---------------- | -------------- |
-| `ECHELON`        | The engine: asset loading, shader compilation, projects |
+| `ECHELON`        | The engine and the editor: assets, shader compilation, scenes, projects |
 | `RAY`            | The renderer |
-| `Echelon Editor` | The application: startup, window, project loading |
-| `Console`        | The commands you type, and "unknown command" warnings |
+| `Echelon Editor` | Startup: window, renderer and project loading |
+| `Console`        | The commands you type, and their replies |
 
 **Right-click** a line for:
 
 | Item             | What it does |
 | ---------------- | ------------ |
-| Copy line        | Copies that line to the clipboard |
+| Copy line        | Copies that line to the clipboard, with its time, source, level and `file:line` |
 | Copy all visible | Copies every line that passes the current filters |
 | Only this source | Hides every other source |
 | Hide this source | Hides this source |
@@ -36,18 +37,18 @@ The **source** is the part of the program the line came from:
 | -------------------------------------- | ------------ |
 | Trace / Debug / Info / Warn / Error    | Show or hide a level. The number is how many lines it has. Fatal counts as Error. |
 | Sources                                | Tick the sources you want to see. A source appears in the list once it has logged something. |
-| Search box                             | Shows only matching lines. Separate several terms with commas; `-word` leaves out lines containing *word*. |
+| Search box                             | Shows only lines whose message matches. Separate several terms with commas; `-word` leaves out lines containing *word*. |
 | Collapse                               | Merges identical lines into the first one, with a `×N` count |
 | Timestamps                             | Shows the time in front of each line |
-| Auto-scroll                            | Keeps the newest line in view |
+| Auto-scroll                            | Keeps the newest line in view. Scroll up to pause it; scroll back to the bottom to resume. |
 | Clear                                  | Empties the panel. The [log files](../getting-started/launching.md#logs) aren't touched. |
 
 The Console keeps the newest 5000 lines. Older ones are only in the log files.
 
 ## Warnings and errors you haven't seen
 
-While the Console is hidden behind another tab, its title counts new warnings
-and errors: `Console  W2 E1` means two warnings and one error. The counts reset
+While the Console is behind another tab, its title counts new warnings and
+errors: `Console  W2 E1` means two warnings and one error. The counts reset
 when you open the tab.
 
 The Console comes to the front by itself only when something **you** started
@@ -63,11 +64,15 @@ Type a command in the line at the bottom and press `Enter`.
 | `help` | Lists all commands |
 | `help <command>` | Shows how to use one command |
 | `clear` | Empties the panel, like the Clear button |
+| `log_level` | Shows the lowest level that is recorded |
 | `log_level <level>` | Sets the lowest level that is recorded: `trace`, `debug`, `info`, `warn`, `error` or `off` |
 | `vsync` | Shows whether VSync is on |
 | `vsync on`, `vsync off` | Turns VSync on or off |
-| `renderer` | Shows information about the active renderer |
+| `renderer` | Shows the active renderer's name, version and author |
 | `stats` | Shows draw calls and the last frame time |
+
+Replies appear in the Console only, not in the terminal or the log files. If
+you had hidden the `Console` source, typing a command shows it again.
 
 Put an argument that contains spaces in double quotes: `"My Project"`.
 
@@ -84,6 +89,5 @@ The last 100 commands are kept between sessions. On Linux they're stored in
 - **`log_level`** changes what is *recorded*, in the Console, the terminal and
   the log files alike. Lines below that level are lost for good.
 
-To cut noise while you look for something, use the buttons. Commands answer
-with Info lines, so after `log_level warn` even `help` prints nothing;
-`log_level info` brings the answers back.
+To cut noise while you look for something, use the buttons. Replies to commands
+aren't log lines, so `log_level` never hides them.

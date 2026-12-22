@@ -44,6 +44,8 @@ link to a note or file when more context is needed.
 
 **Editor**
 - Jump to source: double-click a Console entry with a `File` to open it in an external editor (`$EDITOR`/VS Code)
+- Console: once it holds 5000 lines and more arrive, a scrolled-up view slides; offset the scroll by the dropped rows (`Panels/ConsolePanel.hpp` `PollLog()`)
+- Console history isn't shared safely between two open editors: each rewrites `console_history` from its own copy, so the last one to save wins (`ConsoleHistory.hpp`)
 - Startup project hub (new/open/recent) when launched without a project
 - New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
 - Transform gizmos in the viewport
@@ -54,6 +56,7 @@ link to a note or file when more context is needed.
 **Tooling**
 - Build system overhaul. The old TODO said "new build system", but premake was kept on 2026-08-25; decide whether this card is still wanted
 - Windows build verification (scripts exist, untested)
+- Visual Studio builds record full, untrimmed file paths in log entries ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
 - Windows/macOS `OS` backends: `GetUserConfigDir` + `Relaunch` are stubs (`Platform/Backends/{Windows,MacOS}/*OS.cpp`); NFD itself already supports both
 - Basic pipeline is defined twice (inline in `Project.cpp` and `Ray/Templates/Pipelines/Basic.ehpipeline`): keep in sync or dedupe
 - `RenderPassGraph::IsValid()` still means "has ≥1 pass" though zero-pass pipelines are now valid; unused, fix or remove
@@ -69,7 +72,7 @@ waiting for the user's test.*
 
 - **2026-12-22 debug console** (on `pre-dev`, awaiting the user's test; [plan](plans/debug-console.md), [notes](notes/editor.md#debug-console)):
   - `feat/log-capture`: `LogBuffer` ring buffer + spdlog sink; `ECHELON_LOG_*` record `file:line`; Ray logs through its own `RAY` logger
-  - `feat/console-commands`: `Console` command registry (tokenizer, completion, script fallback); built-ins `help`, `log_level`, `vsync`, `renderer`, `stats`
+  - `feat/console-commands`: `Console` command registry (tokenizer, completion, script fallback, `Print` for replies); built-ins `help`, `log_level`, `vsync`, `renderer`, `stats`
   - `feat/console-panel`: Console tab beside the Content Browser: level/source/search filters, collapse, copy, unseen counts, `clear`, saved command history
   - `feat/console-errors`: project-manager errors go to the Console or inline in the New Project dialog; `MessageModal` removed
   - `docs/console`: Console page in the User Guide, internals notes, AngelScript as the planned scripting language

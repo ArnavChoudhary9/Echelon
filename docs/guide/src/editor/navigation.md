@@ -15,10 +15,13 @@ While camera mode is active:
 | ------------------------ | ------ |
 | Left mouse drag          | Look around |
 | Middle mouse drag        | Pan |
-| Mouse wheel              | Move forward / back |
+| Mouse wheel              | Move forward / back (with the mouse over the viewport) |
 | `W` `A` `S` `D`          | Fly forward / left / back / right |
 | `E` / `Q`                | Fly up / down |
 | Hold `Shift`             | Move 4× faster |
+
+The fly keys do nothing while you're typing in a text field, even with free
+camera on.
 
 When camera mode is **off**, a left click in the viewport **selects** the
 object under the cursor.
@@ -34,9 +37,8 @@ object under the cursor.
 | `` ` ``         | viewport focused   | Toggle free camera |
 | `Esc`           | exit dialog        | Cancel exit |
 
-\* Except while you're typing in a text field, such as the
-[Console](console.md)'s input line. The Console has
-[its own keys](console.md#commands).
+\* Except while you're typing in the [Console](console.md)'s command line or
+search box. The command line has [its own keys](console.md#commands).
 
 ## Panel layout
 

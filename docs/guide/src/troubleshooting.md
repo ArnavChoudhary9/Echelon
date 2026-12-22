@@ -51,7 +51,8 @@ the shader and the Slang error. Fix and save; it hot-reloads.
 ### My changes were lost
 
 Echelon only saves the scene when you press **Ctrl+S** or choose **Save & Exit**.
-**Ctrl+S** does nothing while you're typing in a text field; click outside it first.
+**Ctrl+S** does nothing while you're typing in the Console; click outside its
+text field first.
 Changes made during Play Mode are always discarded on Stop. If the process is
 killed (crash, `kill -9`, closing the terminal), nothing is saved.
 
