@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-23, after the tests and audit fixes landed on `pre-dev`.*
+*Last reviewed: 2026-12-22, after the tests and audit fixes landed on `pre-dev`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -21,6 +21,15 @@ link to a note or file when more context is needed.
 | `imgui.ini`, logs and `./DefaultProject` resolve against the current folder, so starting elsewhere loses the layout | `Application.cpp`, `EditorLayer.hpp` | |
 | Closing the window over the New Project dialog discards what was typed | `EditorLayer.hpp` | |
 | Mesa segfaults linking a shader with a very large vertex output (`float4 v[100]`) | driver, via `OpenGLShader.cpp` | Seen once; not from engine changes |
+| **Security** A project can link to a `.ehscene` elsewhere on disk, then open and save over it | `Project.cpp` `IsScenePathAllowed` | Cost of allowing linked scene folders |
+| A refused huge PNG still peaks near 1 GB; no total cap across many large textures | `TextureImporter.cpp` | |
+| Deleting a root with 10k descendants takes 7–10 s in Debug | `Scene.cpp` `FindEntityByUUID` | Linear search |
+| A broken fullscreen or compute shader logs an error every frame | `RayRenderer.cpp` | |
+| An entity with zero scale can't be reparented or unparented | `Scene.cpp` | Change the scale first |
+| Inspector Transform Z field is cut off when the panel is narrow | `InspectorPanel.hpp` | |
+| Some concave polygons are triangulated badly | vendored tinyobjloader | |
+| An asset copied with `cp -p` while the editor is closed can take the original's handle | `AssetManager.cpp` | Equal timestamps |
+| A power cut right after a save can still lose it | `FileUtils.cpp` `WriteFileAtomic` | No `fsync` |
 
 ## 🔍 Docs needing verification
 
@@ -75,7 +84,7 @@ link to a note or file when more context is needed.
 
 ## ✅ Done
 
-- **2026-12-23 tests, bug and security fixes** (on `pre-dev`, awaiting the user's test):
+- **2026-12-22 tests, bug and security fixes** (on `pre-dev`, awaiting the user's test):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
   - Asset and start-scene paths stay inside the project (linked `.ehscene` allowed); image and pipeline sizes capped; Slang download hash-checked
