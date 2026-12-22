@@ -166,8 +166,9 @@ shader that keeps failing to hot-reload, are only logged: the tab's error count
 goes up and focus stays where it was.
 
 Exception: a panel behind a modal can't be seen. Browse… and Create failures in
-the New Project modal are shown inline **and** logged, without focusing the
-Console.
+the New Project modal are shown inline **and** printed to the Console, without
+focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
+`log_level` and Dist can't hide them; they are not in `ECHELON.log`.
 
 ### The `RAY` logger shares the core logger's sinks
 

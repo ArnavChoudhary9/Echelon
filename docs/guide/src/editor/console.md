@@ -38,7 +38,7 @@ The **source** is the part of the program the line came from:
 | Trace / Debug / Info / Warn / Error    | Show or hide a level. The number is how many lines it has. Fatal counts as Error. |
 | Sources                                | Tick the sources you want to see. A source appears in the list once it has logged something. |
 | Search box                             | Shows only lines whose message matches. Separate several terms with commas; `-word` leaves out lines containing *word*. |
-| Collapse                               | Merges identical lines into the first one, with a `×N` count |
+| Collapse                               | Merges identical log lines into the first one, with a `×N` count. Command lines and replies never merge |
 | Timestamps                             | Shows the time in front of each line |
 | Auto-scroll                            | Keeps the newest line in view. Scroll up to pause it; scroll back to the bottom to resume. |
 | Clear                                  | Empties the panel. The [log files](../getting-started/launching.md#logs) aren't touched. |
@@ -73,6 +73,8 @@ Type a command in the line at the bottom and press `Enter`.
 
 Replies appear in the Console only, not in the terminal or the log files. If
 you had hidden the `Console` source, typing a command shows it again.
+Typing one also clears the search and scrolls to the end, so the reply is always in
+view.
 
 Put an argument that contains spaces in double quotes: `"My Project"`.
 

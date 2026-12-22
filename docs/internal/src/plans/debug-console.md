@@ -17,7 +17,7 @@ evaluate typed lines later, without changing the console itself.
 | Extras | Collapse duplicates, right-click copy menu, unseen warn/error count in the tab title, timestamps toggle |
 | Source location | Every `ECHELON_LOG_*` call records `file:line`, shown in a tooltip |
 | Script input | **Fallback**: if the first word is a registered command, run it; otherwise hand the line to the fallback handler (the AngelScript evaluator, later) |
-| Errors | Logged as ERROR. The console is focused when an action **the user started** fails (see "Focus policy") |
+| Errors | Printed to the Console as errors (`Console::Print`). The console is focused when an action **the user started** fails (see "Focus policy") |
 | History | Saved to `<config dir>/console_history`, last 100 entries |
 | Placement | A tab in the same dock node as the Content Browser |
 | CVars | Later (board card) |
@@ -203,7 +203,7 @@ merged. Only this branch and package 4 touch `EditorLayer.hpp`.
 4. **Rows.** Coloured by level, with a `×N` badge when collapsed. Hover shows time, source
    and `file:line`. Right-click offers Copy line, Copy all visible, Only this source, and
    Hide this source.
-5. **Collapse is global, like Unity.** Identical `(level, source, message)` entries merge
+5. **Collapse is global, like Unity** (except source `Console`). Identical `(level, source, message)` entries merge
    into the first occurrence, with a count.
 6. **Tab title** `Console  W2 E1###Console`. Use ASCII only, because OpenSans has no ⚠/✕.
    The fixed `###Console` ID keeps its dock slot. Counts reset when the tab becomes visible.
@@ -251,10 +251,10 @@ merged. Only this branch and package 4 touch `EditorLayer.hpp`.
 as Open Project…, Browse… or Create. Background errors, for example a shader that keeps
 failing to hot-reload, only bump the tab's error count, so they never steal focus.
 
-1. Open Project… failures (picker error, not a `.ehproj`): `ECHELON_LOG_ERROR` +
+1. Open Project… failures (picker error, not a `.ehproj`): `Console::Print(LogLevel::Error, …)` +
    `PublishEvent(ShowConsoleEvent{})`.
 2. Failures **inside** the New Project modal (Browse or Create): a console behind a modal
-   is invisible, so show a red inline error line in the dialog **and** log it. The
+   is invisible, so show a red inline error line in the dialog **and** print it to the console. The
    console isn't focused while the modal is open.
 3. Delete `MessageModal.hpp` and the `m_MessageDrawn` workaround. Update the board card.
 

@@ -36,8 +36,10 @@ currently how you make a new project; see [Projects](../editor/projects.md).
 
 ## Logs
 
-Everything is logged to the editor's [Console](../editor/console.md), to the
-terminal, and to files next to the executable:
+Log messages go to the editor's [Console](../editor/console.md), to the
+terminal, and to files next to the executable (`ECHELON.log` is not written in
+Dist builds). Replies to Console commands, and errors from opening or creating a
+project, appear only in the Console.
 
 - `ECHELON.log`: engine messages (asset loading, shader compilation, renderer)
 - `Echelon Editor.log`: application messages

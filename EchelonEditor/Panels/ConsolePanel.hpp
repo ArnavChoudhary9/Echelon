@@ -38,10 +38,7 @@ public:
         m_ShowSub = OnMessage<ShowConsoleEvent>([this](const ShowConsoleEvent&) {
             m_Open = true;
             m_FocusRequested = true;
-            // The error it was opened for must not be filtered out.
-            m_ShowLevel[LevelSlot(LogLevel::Error)] = m_Sources["Console"] = true;
-            m_Search.Clear();
-            m_Dirty = true;
+            Reveal(LogLevel::Error);
         });
     }
 
@@ -123,6 +120,14 @@ private:
         m_Dirty = true;
     }
 
+    // The user is waiting for this Console::Print line: undo whatever would hide it.
+    void Reveal(LogLevel level) {
+        m_ShowLevel[LevelSlot(level)] = m_Sources["Console"] = true;
+        m_Search.Clear();
+        m_ScrollToEnd = true;
+        m_Dirty = true;
+    }
+
     // Rebuilt whole (not patched), so dropping old entries can't leave stale indices.
     void RebuildRows() {
         m_Dirty = false;
@@ -132,7 +137,8 @@ private:
             const LogEntry& e = m_Entries[i];
             if (!m_ShowLevel[LevelSlot(e.Level)] || !m_Sources[e.Source]) continue;
             if (!m_Search.PassFilter(e.Message.c_str())) continue;
-            if (m_Collapse) {
+            // Replies and errors for the user never merge into an older, off-screen row.
+            if (m_Collapse && e.Source != "Console") {
                 auto [it, inserted] = seen.try_emplace({ e.Level, e.Source, e.Message }, m_Rows.size());
                 if (!inserted) { ++m_Rows[it->second].Count; continue; }
             }
@@ -262,8 +268,9 @@ private:
             DrawRowMenu();
 
             // Stick to the bottom only if the user has not scrolled up.
-            if (m_AutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
+            if (m_ScrollToEnd || (m_AutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()))
                 ImGui::SetScrollHereY(1.0f);
+            m_ScrollToEnd = false;
         }
         ImGui::EndChild();
     }
@@ -352,10 +359,12 @@ private:
         m_History.Add(line);
         m_HistoryPos = m_History.Get().size();
 
-        m_Sources["Console"] = true;   // a typed command must never look ignored
-        m_Dirty = true;
+        Reveal(LogLevel::Info);
         LogBuffer::Get().Push(LogLevel::Info, "Console", "> " + line);
-        if (Console::Execute(line) == Console::ExecResult::Unknown) {
+        const Console::ExecResult result = Console::Execute(line);
+        if (result == Console::ExecResult::Failed) Reveal(LogLevel::Error);
+        if (result == Console::ExecResult::Unknown) {
+            Reveal(LogLevel::Warn);
             const Console::Args args = Console::Tokenize(line);
             LogBuffer::Get().Push(LogLevel::Warn, "Console",
                 "Unknown command '" + (args.empty() ? line : args[0]) + "'. Type help.");
@@ -402,6 +411,7 @@ private:
     std::array<int, kLevels> m_LevelCounts{};
     std::vector<Row>         m_Rows;       // what passes the filters
     bool                     m_Dirty = true;
+    bool                     m_ScrollToEnd = false;
 
     // Unseen counts for the tab title; only grow while the tab is not visible.
     bool m_Visible        = false;
