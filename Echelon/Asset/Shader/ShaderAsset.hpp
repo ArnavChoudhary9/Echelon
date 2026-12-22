@@ -37,12 +37,15 @@ namespace Echelon {
             if (!renderer) return;
             auto device = renderer->GetDevice();
             if (!device) return;
-            if (!m_GpuShader && !m_Desc.Stages.empty())
+            // A failed link is not retried: callers ask every draw-list rebuild.
+            if (!m_GpuShader && !m_Failed && !m_Desc.Stages.empty()) {
                 m_GpuShader = device->CreateShader(m_Desc);
+                m_Failed    = !m_GpuShader;
+            }
         }
 
         /** @brief Drop the GPU shader; SPIR-V + reflection are retained for a later rebuild. */
-        void ReleaseGPU() override { m_GpuShader = nullptr; }
+        void ReleaseGPU() override { m_GpuShader = nullptr; m_Failed = false; }
 
         /** @brief Absorb freshly recompiled SPIR-V/reflection in place so held Refs stay valid. */
         void ReloadFrom(const Ref<Asset>& fresh) override {
@@ -61,6 +64,7 @@ namespace Echelon {
     private:
         ShaderDesc  m_Desc;
         Ref<Shader> m_GpuShader = nullptr;
+        bool        m_Failed    = false;
     };
 
 } // namespace Echelon
