@@ -1,10 +1,10 @@
 #include "Asset/Importers/Material/MaterialImporter.hpp"
 #include "Asset/Material/Material.hpp"
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 
 #include "yaml-cpp/yaml.h"
 
-#include <fstream>
 #include <exception>
 
 namespace Echelon {
@@ -99,12 +99,10 @@ namespace Echelon {
         out << YAML::EndMap; // Material
         out << YAML::EndMap;
 
-        std::ofstream fout(path);
-        if (!fout.is_open()) {
+        if (!WriteFileAtomic(path, out.c_str())) {
             ECHELON_LOG_ERROR("[MaterialImporter] Could not write '{}'", path.string());
             return false;
         }
-        fout << out.c_str();
         return true;
     }
 

@@ -35,7 +35,7 @@ Project:
 | Key          | Meaning |
 | ------------ | ------- |
 | `Name`       | Display name of the project |
-| `StartScene` | Scene opened at startup, **relative to `Scenes/`** |
+| `StartScene` | Scene opened at startup, **relative to `Scenes/`** (default `Default.ehscene`). It must be inside the project folder, also after following symlinks; anything else is ignored with an error. |
 
 To change which scene opens first, edit `StartScene`.
 
@@ -98,9 +98,16 @@ mv ~/MyGame/DefaultProject.ehproj ~/MyGame/MyGame.ehproj   # optional rename
 Echelon tries hard to always open:
 
 - If the `.ehproj` is missing or unreadable, a fresh project is created in that
-  folder. Your existing `Assets/` and `Scenes/` files are not touched.
-- If the start scene is missing or corrupt, an empty scene is opened under the
-  same name. It is only written to disk when you save.
+  folder. The unreadable file is kept as `.ehproj.bak`, and your existing
+  `Assets/` and `Scenes/` files are not touched.
+- If the start scene is missing, an empty scene is opened under the same name.
+  It is only written to disk when you save.
+- If the start scene is corrupt, the same happens, and a copy of the broken file
+  is kept beside it as `<name>.ehscene.bak` (`.bak1`, … if that exists). The
+  [Console](console.md) shows where. To repair a scene, close the editor
+  **without saving** and fix the original file.
+- A save that fails (disk full, read-only file) leaves the old file as it was.
+  **Save & Exit** and **Save & Open** then stay open and show the error.
 
 ## Version control
 

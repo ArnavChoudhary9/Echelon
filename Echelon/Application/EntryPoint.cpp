@@ -4,6 +4,9 @@
 #include "Application.hpp"
 #include "Echelon/Platform/OS.hpp"
 
+#include <exception>
+#include <iostream>
+
 int main(int argc, char** argv) {
     // ------ Startup ------ //
     ECHELON_PROFILE_BEGIN_SESSION("Startup", "profile_startup.json");
@@ -12,9 +15,13 @@ int main(int argc, char** argv) {
     ECHELON_LOG_TRACE("Creating Application . . .");
     Echelon::ApplicationCommandLineArgs args(argc, argv);
     Echelon::Scope<Echelon::Application> app;
-    {
+    try {
         ECHELON_PROFILE_SCOPE("CreateApplication");
         app = CreateApplication(args);
+    } catch (const std::exception& e) {
+        std::cerr << "Startup failed: " << e.what() << '\n';   // log macros are empty in Dist
+        SHUTDOWN_ECHELON_LOGGER()
+        return 1;
     }
     ECHELON_PROFILE_END_SESSION(); // End startup profiling session
 

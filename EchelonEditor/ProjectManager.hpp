@@ -258,9 +258,13 @@ private:
 
     bool CreateProject(const fs::path& target) {
         const fs::path templ = m_Templates.empty() ? fs::path{} : m_Templates[m_TemplateIndex].Path;
+        // Create() activates the new project, but this one stays open until the user confirms the switch.
+        const auto current = Project::GetActive();
         try {
-            if (!Project::Create(target, m_Name, templ)) throw std::runtime_error("Project::Create failed");
+            if (!Project::Create(target, m_Name, templ)) throw std::runtime_error("the folder can't be written");
+            Project::SetActive(current);
         } catch (const std::exception& e) {
+            Project::SetActive(current);
             ReportFormError("Couldn't create project " + target.string() + ": " + e.what());
             return false;
         }

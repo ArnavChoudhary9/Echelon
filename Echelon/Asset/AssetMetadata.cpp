@@ -1,9 +1,9 @@
 #include "Asset/AssetMetadata.hpp"
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 
 #include "yaml-cpp/yaml.h"
 
-#include <fstream>
 #include <exception>
 
 namespace Echelon {
@@ -15,12 +15,10 @@ namespace Echelon {
         out << YAML::Key << "Type"   << YAML::Value << AssetTypeToString(meta.Type);
         out << YAML::EndMap;
 
-        std::ofstream fout(metaPath);
-        if (!fout.is_open()) {
+        if (!WriteFileAtomic(metaPath, out.c_str())) {
             ECHELON_LOG_ERROR("[Asset] Could not write meta file: {}", metaPath.string());
             return false;
         }
-        fout << out.c_str();
         return true;
     }
 

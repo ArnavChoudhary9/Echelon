@@ -30,7 +30,8 @@ currently how you make a new project; see [Projects](../editor/projects.md).
 
 1. The asset system starts and scans the project's `Assets/` folder.
 2. The project and its **start scene** load. If the start scene is missing or
-   corrupt, an empty one is created in its place so the editor still opens.
+   corrupt, an empty one opens in its place (a corrupt file is
+   [backed up first](../editor/projects.md#recovery-behaviour)).
 3. A window opens and the default renderer plugin (`Ray`) loads.
 4. The editor UI appears.
 

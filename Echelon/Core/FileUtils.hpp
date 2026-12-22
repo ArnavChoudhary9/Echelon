@@ -1,0 +1,37 @@
+#pragma once
+
+/**
+ * @file FileUtils.hpp
+ * @brief Writing and backing up the user's files without losing the old content.
+ */
+
+#include "Core/Base.hpp"
+
+#include <string_view>
+
+namespace Echelon {
+
+    /** @brief Extension of the temporary file a save writes beside its target. */
+    inline constexpr const char* kTempFileExtension = ".ehtmp";
+
+    /**
+     * @brief The file @p path really names once symlinks are followed. Unlike
+     *        fs::canonical this also works for a link whose target does not exist.
+     */
+    fs::path FollowSymlinks(fs::path path);
+
+    /**
+     * @brief Replace @p path with @p text, or leave it exactly as it was.
+     *        Writes a temporary file beside the target, then renames it over the target.
+     *        Keeps the permissions; a symlink stays a link and its real file is written.
+     * @return false if anything failed (disk full, read-only, ...).
+     */
+    [[nodiscard]] bool WriteFileAtomic(const fs::path& path, std::string_view text);
+
+    /**
+     * @brief Copy @p file to "<file>.bak" (".bak1", ... if taken; older backups are kept).
+     *        An existing backup with the same content is reused.
+     * @return The backup's path, or an empty path on failure.
+     */
+    [[nodiscard]] fs::path BackupFile(const fs::path& file);
+}
