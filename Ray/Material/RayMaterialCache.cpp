@@ -13,7 +13,7 @@
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/DescriptorSet.hpp"
 #include "Echelon/Renderer/RendererAPI.hpp"
-#include "Echelon/Core/Log.hpp"
+#include "RayLog.hpp"
 
 namespace Echelon {
 
@@ -40,8 +40,8 @@ namespace Echelon {
 
         auto texAsset = assets.GetAssetAs<TextureAsset>(handle);
         if (!texAsset) {
-            ECHELON_LOG_WARN("[RayMaterial] Texture '{}' for sampler '{}' is not a texture asset.",
-                             path, samplerName);
+            RAY_LOG_WARN("[RayMaterial] Texture '{}' for sampler '{}' is not a texture asset.",
+                         path, samplerName);
             return nullptr;
         }
         texAsset->UploadGPU(renderer);  // idempotent; guarantees readiness
@@ -120,18 +120,18 @@ namespace Echelon {
 
         auto device = renderer ? renderer->GetDevice() : nullptr;
         if (!tmpl) {
-            ECHELON_LOG_ERROR("[RayMaterial] material could not resolve its template '{}'", mat->TemplateSource);
+            RAY_LOG_ERROR("[RayMaterial] material could not resolve its template '{}'", mat->TemplateSource);
             return e.Gpu;
         }
         if (!shader) {
-            ECHELON_LOG_ERROR("[RayMaterial] template could not resolve its shader '{}'", tmpl->ShaderSource);
+            RAY_LOG_ERROR("[RayMaterial] template could not resolve its shader '{}'", tmpl->ShaderSource);
             return e.Gpu;
         }
         if (!device) return e.Gpu;
 
         shader->UploadGPU(renderer);   // no-op if already uploaded
         if (!shader->GetGpuShader()) {
-            ECHELON_LOG_ERROR("[RayMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
+            RAY_LOG_ERROR("[RayMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
             return e.Gpu;
         }
 

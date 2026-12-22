@@ -22,6 +22,7 @@ namespace Echelon {
         s_Instance = this;
         m_Logger.AddSink(ConsoleSink);
         m_Logger.AddSink(FileSink(config.Name + ".log"));
+        m_Logger.AddSink(LogBuffer::Get().GetSink());
 
         m_Logger.Info(
             "Application '{}' initialized with size {}x{}",
