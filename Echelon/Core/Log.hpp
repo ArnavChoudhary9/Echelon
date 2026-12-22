@@ -16,7 +16,8 @@
     #define INIT_ECHELON_LOGGER() \
         ::Echelon::s_CoreLogger = ::Echelon::CreateRef<::Echelon::Logger>("ECHELON"); \
         ::Echelon::s_CoreLogger->AddSink(::Echelon::ConsoleSink); \
-        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink("ECHELON.log"));
+        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink("ECHELON.log")); \
+        ::Echelon::s_CoreLogger->AddSink(::Echelon::LogBuffer::Get().GetSink());
 
     // Release the core logger deterministically before the program exits.
     // s_CoreLogger is a global; if it were allowed to destruct during static
@@ -25,12 +26,17 @@
     // Resetting it here, while the registry is still alive, makes teardown safe.
     #define SHUTDOWN_ECHELON_LOGGER() ::Echelon::s_CoreLogger.reset();
 
-    #define ECHELON_LOG_TRACE(...) do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Trace(__VA_ARGS__); } while(0)
-    #define ECHELON_LOG_INFO(...)  do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Info(__VA_ARGS__); } while(0)
-    #define ECHELON_LOG_DEBUG(...) do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Debug(__VA_ARGS__); } while(0)
-    #define ECHELON_LOG_WARN(...)  do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Warn(__VA_ARGS__); } while(0)
-    #define ECHELON_LOG_ERROR(...) do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Error(__VA_ARGS__); } while(0)
-    #define ECHELON_LOG_FATAL(...) do { if (::Echelon::s_CoreLogger) ::Echelon::s_CoreLogger->Fatal(__VA_ARGS__); } while(0)
+    #define ECHELON_LOG(level, ...) do { \
+        if (::Echelon::s_CoreLogger) \
+            ::Echelon::s_CoreLogger->Log(spdlog::source_loc{__FILE__, __LINE__, __func__}, level, __VA_ARGS__); \
+    } while(0)
+
+    #define ECHELON_LOG_TRACE(...) ECHELON_LOG(::Echelon::LogLevel::Trace, __VA_ARGS__)
+    #define ECHELON_LOG_INFO(...)  ECHELON_LOG(::Echelon::LogLevel::Info, __VA_ARGS__)
+    #define ECHELON_LOG_DEBUG(...) ECHELON_LOG(::Echelon::LogLevel::Debug, __VA_ARGS__)
+    #define ECHELON_LOG_WARN(...)  ECHELON_LOG(::Echelon::LogLevel::Warn, __VA_ARGS__)
+    #define ECHELON_LOG_ERROR(...) ECHELON_LOG(::Echelon::LogLevel::Error, __VA_ARGS__)
+    #define ECHELON_LOG_FATAL(...) ECHELON_LOG(::Echelon::LogLevel::Fatal, __VA_ARGS__)
 
 #else // ECHELON_DIST — all logging compiled out
 

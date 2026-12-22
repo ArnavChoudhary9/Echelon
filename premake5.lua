@@ -77,6 +77,17 @@ workspace "Echelon"
 outputdir = "%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 
 -- ---- Workspace-wide build settings ----
+-- Log entries record __FILE__. gmake compiles inside each project folder, so it would be
+-- "Scene/Scene.cpp" or "../Echelon/..."; rewrite it to repo-relative "Echelon/Scene/Scene.cpp".
+-- The LAST matching map wins; the final one leaves absolute (system header) paths alone.
+filter { "action:gmake*", "toolset:not msc*" }   -- GCC/Clang flag; MSVC rejects it
+    buildoptions {
+        "-fmacro-prefix-map==%{path.getrelative(wks.location, prj.location)}/",
+        "-fmacro-prefix-map=./=%{path.getrelative(wks.location, prj.location)}/",
+        "-fmacro-prefix-map=../=",
+        "-fmacro-prefix-map=/=/",
+    }
+
 filter "system:windows"
     systemversion "latest"
     defines { "ECHELON_PLATFORM_WINDOWS" }
