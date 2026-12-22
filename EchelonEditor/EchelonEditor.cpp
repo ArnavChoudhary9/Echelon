@@ -16,7 +16,7 @@ Scope<Application> CreateApplication(ApplicationCommandLineArgs& args) {
     ApplicationConfig config;
     config.Name = "Echelon Editor";
     config.Args = args;
-    config.WindowDimensions = { 1280, 720 };
+    config.WindowDimensions = { 1920, 1080 };
 
     return CreateScope<EchelonEditor>(config);
 }
