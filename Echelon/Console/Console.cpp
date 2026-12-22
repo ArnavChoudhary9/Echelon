@@ -3,8 +3,6 @@
 #include "Echelon/Core/Log.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
 
-#include "spdlog/spdlog.h"
-
 #include <cctype>
 #include <exception>
 #include <map>
@@ -72,12 +70,7 @@ namespace Echelon::Console {
     }
 
     void Print(LogLevel level, const std::string& message) {
-        const auto spdLevel = static_cast<spdlog::level::level_enum>(level);   // same order
-        // The core logger is null in Dist, where logging is compiled out.
-        if (const auto core = spdlog::get("ECHELON"); core && core->should_log(spdLevel))
-            core->log(spdLevel, spdlog::string_view_t(message));
-        else
-            LogBuffer::Get().Push(level, "Console", message);
+        LogBuffer::Get().Push(level, "Console", message);
     }
 
     std::vector<CommandInfo> List() {

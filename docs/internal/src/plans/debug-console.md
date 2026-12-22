@@ -219,8 +219,12 @@ merged. Only this branch and package 4 touch `EditorLayer.hpp`.
 10. **Events.** The panel subscribes to `ShowConsoleEvent`, which opens the panel and runs
     `SetNextWindowFocus()` on the next frame.
 11. **View menu:** add a "Console" entry.
-12. **Shortcuts.** Gate Ctrl+S, Ctrl+O and Ctrl+Shift+N in `EditorLayer::OnEvent` on
-    `!ImGui::GetIO().WantTextInput`. P and backtick are already gated on viewport focus.
+12. **Shortcuts.** Ctrl+S, Ctrl+O and Ctrl+Shift+N are ignored in `EditorLayer::OnEvent`
+    only while one of the Console's own text fields (command input, search box) is active.
+    The panel writes `EditorContext::ConsoleInputActive` each frame (false when it is closed
+    or its tab is hidden). Not gated on `io.WantTextInput`: Ctrl+S would then silently stop
+    saving while any other text field is active, such as an entity's name in the Inspector.
+    P and backtick are already gated on viewport focus.
 
 **Acceptance (GUI, screenshots + xsend):**
 - [ ] With an **existing** `imgui.ini` (the user's) and with a fresh seed: Console is a tab beside Content Browser

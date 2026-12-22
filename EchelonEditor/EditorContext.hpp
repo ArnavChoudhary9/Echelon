@@ -113,6 +113,9 @@ struct EditorContext {
     // Dock node of the Content Browser (ImGuiID), so the Console can dock beside it
     unsigned int ContentBrowserDockId = 0;
 
+    // A Console text field (command line or search) has the keyboard; written by ConsolePanel
+    bool ConsoleInputActive = false;
+
     // Frame timing (for the Stats panel)
     float LastDeltaTime = 0.0f;
 
