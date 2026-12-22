@@ -6,7 +6,8 @@
 host OS/arch into `Vendor/slang/{include,lib,runtime}` (+ `bin/` on Windows).
 `lib/` holds link-time libs and symlinks; `runtime/` holds only the real shared
 libs to ship. It is idempotent (it checks `slang-tag-version.h`), and `--force`
-re-fetches. To bump Slang, edit `SLANG_VERSION` and nothing else.
+re-fetches. The archive (downloaded or `--archive`) must match the platform's
+hash in `SLANG_SHA256`. To bump Slang, edit `SLANG_VERSION` and those hashes.
 
 **Only `Echelon` links Slang.** `readelf -d libRay.so` must not list libslang;
 an `ldd` hit is transitive through libEchelon.

@@ -48,7 +48,7 @@ When something doesn't look right, the logs are the first place to look.
 Shader compile errors, missing assets and unresolved materials are all
 reported there. Debug and Release builds also write Chrome-trace profiling
 files (`profile_startup.json`, `profile_runtime.json`,
-`profile_shutdown.json`). Open them in `chrome://tracing` or
+`profile_shutdown.json`), each limited to about 100 MB. Open them in `chrome://tracing` or
 [Perfetto](https://ui.perfetto.dev).
 
 ## Window size

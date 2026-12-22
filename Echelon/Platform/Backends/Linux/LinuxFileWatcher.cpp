@@ -12,22 +12,47 @@
 #include <cerrno>
 #include <climits>
 #include <cstring>
-#include <shared_mutex>
 #include <unordered_map>
 
 namespace Echelon {
 
+    // Editors often write via a temp file + rename, so IN_MOVED_TO catches those atomic
+    // saves as well as IN_CLOSE_WRITE.
+    static constexpr uint32_t WATCH_MASK = IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR;
+
     struct FileWatcher::Impl {
         int m_InotifyFd = -1;
 
-        mutable std::shared_mutex m_WatchMutex;
+        std::mutex m_WatchMutex;
 
         // inotify watch descriptor → parent directory path
         std::unordered_map<int, fs::path>    m_WdToDir;
-        // directory string → inotify watch descriptor
+        // directory string → inotify watch descriptor (no entry while the directory is deleted)
         std::unordered_map<std::string, int> m_DirToWd;
         // directory string → number of watched files inside it
         std::unordered_map<std::string, int> m_DirRefCount;
+
+        // Watch deleted directories again once they are back. Returns the files found in them:
+        // they were written before the new watch existed. Needs m_WatchMutex.
+        std::vector<fs::path> RewatchReturnedDirs() {
+            std::vector<fs::path> files;
+            if (m_DirToWd.size() == m_DirRefCount.size()) return files;
+
+            for (const auto& [dir, count] : m_DirRefCount) {
+                if (m_DirToWd.contains(dir)) continue;
+                int wd = inotify_add_watch(m_InotifyFd, dir.c_str(), WATCH_MASK);
+                if (wd < 0) continue;
+                m_WdToDir[wd]  = dir;
+                m_DirToWd[dir] = wd;
+
+                std::error_code ec;
+                for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+                    std::error_code typeEc;
+                    if (it->is_regular_file(typeEc)) files.push_back(it->path());
+                }
+            }
+            return files;
+        }
     };
 
     FileWatcher::FileWatcher()  : m_Impl(std::make_unique<Impl>()) {}
@@ -53,7 +78,7 @@ namespace Echelon {
             m_Impl->m_InotifyFd = -1;
         }
 
-        std::unique_lock lk(m_Impl->m_WatchMutex);
+        std::lock_guard lk(m_Impl->m_WatchMutex);
         m_Impl->m_WdToDir.clear();
         m_Impl->m_DirToWd.clear();
         m_Impl->m_DirRefCount.clear();
@@ -64,13 +89,11 @@ namespace Echelon {
 
         const std::string dir = filePath.parent_path().string();
 
-        std::unique_lock lk(m_Impl->m_WatchMutex);
+        std::lock_guard lk(m_Impl->m_WatchMutex);
 
-        if (m_Impl->m_DirToWd.find(dir) == m_Impl->m_DirToWd.end()) {
-            // Watch the directory — editors often write via a temp file + rename,
-            // so IN_MOVED_TO catches those atomic saves as well as IN_CLOSE_WRITE.
-            int wd = inotify_add_watch(m_Impl->m_InotifyFd, dir.c_str(),
-                                       IN_CLOSE_WRITE | IN_MOVED_TO);
+        // A known directory that is deleted right now is left to the thread to watch again.
+        if (m_Impl->m_DirRefCount.find(dir) == m_Impl->m_DirRefCount.end()) {
+            int wd = inotify_add_watch(m_Impl->m_InotifyFd, dir.c_str(), WATCH_MASK);
             if (wd < 0) {
                 ECHELON_LOG_WARN("[FileWatcher] inotify_add_watch failed for '{}': {}",
                                  dir, std::strerror(errno));
@@ -88,16 +111,17 @@ namespace Echelon {
 
         const std::string dir = filePath.parent_path().string();
 
-        std::unique_lock lk(m_Impl->m_WatchMutex);
+        std::lock_guard lk(m_Impl->m_WatchMutex);
 
         auto rcIt = m_Impl->m_DirRefCount.find(dir);
         if (rcIt == m_Impl->m_DirRefCount.end()) return;
 
         if (--rcIt->second <= 0) {
-            int wd = m_Impl->m_DirToWd[dir];
-            inotify_rm_watch(m_Impl->m_InotifyFd, wd);
-            m_Impl->m_WdToDir.erase(wd);
-            m_Impl->m_DirToWd.erase(dir);
+            if (auto wdIt = m_Impl->m_DirToWd.find(dir); wdIt != m_Impl->m_DirToWd.end()) {
+                inotify_rm_watch(m_Impl->m_InotifyFd, wdIt->second);
+                m_Impl->m_WdToDir.erase(wdIt->second);
+                m_Impl->m_DirToWd.erase(wdIt);
+            }
             m_Impl->m_DirRefCount.erase(rcIt);
         }
     }
@@ -107,6 +131,15 @@ namespace Echelon {
         alignas(inotify_event) char buf[BUF_LEN];
 
         while (m_Running.load()) {
+            {
+                std::lock_guard lk(m_Impl->m_WatchMutex);
+                std::vector<fs::path> files = m_Impl->RewatchReturnedDirs();
+                if (!files.empty()) {
+                    std::lock_guard ql(m_QueueMutex);
+                    m_Queue.insert(m_Queue.end(), files.begin(), files.end());
+                }
+            }
+
             fd_set rfds;
             FD_ZERO(&rfds);
             FD_SET(m_Impl->m_InotifyFd, &rfds);
@@ -118,12 +151,18 @@ namespace Echelon {
             ssize_t len = read(m_Impl->m_InotifyFd, buf, BUF_LEN);
             if (len <= 0) continue;
 
-            std::shared_lock rl(m_Impl->m_WatchMutex);
+            std::lock_guard lk(m_Impl->m_WatchMutex);
 
             for (char* p = buf; p < buf + len; ) {
                 auto* ev = reinterpret_cast<inotify_event*>(p);
                 p += sizeof(inotify_event) + ev->len;
 
+                if (ev->mask & IN_IGNORED) {
+                    // The kernel dropped this watch, normally because the directory was deleted.
+                    m_Impl->m_WdToDir.erase(ev->wd);
+                    std::erase_if(m_Impl->m_DirToWd, [ev](const auto& e) { return e.second == ev->wd; });
+                    continue;
+                }
                 if (ev->len == 0 || ev->name[0] == '\0') continue;
                 if (!(ev->mask & (IN_CLOSE_WRITE | IN_MOVED_TO))) continue;
 
