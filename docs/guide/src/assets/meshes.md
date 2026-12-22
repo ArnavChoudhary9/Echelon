@@ -29,7 +29,9 @@ in the Inspector, or type the path.
 
 ## Exporting OBJ files for Echelon
 
-- **Include normals.** Without them, lighting on the model will be wrong.
+- **Include normals** for the most exact shading. Missing ones are computed on
+  import: smooth within the file's smoothing groups (`s 1`), flat everywhere
+  else.
 - **Include UVs** if you want to texture the model.
 - Quads and polygons are fine; they are triangulated on import.
 - **Use counter-clockwise winding for front faces** (the default in Blender and
