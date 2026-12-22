@@ -1,7 +1,6 @@
 # Plan: Debug Console
 
-*Status: **approved** (2026-12-22). Branches fork from `pre-dev` after
-work package 0 lands. Everything merges into `pre-dev`; the user tests there and merges to `dev`.*
+*Status: **implemented on `pre-dev`** (2026-12-22), awaiting the user's test before it merges to `dev`.*
 
 A Unity-style Console tab, docked beside the Content Browser. It shows every log line
 from the engine, the renderer and the editor, and takes commands. It is built so the
@@ -18,7 +17,7 @@ evaluate typed lines later, without changing the console itself.
 | Extras | Collapse duplicates, right-click copy menu, unseen warn/error count in the tab title, timestamps toggle |
 | Source location | Every `ECHELON_LOG_*` call records `file:line`, shown in a tooltip |
 | Script input | **Fallback**: if the first word is a registered command, run it; otherwise hand the line to the fallback handler (the AngelScript evaluator, later) |
-| Errors | Logged as ERROR. The console is focused when an action **the user started** fails (see "Focus policy") |
+| Errors | Printed to the Console as errors (`Console::Print`). The console is focused when an action **the user started** fails (see "Focus policy") |
 | History | Saved to `<config dir>/console_history`, last 100 entries |
 | Placement | A tab in the same dock node as the Content Browser |
 | CVars | Later (board card) |
@@ -98,6 +97,7 @@ namespace Echelon::Console {
     void Unregister(const std::string& name);
     ExecResult Execute(const std::string& line);            // main thread only
     void SetFallback(Fallback fn);                          // nullptr clears
+    void Print(LogLevel level, const std::string& message); // reply as source "Console"; not a log line
     std::vector<CommandInfo> List();                        // sorted by name
     std::vector<std::string> Complete(std::string_view prefix);
     Args Tokenize(std::string_view line);                   // whitespace split, "quoted args", \" escapes
@@ -123,8 +123,8 @@ namespace Echelon::Console {
    the string raw, so a message containing `{}` never throws. Make the existing
    `Trace/Info/...` wrappers forward to it.
 3. Change `ECHELON_LOG_*` to pass `spdlog::source_loc{__FILE__, __LINE__, __func__}`.
-   Trim `File` to a repo-relative path, preferably at compile time with
-   `-fmacro-prefix-map=<repo>/=` in premake, or by stripping when the entry is stored.
+   Trim `File` to a repo-relative path at compile time with `-fmacro-prefix-map` in
+   premake (GCC/Clang only; Visual Studio builds keep the full path).
 4. Attach `LogBuffer::Get().GetSink()` in `INIT_ECHELON_LOGGER()` (the core logger,
    also used by Ray) and in `Application`'s constructor (the app logger).
 5. The Dist build must still compile. Macros stay no-ops, and `LogBuffer` still exists.
@@ -133,7 +133,8 @@ namespace Echelon::Console {
      `ECHELON_LOG_*`, with source location, no-ops in Dist).
    - The logger is created in `RayRenderer::Init` and **shares the core logger's sinks**
      (terminal, `ECHELON.log`, LogBuffer) via a new `Logger::AddSinksFrom(const Logger&)`.
-     That avoids a second file sink truncating `ECHELON.log`.
+     That avoids a second file sink truncating `ECHELON.log`. It also copies the core
+     logger's level (`CopyLevelFrom`), so a renderer swap doesn't undo `log_level`.
    - It is reset in `Shutdown()`. Before `Init`, the macros fall back to the core logger.
    - Change Ray's 41 call sites to `RAY_LOG_*`. Engine code that Ray calls keeps `ECHELON`.
 
@@ -153,20 +154,23 @@ namespace Echelon::Console {
 `Application/Application.cpp` (calls `Console::RegisterBuiltins()` once the renderer exists).
 
 1. Registry: a function-local static map (one instance across `.so` files). Command
-   exceptions are caught and logged, and return `Failed`.
+   exceptions are caught, printed to the console as an error, and return `Failed`.
+   A plugin must unregister its commands and clear its fallback before it is unloaded.
 2. Tokenizer: whitespace, `"double quotes"`, `\"` escapes, unterminated quote = rest of line.
 3. `Execute`: empty → `Empty`; known command → run; else fallback (if set and it returns
    true → `Ok`); else `Unknown`.
 4. `Complete(prefix)`: sorted command names starting with `prefix`.
-5. Built-in commands. They report through `ECHELON_LOG_INFO`/`WARN`.
+5. Built-in commands. They reply through `Console::Print`, not the log macros, so
+   `log_level` never hides a reply and replies work in Dist. Replies don't reach the
+   terminal or the log files.
 
    | Command | What it does |
    | ------- | ------------ |
    | `help [cmd]` | Lists commands, or one command's usage and help |
-   | `log_level <trace\|debug\|info\|warn\|error\|off>` | Calls `spdlog::set_level`. Its help explains that this changes what is **recorded**, unlike the panel's level filter, which only changes what is shown |
+   | `log_level [trace\|debug\|info\|warn\|error\|off]` | Shows the level, or sets it with `spdlog::set_level`. Its help explains that this changes what is **recorded**, unlike the panel's level filter, which only changes what is shown |
    | `vsync [on\|off]` | Shows or sets VSync on the active renderer |
    | `renderer` | Prints `GetInfo()` |
-   | `stats` | Prints `GetStats()`: draw calls and the last frame time |
+   | `stats` | Prints the draw calls (`GetStats()`) and the last frame time |
 
    The panel registers `clear` itself, because it is panel state.
 
@@ -199,12 +203,13 @@ merged. Only this branch and package 4 touch `EditorLayer.hpp`.
 4. **Rows.** Coloured by level, with a `×N` badge when collapsed. Hover shows time, source
    and `file:line`. Right-click offers Copy line, Copy all visible, Only this source, and
    Hide this source.
-5. **Collapse is global, like Unity.** Identical `(level, source, message)` entries merge
+5. **Collapse is global, like Unity** (except source `Console`). Identical `(level, source, message)` entries merge
    into the first occurrence, with a count.
 6. **Tab title** `Console  W2 E1###Console`. Use ASCII only, because OpenSans has no ⚠/✕.
    The fixed `###Console` ID keeps its dock slot. Counts reset when the tab becomes visible.
 7. **Input line.**
    - Enter runs the line, echoes it with `Push(Info, "Console", "> " + line)` and keeps focus.
+     It also makes the `Console` source visible again if it was hidden.
    - ↑/↓ walk through history.
    - Tab completes a single match, or prints the candidates when there are several.
    - `Unknown` prints `Unknown command 'x'. Type help.` as a Warn from source `Console`.
@@ -246,10 +251,10 @@ merged. Only this branch and package 4 touch `EditorLayer.hpp`.
 as Open Project…, Browse… or Create. Background errors, for example a shader that keeps
 failing to hot-reload, only bump the tab's error count, so they never steal focus.
 
-1. Open Project… failures (picker error, not a `.ehproj`): `ECHELON_LOG_ERROR` +
+1. Open Project… failures (picker error, not a `.ehproj`): `Console::Print(LogLevel::Error, …)` +
    `PublishEvent(ShowConsoleEvent{})`.
 2. Failures **inside** the New Project modal (Browse or Create): a console behind a modal
-   is invisible, so show a red inline error line in the dialog **and** log it. The
+   is invisible, so show a red inline error line in the dialog **and** print it to the console. The
    console isn't focused while the modal is open.
 3. Delete `MessageModal.hpp` and the `m_MessageDrawn` workaround. Update the board card.
 

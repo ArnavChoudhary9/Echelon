@@ -52,7 +52,9 @@ To change which scene opens first, edit `StartScene`.
 The line under the fields shows the folder that will be created, or why it
 can't be (empty name, missing location, folder not empty, a project already
 there). **Create** builds the project, then asks whether to save your current
-scene, and the editor **restarts into the new project**.
+scene, and the editor **restarts into the new project**. If **Browse…** or
+**Create** fails, the dialog stays open and shows the error in red; the error
+is also in the [Console](console.md).
 
 You can also skip the dialog and point the editor at an empty or non-existent
 folder; that creates a project with the Basic pipeline:
@@ -78,6 +80,9 @@ Either way, a brand-new project has:
 
 Opening another project **restarts the editor** after asking whether to save
 the current scene, so nothing from the old project stays loaded.
+
+If **Open Project…** fails, for example because the file you picked isn't a
+`.ehproj`, the [Console](console.md) comes to the front with the error.
 
 A quick way to start with working examples is to copy the sample project from
 the repository:

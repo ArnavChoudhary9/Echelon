@@ -39,9 +39,9 @@ watcher and the renderer's pipeline asset.
 
 - OS pickers block, so they run on a **detached** thread polled per frame
   (detached so quitting with a dialog open doesn't hang on a future).
-- Popups opened at the root ID stack close any open modal. The error
-  `MessageModal` is therefore drawn *inside* the New Project modal while it is
-  open, otherwise a picker error would throw away the form.
+- Popups opened at the root ID stack close any open modal, so errors inside
+  the New Project modal are an inline red line, not a popup (which would throw
+  away the form). See [focus policy](#focus-policy) for the rest.
 - Menu items set flags; the popups are opened later from `OnImGUIRender`
   (opening from inside `BeginMenu` uses the menu's ID stack).
 
@@ -92,7 +92,117 @@ flag. The editor uses this for the Save/Exit/Cancel modal. The real quit is
 `Input::IsKeyPressed` queries GLFW directly and bypasses ImGui capture. Camera
 input is therefore gated on "camera mode" (Alt held, or free-cam via `` ` ``)
 rather than on ImGui focus, and the `P` / `` ` `` hotkeys check
-`ViewportFocused` so they don't fire while typing.
+`ViewportFocused` so they don't fire while typing. Ctrl+S, Ctrl+O and
+Ctrl+Shift+N work outside the viewport too, so they check
+`EditorContext::ConsoleInputActive`, which `ConsolePanel` writes every frame.
+They are deliberately **not** gated on `io.WantTextInput`: Ctrl+S would then
+silently stop saving while, say, an entity is being renamed.
+
+The fly keys (WASD/QE) do check `WantTextInput`, because free-cam stays on while
+typing in a panel. The mouse wheel moves the camera only while
+`ViewportHovered`, so scrolling the Console doesn't.
+
+## Debug console
+
+```text
+spdlog loggers (ECHELON, RAY, app) → LogBuffer sink → ConsolePanel polls ReadSince
+ConsolePanel input line → Console::Execute → command, else fallback
+command replies → Console::Print → LogBuffer::Push (source "Console", no spdlog)
+```
+
+The design and its rationale are in the [plan](../plans/debug-console.md).
+
+### The panel polls; the sink never publishes
+
+A spdlog sink runs on **whichever thread logged**. `EventBus` delivery is
+immediate, so publishing from the sink would run panel code, and ImGui, on that
+thread. The sink therefore only stores the entry in `LogBuffer` (a locked ring
+buffer, 5000 entries), and `ConsolePanel` calls `ReadSince(lastSeq)` once a
+frame on the main thread. Two useful side effects: lines logged before the
+panel existed still show up, and **Clear** only drops the panel's own copy.
+
+Don't add a "new log line" event. If something else needs log lines, give it
+its own `lastSeq` and poll.
+
+### Why `Console` is in the engine
+
+`Echelon/Console` is only a command registry with no UI. The engine, a renderer
+or a game can register commands without knowing about the editor, and a shipped
+game can put its own input line on top. The panel registers `clear` itself,
+because that is panel state. `Execute` is main thread only.
+
+`LogBuffer::Get()` and the registry live in `.cpp` files so there is **one**
+instance across the engine, the renderer plugin and the executable. Moving
+either into a header can give each `.so` its own copy.
+
+The registry holds `std::function`s, so a **plugin must `Unregister` its commands
+and clear its fallback (`SetFallback(nullptr)`) before it is unloaded**.
+Otherwise the registry keeps pointers to code that no longer exists.
+
+`LogBuffer::Get()` is a deliberate leak (`new`, never deleted): loggers and
+threads may still log during static teardown.
+
+### Replies are not log lines
+
+Commands answer with `Console::Print`, which pushes straight into `LogBuffer`
+as source `Console` and bypasses spdlog. So `log_level off` can't hide the reply
+to `help`, and replies work in Dist. The cost is that they never reach the
+terminal or the log files. Use `ECHELON_LOG_*` in a command only for something
+that belongs in the log. For the same reason, submitting a line makes the
+`Console` source visible again if it was hidden.
+
+### Dist
+
+`LogBuffer` and `Console` are **not** compiled out in Dist, but the
+`ECHELON_LOG_*` / `RAY_LOG_*` macros still are. Command replies still work, since
+they go through `Console::Print`; what's missing is the engine's and renderer's
+log lines. The application's own `Logger` isn't a macro, so its lines remain.
+
+### Focus policy
+
+Focus the Console (`PublishEvent(ShowConsoleEvent{})`) only when **an action
+the user started** fails, such as Open Project…. Background errors, such as a
+shader that keeps failing to hot-reload, are only logged: the tab's error count
+goes up and focus stays where it was.
+
+Exception: a panel behind a modal can't be seen. Browse… and Create failures in
+the New Project modal are shown inline **and** printed to the Console, without
+focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
+`log_level` and Dist can't hide them; they are not in `ECHELON.log`.
+
+### The `RAY` logger shares the core logger's sinks
+
+Ray logs through `RAY_LOG_*` (`Ray/RayLog.hpp`), which makes it a separate
+source. The logger is created in `RayRenderer::Init` and copies the core
+logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
+logger starts at trace, so a renderer swap would otherwise undo `log_level`). Don't give it its own
+`FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
+everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;
+outside that window the macros fall back to the core logger.
+
+### The `###Console` window ID
+
+The tab title changes (`Console  W2 E1`), and ImGui derives a window's ID, and
+so its dock slot in `imgui.ini`, from the title. Everything after `###` is the
+ID on its own, so `Console  W2 E1###Console` stays docked. The counts are ASCII
+because the editor font (OpenSans) has no warning or cross symbols.
+
+The first time, the Console docks into the Content Browser's node:
+that panel records its dock ID in `EditorContext::ContentBrowserDockId`, so the
+Console must be pushed **after** it. This is done in code rather than in the
+seeded `imgui.ini`, which never overwrites an existing one.
+
+### Where AngelScript plugs in
+
+None of this needs a change to the console:
+
+- **Output**: a `Logger("Script")` with `LogBuffer::Get().GetSink()` added
+  appears as a new source. Script errors can carry the script's own
+  `file:line`.
+- **Typed code**: `Console::SetFallback` receives any line whose first word
+  isn't a registered command. Return `true` if it was handled; `false` gives
+  the usual "unknown command" warning.
+- **Commands from scripts**: bind `Console::Register`.
 
 ## Dock layout
 
