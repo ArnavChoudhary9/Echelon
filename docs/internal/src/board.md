@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-22, after the tests and audit fixes landed on `pre-dev`.*
+*Last reviewed: 2026-12-26, after the user tested `pre-dev`.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -31,11 +31,22 @@ link to a note or file when more context is needed.
 | An asset copied with `cp -p` while the editor is closed can take the original's handle | `AssetManager.cpp` | Equal timestamps |
 | A power cut right after a save can still lose it | `FileUtils.cpp` `WriteFileAtomic` | No `fsync` |
 
+| Emissive materials do nothing beyond their own glow and bloom (user report) | `Ray/Shaders/PBR.slang` | Check first: `u_Emissive` is multiplied by the `Emissive` colour (default black) and needs `UseEmissiveMap` |
+| Emissive override is lost: set it, save, and it resets (user report) | `InspectorPanel.hpp`, `MaterialImporter.cpp` | Not reproduced; cause unknown |
+
 ## 🔍 Docs needing verification
 
 - *(none)*
 
 ## 📋 Backlog
+
+**Next up (user's list, 2026-12-26; not started)**
+- Fix the two emissive bugs above
+- Emissive surfaces light nearby objects: something semi-ray-traced that stays PBR, in the Ray renderer (today they only bloom)
+- A separate ray tracing renderer, alongside the PBR one (needs a check of the renderer boundary first, below)
+- Console sink with a format we control: today output is hard to read (terminal uses spdlog's default pattern; review the Console tab too)
+- Review how interoperable the modules are, especially renderers: what a second renderer would have to implement, and what still assumes Ray or OpenGL
+- Review Play/Pause. Today Play runs a deep copy of the scene, discarded on Stop; Pause only halts the placeholder spin and Step runs one frame. Materials are shared assets, so edits made during Play are not discarded
 
 **Engine**
 - Use the per-project `Builds/` and `Resources/` folders (created on every project; kept on purpose for future build output / packed resources)
@@ -80,11 +91,11 @@ link to a note or file when more context is needed.
 
 ## 🚧 In Progress
 
-*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, waiting for the user's test.*
+*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, tested by the user, not yet merged into `dev`.*
 
 ## ✅ Done
 
-- **2026-12-22 tests, bug and security fixes** (on `pre-dev`, awaiting the user's test):
+- **2026-12-22 tests, bug and security fixes** (on `pre-dev`, tested by the user):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
   - Asset and start-scene paths stay inside the project (linked `.ehscene` allowed); image and pipeline sizes capped; Slang download hash-checked
