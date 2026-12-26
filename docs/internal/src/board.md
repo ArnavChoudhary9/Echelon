@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-26, after the user tested `pre-dev`.*
+*Last reviewed: 2026-12-26, at the release of the tests and audit fixes.*
 
 Move cards between columns as work progresses. Keep each card to one line;
 link to a note or file when more context is needed.
@@ -91,11 +91,11 @@ link to a note or file when more context is needed.
 
 ## 🚧 In Progress
 
-*Nothing in flight. The last round (tests and audit fixes) is on `pre-dev`, tested by the user, not yet merged into `dev`.*
+*Nothing in flight. The last round (tests and audit fixes) is released on `main`.*
 
 ## ✅ Done
 
-- **2026-12-22 tests, bug and security fixes** (on `pre-dev`, tested by the user):
+- **2026-12-22 tests, bug and security fixes** (tested by the user, merged into `dev` and `main`):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
   - Asset and start-scene paths stay inside the project (linked `.ehscene` allowed); image and pipeline sizes capped; Slang download hash-checked
