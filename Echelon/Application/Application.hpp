@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-// Build-time default renderer plugin. The premake `--renderer=Name` option
+// Build-time default renderer plugin. The premake `--renderers=LIST` option
 // bakes this define into the application; the fallback keeps the header
 // self-contained if it is unset.
 #ifndef ECHELON_DEFAULT_RENDERER

@@ -12,8 +12,8 @@
  * Best Practices:
  *  - All GPU work is encapsulated here; the engine only knows about RendererAPI.
  *  - Internal state (GPU context, pipeline cache, frame data) is private.
- *  - The factory functions (CreateRenderer / DestroyRenderer) are the only
- *    symbols exported from this DLL.
+ *  - The engine reaches this class through the functions that
+ *    ECHELON_EXPORT_RENDERER exports (see RayExports.cpp).
  */
 
 #include "Echelon/Renderer/RendererAPI.hpp"

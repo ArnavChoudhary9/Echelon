@@ -63,10 +63,14 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 **REN-3: rendering extras (P3)**
 - More than one shadow caster per light type
 - Draw the sky as the background (IBL sky is lighting-only)
+- The baked sky light always uses the default sun direction: `PrecomputeIBL` runs in `Init`, before any scene is drawn. Fixing it changes how existing scenes look
 - Instancing
 
 **PERF-1: large scenes (P3)**
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
+
+**SHIP-2: a copied output folder does not start on Linux (P1)**
+- `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says. Fix with the folder layout in ARCH-2 phase 3
 
 **PLAT-1: Windows and macOS (P3, needs those machines)**
 - Windows build is untested
@@ -76,6 +80,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Visual Studio builds log full file paths ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
 
 **TIDY-1: small cleanups (P3)**
+- `EventBus::Get()` is one object in the app and another in a renderer plugin, though its comment says process-wide. Nothing uses it from a plugin yet
 - Basic pipeline is defined twice (`Project.cpp` and `Basic.ehpipeline`)
 - `RenderPassGraph::IsValid()` is unused and out of date
 - Commit `.meta` files for `DefaultProject` assets

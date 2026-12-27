@@ -76,7 +76,7 @@ namespace Echelon {
             NotifyChanged();
         }
 
-        // Destroying each Entry runs ~RendererLoader → DestroyRenderer + dlclose.
+        // Destroying each Entry runs ~RendererLoader → DestroyRenderer; the library stays mapped.
         m_Renderers.clear();
     }
 
@@ -133,7 +133,7 @@ namespace Echelon {
             return;
         }
 
-        // Erasing runs ~RendererLoader → Shutdown + DestroyRenderer + dlclose.
+        // Erasing runs ~RendererLoader → DestroyRenderer. Shutdown already ran when it stopped being active.
         m_Renderers.erase(name);
         ECHELON_LOG_INFO("[Renderer] Unloaded renderer '{}'", name);
     }

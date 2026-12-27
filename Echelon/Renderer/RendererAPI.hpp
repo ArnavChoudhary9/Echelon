@@ -117,7 +117,7 @@ namespace Echelon {
         virtual bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) = 0;
 
         /**
-         * @brief One-time shutdown.  Called before the DLL is unloaded.
+         * @brief Undo Init().  Called once per Init() that returned true; Init() may follow again.
          */
         virtual void Shutdown() = 0;
 
@@ -306,7 +306,7 @@ namespace Echelon {
 
 // Raise this on ANY change to the interface above: the engine refuses plugins
 // built with another number instead of crashing in them.
-#define ECHELON_RENDERER_ABI_VERSION 1
+#define ECHELON_RENDERER_ABI_VERSION 2
 
 // Emits every symbol the engine looks up in a plugin. The class needs a default
 // constructor. The version function must exist only in plugins, never in the

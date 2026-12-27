@@ -6,7 +6,7 @@
  *        currently-active one, and supports on-the-fly hot-swapping.
  *
  * The engine loads a default renderer (chosen at build time — see
- * ECHELON_DEFAULT_RENDERER / the premake `--renderer` option) during
+ * ECHELON_DEFAULT_RENDERER / the premake `--renderers` option) during
  * Application startup and exposes it here through a singleton. User code never
  * touches a RendererLoader directly; it goes through `Renderer::Get()`.
  *
@@ -14,8 +14,8 @@
  *  - The class is `Renderer` (a singleton) even though the file is named
  *    RendererService.hpp — the file name only avoids a clash with the umbrella
  *    header Renderer/Renderer.hpp.
- *  - A registry maps a logical name → RendererLoader (which owns the dlopen
- *    handle + the RendererAPI instance created by the plugin's CreateRenderer).
+ *  - A registry maps a logical name → RendererLoader (which owns the
+ *    RendererAPI instance created by the plugin's CreateRenderer).
  *  - "Loaded" (dlopen'd, instance created) is distinct from "active"
  *    (its Init() has run and it owns the live GL resources). Because the
  *    renderers share the engine's one device and output, only ONE
@@ -88,7 +88,7 @@ namespace Echelon {
                           const fs::path& path = {});
 
         /**
-         * @brief Destroy an instance and dlclose its library.
+         * @brief Destroy an instance. Its library stays mapped until the process exits.
          *        Refuses to unload the currently-active renderer.
          */
         void UnloadRenderer(const std::string& name);
@@ -156,7 +156,7 @@ namespace Echelon {
         Renderer& operator=(const Renderer&) = delete;
 
         struct Entry {
-            Scope<RendererLoader> Loader;      ///< owns dlopen handle + instance
+            Scope<RendererLoader> Loader;      ///< owns the instance
             RendererInfo          Info;        ///< cached plugin metadata
             bool                  Initialized = false;
         };

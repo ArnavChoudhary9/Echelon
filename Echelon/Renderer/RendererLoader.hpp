@@ -40,7 +40,7 @@ namespace Echelon {
      *     RendererLoader loader;
      *     if (loader.Load(RendererLoader::ResolveLibraryPath("Ray"))) {
      *         auto* api = loader.Get();
-     *         if (api->Init(hwnd, w, h)) {
+     *         if (api->Init(device, w, h)) {
      *             // ... run ...
      *             api->Shutdown();
      *         }
