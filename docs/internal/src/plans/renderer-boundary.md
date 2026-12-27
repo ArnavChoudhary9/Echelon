@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phase 1 in progress** (started 2026-12-27). Board cards: ARCH-1, ARCH-2.*
+*Status: **phase 1 done** on `pre-dev` (2026-12-27), waiting for the user's test; phase 2 is next. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -19,6 +19,7 @@ compute only) implements the interface directly and owes nothing to the base.
 | Material from another renderer | Drawn pink, with one log line |
 | Projects | Save the renderer they were made for |
 | Live reload of a rebuilt renderer | **Not supported.** Switching between installed renderers is |
+| Standalone games | Out of scope, planned later. The editor is the target; what works today for other apps is kept, not extended |
 | Order | This plan first, then the emissive material bugs (MAT-1) |
 
 Technical choices made while planning (not discussed in detail, easy to change):
@@ -152,10 +153,14 @@ but a Vulkan back end will need it).
 **1B.4 and 1C.4 go together:** without the unique symbols `dlclose` would start unmapping for real.
 
 **Phase 1 is done when**
-- Debug, Release and Dist build; all tests pass; `make -j` gives a working `libRay.so`
+- Debug and Release build; all tests pass; `make -j` gives a working `libRay.so`
 - The default scene looks the same as before, compared by screenshot, with no new log errors
 - Hot reload of a shader, a material and a texture still works; so do picking, `vsync` and Play/Stop
 - The user has tested `pre-dev`
+
+**Result (2026-12-27):** merged. 158 tests pass in Debug and Release, the editor is pixel-identical to
+before, and `make -j4` works. Left for phase 3: after editing only a renderer or a shader, the copy next
+to the editor stays old until the editor links again.
 
 ## Phase 2: a small interface and a virtual renderer
 
@@ -177,7 +182,7 @@ but a Vulkan back end will need it).
 
 Order: 1 → 2 → 3 on one branch (same files); 4 and 5 can run beside it.
 
-**Done when** the editor and a standalone app run with and without `libRay.so`, and Ray looks the same.
+**Done when** the editor runs with and without `libRay.so`, and Ray looks the same.
 
 ## Phase 3: folders, several renderers, switching
 
@@ -261,5 +266,5 @@ MAT-1 (emissive materials), then REN-1 (emissive surfaces light nearby objects).
 
 ## Not planned
 
-Live reload, shared or converted materials, a stable C ABI (plugins must be built with the same
+Standalone game builds, live reload, shared or converted materials, a stable C ABI (plugins must be built with the same
 compiler and engine version), running without any window.

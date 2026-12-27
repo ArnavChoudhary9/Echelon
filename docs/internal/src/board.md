@@ -69,8 +69,8 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 **PERF-1: large scenes (P3)**
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
 
-**SHIP-2: a copied output folder does not start on Linux (P1)**
-- `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says. Fix with the folder layout in ARCH-2 phase 3
+**SHIP-1: standalone games (P3, planned later by the user)**
+- A copied output folder does not start on Linux: `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says
 
 **PLAT-1: Windows and macOS (P3, needs those machines)**
 - Windows build is untested
@@ -136,7 +136,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary, phase 1:** `refactor/engine-device`, `feat/multi-renderer-build`, `fix/plugin-loader`
+- **ARCH-2 renderer boundary:** phase 1 is on `pre-dev`, waiting for the user's test; phase 2 is next
 
 ## ✅ Done
 
