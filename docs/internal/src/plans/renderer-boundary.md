@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test; phase 3 is next, not started. Board cards: ARCH-1, ARCH-2.*
+*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phase 3 in progress**, with the engine part of phase 5 beside it. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -17,6 +17,7 @@ compute only) implements the interface directly and owes nothing to the base.
 | Shaders and materials | Belong to one renderer. Not shared, no per-renderer versions, no conversion |
 | Compute shaders | Shared: usable inside any renderer and directly from the engine, without a renderer |
 | Material from another renderer | Drawn pink, with one log line |
+| How a material says whose it is | A `Renderer: <name>` key (user, 2026-12-28). Files without it count as Ray's and are not rewritten |
 | Projects | Save the renderer they were made for |
 | Changing the renderer | **Only at startup.** One renderer per run, no hot reload, no switching while running. The choice is saved in the project and takes effect through a restart of the editor |
 | Output picture | The engine owns the texture, the renderer fills it |
