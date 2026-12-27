@@ -18,7 +18,7 @@
  *    handle + the RendererAPI instance created by the plugin's CreateRenderer).
  *  - "Loaded" (dlopen'd, instance created) is distinct from "active"
  *    (its Init() has run and it owns the live GL resources). Because the
- *    OpenGL backend has a single GL context bound to the window, only ONE
+ *    renderers share the engine's one device and output, only ONE
  *    renderer is ever initialised at a time. Swapping = Shutdown old →
  *    Init new → notify listeners.
  *  - Change listeners fire on every swap AND immediately on subscription if a
@@ -59,9 +59,9 @@ namespace Echelon {
         // ---- Engine-internal lifecycle (called by Application) ----
 
         /**
-         * @brief Load the default renderer, initialise it against the window,
-         *        and make it active.
-         * @param window       The platform window (provides native handle + size).
+         * @brief Load the default renderer, initialise it with the engine's device
+         *        (see GraphicsAPI::Init, which must have run), and make it active.
+         * @param window       The platform window (provides the size).
          * @param defaultName  Logical name / library base name of the default
          *                     renderer (renderer-agnostic; e.g. "Ray").
          * @return true if the default renderer was loaded and activated.
@@ -97,7 +97,7 @@ namespace Echelon {
 
         /**
          * @brief Make a loaded renderer active: shut down the current active
-         *        one, initialise the target against the window, then notify
+         *        one, initialise the target, then notify
          *        listeners. Must already be LoadRenderer()'d.
          * @return true iff the requested renderer became active. On failure it may
          *         fall back to a previously-working renderer (which stays active) or
@@ -132,12 +132,6 @@ namespace Echelon {
 
         /** @brief Cache the new size and forward to the active renderer. */
         void OnResize(uint32_t width, uint32_t height);
-
-        /** @brief Cache the VSync preference and forward to the active renderer. */
-        void SetVSync(bool enabled);
-
-        /** @brief Query the cached VSync preference. */
-        bool IsVSync() const { return m_VSync; }
 
         // ---- Change notification ----
 
@@ -175,11 +169,9 @@ namespace Echelon {
         std::string  m_ActiveName;
         RendererAPI* m_Active = nullptr;                      ///< == m_Renderers[m_ActiveName].Loader->Get()
 
-        // Window state threaded through so swaps can re-Init without the caller re-supplying it.
-        void*    m_WindowHandle = nullptr;
+        // Kept so swaps can re-Init without the caller re-supplying it.
         uint32_t m_Width  = 0;
         uint32_t m_Height = 0;
-        bool     m_VSync  = true;
 
         std::vector<std::pair<uint32_t, RendererChangedCallback>> m_Listeners;
         uint32_t m_NextListenerId = 1;

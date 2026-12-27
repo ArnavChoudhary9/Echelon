@@ -73,8 +73,8 @@ public:
         }
         m_Ctx->ActiveScene = m_Ctx->EditScene;
 
+        window.SetVSync(false);
         auto* renderer = Renderer::Get().GetActive();
-        renderer->SetVSync(false);
         renderer->SetViewportTarget(true);           // render into an offscreen texture
         renderer->SetAuxiliaryPipeline(BuildIdPassDesc());   // object-id pass for picking
 
@@ -665,7 +665,7 @@ private:
         auto asset = CreateRef<TextureAsset>();
         asset->SetData(std::move(pixels), static_cast<uint32_t>(w), static_cast<uint32_t>(h),
                        TextureFormat::RGBA8_UNORM, false);
-        asset->UploadGPU(Renderer::Get().GetActive());
+        asset->UploadGPU(*GraphicsAPI::GetDevice());
         return asset;
     }
 

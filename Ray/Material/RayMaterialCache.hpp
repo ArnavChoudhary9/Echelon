@@ -29,7 +29,7 @@ namespace Echelon {
     class Material;
     class MaterialTemplate;
     class ShaderAsset;
-    class RendererAPI;
+    class Device;
     class Pipeline;
     class RenderPass;
     class Texture;
@@ -49,16 +49,16 @@ namespace Echelon {
          *        instance's resources on first use and whenever its Version changes.
          *        Safe to call every rebuild (O(1) hit when nothing changed).
          */
-        const MaterialGpu& GetOrBuild(const Ref<Material>& mat, RendererAPI* renderer,
+        const MaterialGpu& GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                       const Ref<RenderPass>& scenePass);
 
         /** @brief Drop all cached GPU state (asset epoch change / hot-reload / renderer swap). */
         void Clear();
 
     private:
-        void EnsureFallbacks(RendererAPI* renderer);
+        void EnsureFallbacks(const Ref<Device>& device);
         Ref<Pipeline> GetOrBuildPipeline(const MaterialTemplate* tmpl, bool transparent,
-                                         const Ref<ShaderAsset>& shader, RendererAPI* renderer,
+                                         const Ref<ShaderAsset>& shader, const Ref<Device>& device,
                                          const Ref<RenderPass>& scenePass);
 
         /** @brief A material instance's cached GPU state + change-tracking. */

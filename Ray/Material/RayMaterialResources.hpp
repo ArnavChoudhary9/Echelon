@@ -15,7 +15,6 @@
 
 #include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/ShaderReflection.hpp"
-#include "Echelon/Renderer/RendererAPI.hpp"
 #include "ABI/RayConstants.hpp"   // IsSystemUniformName / IsSystemSamplerName (Ray ABI policy)
 #include "Echelon/Asset/Material/MaterialParam.hpp"
 
@@ -78,14 +77,12 @@ namespace Echelon {
      *                         falls back to @p fallbackTexture. Pass {} to bind only
      *                         fallbacks (e.g. the per-entity override-only path).
      */
-    inline MaterialGpuResources BuildMaterialResources(RendererAPI* renderer,
+    inline MaterialGpuResources BuildMaterialResources(const Ref<Device>& device,
                                                        const ShaderReflection& refl,
                                                        const Ref<Texture>& fallbackTexture,
                                                        const Ref<Sampler>& fallbackSampler,
                                                        const TextureResolver& textureResolver = {}) {
         MaterialGpuResources res;
-        if (!renderer) return res;
-        auto device = renderer->GetDevice();
         if (!device) return res;
 
         res.Block = FindMaterialBlock(refl);

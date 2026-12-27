@@ -9,8 +9,8 @@
  *    below (GetType / IsValid / UploadGPU / ReleaseGPU / ReloadFrom). The
  *    AssetManager never switches on a concrete type, so new asset types
  *    (Texture, Material, ...) are purely additive — see AssetManager.hpp.
- *  - GPU-side work goes through the *active renderer's* Device via UploadGPU, so
- *    assets carry no back-end-specific code and survive renderer hot-swaps.
+ *  - GPU-side work goes through the engine's Device via UploadGPU, so assets carry
+ *    no back-end-specific code and their GPU resources survive renderer hot-swaps.
  */
 
 #include "Core/Base.hpp"
@@ -21,7 +21,7 @@
 
 namespace Echelon {
 
-    class RendererAPI; // fwd — assets upload through the active renderer's Device
+    class Device; // fwd
 
     /**
      * @brief Discriminator stamped onto asset metadata.
@@ -78,8 +78,8 @@ namespace Echelon {
         virtual AssetType GetType() const { return AssetType::None; }
         virtual bool IsValid() const { return false; }
 
-        /** @brief (Re)create GPU resources against the active renderer. No-op for CPU-only assets. */
-        virtual void UploadGPU(RendererAPI* /*renderer*/) {}
+        /** @brief Create the GPU resources if missing. No-op for CPU-only assets. */
+        virtual void UploadGPU(Device& /*device*/) {}
 
         /** @brief Drop GPU resources (kept CPU-side data allows a later rebuild). */
         virtual void ReleaseGPU() {}

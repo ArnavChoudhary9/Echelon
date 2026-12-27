@@ -42,7 +42,7 @@ namespace Echelon {
     class Pipeline;
     class RenderPass;
     class DescriptorSet;
-    class RendererAPI;
+    class Device;
     class RayMaterialCache;   // renderer-owned material→GPU cache (Ray/Material/)
 
     // ================================================================
@@ -151,13 +151,13 @@ namespace Echelon {
          * comparison — O(1).
          *
          * @param scene           The active scene.
-         * @param renderer        The owning renderer (material cache builds GPU objects against it).
+         * @param device          The engine's device (material cache builds GPU objects with it).
          * @param cache           Renderer-owned material→GPU cache (pipelines + descriptor sets).
          * @param errorPipeline   Pink pipeline for meshes with no material or one that fails to resolve.
          * @param scenePass       The scene ("forward") pass material pipelines must be compatible with.
          */
         void Update(const Ref<Scene>& scene,
-                    RendererAPI* renderer,
+                    const Ref<Device>& device,
                     RayMaterialCache& cache,
                     const Ref<Pipeline>& errorPipeline,
                     const Ref<RenderPass>& scenePass);
@@ -184,7 +184,7 @@ namespace Echelon {
 
     private:
         void Rebuild(const Ref<Scene>& scene,
-                     RendererAPI* renderer,
+                     const Ref<Device>& device,
                      RayMaterialCache& cache,
                      const Ref<Pipeline>& errorPipeline,
                      const Ref<RenderPass>& scenePass);

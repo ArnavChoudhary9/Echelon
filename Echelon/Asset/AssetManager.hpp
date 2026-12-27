@@ -8,9 +8,8 @@
  *  - Resolve a source (built-in name or file path) to a stable UUID handle.
  *  - Load an asset on demand, auto-selecting an importer by file extension.
  *  - Cache loaded assets (UUID -> Ref<Asset>).
- *  - Own the GPU lifecycle: upload on load, rebuild on renderer hot-swap, and
- *    rebuild on file hot-reload — all driven through Asset's polymorphic virtuals
- *    so the manager never names a concrete type.
+ *  - Own the GPU lifecycle: upload on load and rebuild on file hot-reload — all driven
+ *    through Asset's polymorphic virtuals so the manager never names a concrete type.
  *
  * Extension points (engine or user code):
  *  - RegisterImporter(...)  — add a loader back-end for new file extensions.
@@ -38,7 +37,7 @@ namespace Echelon {
 
     class AssetImporter; // fwd
     class Mesh;          // fwd
-    class RendererAPI;   // fwd
+    class Device;        // fwd
 
     class AssetManager {
     public:
@@ -112,9 +111,18 @@ namespace Echelon {
         /** @brief Re-import a file asset in place (hot-reload); bumps the epoch. */
         bool ReloadAsset(const UUID& handle);
 
+        // ---- GPU device + renderer changes ----
+
+        /** @brief Upload the assets that were loaded before @p device existed. */
+        void UploadLoaded(Device& device);
+
+        /** @brief Bump the epoch, so a new renderer builds its caches afresh. GPU resources stay:
+         *  they belong to the engine's device, not to a renderer. */
+        void OnRendererChanged();
+
         // ---- Introspection ----
 
-        /** @brief Monotonic counter bumped on every GPU rebuild / hot-reload. */
+        /** @brief Monotonic counter bumped on every renderer change / hot-reload. */
         uint64_t GetEpoch() const { return m_Epoch; }
 
         std::vector<UUID> GetAssetsByType(AssetType type) const;
@@ -143,9 +151,6 @@ namespace Echelon {
 
         /** @brief Run the extension-matched importer for a file asset. */
         Ref<Asset> LoadFromFile(const AssetMetadata& meta);
-
-        /** @brief Renderer hot-swap handler: rebuild all cached assets' GPU resources. */
-        void OnRendererChanged(RendererAPI* renderer);
 
         AssetRegistry                        m_Registry;
         std::unordered_map<UUID, Ref<Asset>> m_Loaded;
