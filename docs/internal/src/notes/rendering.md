@@ -97,6 +97,15 @@ batches back-to-front after opaque ones (`SortTransparent(cameraPos)`).
 UBO members that neither provides are zero, and a zero `BaseColor` or
 `Occlusion` renders black.
 
+## Renderer libraries stay mapped
+
+`RendererLoader` never unmaps a plugin (`RTLD_NODELETE`; on Windows no
+`FreeLibrary` once an instance was created). Objects made by plugin code can
+outlive the renderer: a `shared_ptr` deleter or a vtable then points into the
+library, and unmapping it would crash at the last release. So `Unload()` destroys
+the instance only, plugin statics keep their values, and a rebuilt plugin needs
+an engine restart.
+
 ## Shader name resolution order
 
 `RayRenderer::LoadShaderAsset(name)`: a bare name that exists in

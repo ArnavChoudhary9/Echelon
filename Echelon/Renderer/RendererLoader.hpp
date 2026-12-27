@@ -9,11 +9,15 @@
  * plugin and decides which one is active.
  *
  * Best Practices:
- *  - The loader owns the library handle lifetime; Unload() releases it cleanly.
+ *  - The loader owns the renderer instance; Unload() destroys it. The library
+ *    itself stays mapped until the process exits: objects made by plugin code
+ *    (shared_ptr deleters, vtables) may outlive the instance.
+ *  - The loader never calls Init() or Shutdown(); whoever ran a successful
+ *    Init() calls Shutdown() before Unload().
  *  - All calls to the renderer go through Get() which returns a raw
  *    non-owning pointer — the loader manages the object's lifetime.
- *  - Fatal errors (missing library / missing exports) are logged through the
- *    engine logger and leave the renderer in a null state.
+ *  - Fatal errors (missing library / missing exports / other interface version)
+ *    are logged through the engine logger and leave the renderer in a null state.
  *  - The loader is renderer-agnostic: it never assumes a particular plugin
  *    name. Use ResolveLibraryPath("<name>") to turn a base name into the
  *    platform library path (lib<name>.so / <name>.dll / lib<name>.dylib)
@@ -36,9 +40,11 @@ namespace Echelon {
      *     RendererLoader loader;
      *     if (loader.Load(RendererLoader::ResolveLibraryPath("Ray"))) {
      *         auto* api = loader.Get();
-     *         api->Init(hwnd, w, h);
+     *         if (api->Init(hwnd, w, h)) {
+     *             // ... run ...
+     *             api->Shutdown();
+     *         }
      *     }
-     *     // ... at shutdown
      *     loader.Unload();
      * @endcode
      */
@@ -56,8 +62,8 @@ namespace Echelon {
         /**
          * @brief Load a renderer plugin.
          *
-         * Loads the shared library at @p dllPath, resolves
-         * CreateRenderer / DestroyRenderer, and instantiates the renderer.
+         * Loads the shared library at @p dllPath, checks that it was built for
+         * this engine's ECHELON_RENDERER_ABI_VERSION, and instantiates the renderer.
          * Use ResolveLibraryPath("<name>") to build a path from a base name.
          *
          * @param dllPath Absolute (or exe-relative) path of the renderer library.
@@ -66,7 +72,7 @@ namespace Echelon {
         bool Load(const fs::path& dllPath);
 
         /**
-         * @brief Unload the renderer, destroying the instance and releasing the DLL.
+         * @brief Destroy the renderer instance. The library stays mapped.
          */
         void Unload();
 
@@ -112,10 +118,10 @@ namespace Echelon {
         static fs::path ResolveLibraryPath(const std::string& baseName);
 
     private:
+        using GetABIVersionFn   = uint32_t (*)();
         using CreateRendererFn  = RendererAPI* (*)();
         using DestroyRendererFn = void (*)(RendererAPI*);
 
-        void*                 m_DLLHandle = nullptr;
         RendererAPI*          m_Renderer  = nullptr;
         DestroyRendererFn     m_DestroyFn = nullptr;
         RendererInfo          m_Info;
