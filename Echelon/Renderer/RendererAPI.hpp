@@ -17,11 +17,13 @@
  *  - To swap renderers, provide another plugin library that exports the same
  *    CreateRenderer factory and load it through the Renderer service.
  *
- * Plugin authors: implement every pure-virtual below and export the factory:
+ * Plugin authors: implement every pure-virtual below and put this in one .cpp,
+ * at global scope:
  * @code
- *     extern "C" RENDERER_EXPORT Echelon::RendererAPI* CreateRenderer();
- *     extern "C" RENDERER_EXPORT void DestroyRenderer(Echelon::RendererAPI*);
+ *     ECHELON_EXPORT_RENDERER(MyNamespace::MyRenderer)
  * @endcode
+ * Shutdown() is only called after an Init() that returned true; whatever a failed
+ * Init() leaves behind is the destructor's job. The library itself is never unmapped.
  */
 
 #include "Echelon/Core/Base.hpp"
@@ -321,11 +323,19 @@ namespace Echelon {
 #endif
 
 // ====================================================================
-// Factory function signature expected by the engine
+// Exports expected by the engine
 // ====================================================================
-// Every renderer plugin DLL must export these two symbols:
-//
-//   extern "C" RENDERER_EXPORT Echelon::RendererAPI* CreateRenderer();
-//   extern "C" RENDERER_EXPORT void DestroyRenderer(Echelon::RendererAPI*);
-//
-// ====================================================================
+
+// Raise this on ANY change to the interface above: the engine refuses plugins
+// built with another number instead of crashing in them.
+#define ECHELON_RENDERER_ABI_VERSION 1
+
+// Emits every symbol the engine looks up in a plugin. The class needs a default
+// constructor. The version function must exist only in plugins, never in the
+// engine library: symbol lookup also searches what a plugin links against.
+#define ECHELON_EXPORT_RENDERER(Class)                                                             \
+    extern "C" {                                                                                   \
+        RENDERER_EXPORT uint32_t GetRendererABIVersion() { return ECHELON_RENDERER_ABI_VERSION; }  \
+        RENDERER_EXPORT Echelon::RendererAPI* CreateRenderer() { return new Class(); }             \
+        RENDERER_EXPORT void DestroyRenderer(Echelon::RendererAPI* renderer) { delete renderer; }  \
+    }

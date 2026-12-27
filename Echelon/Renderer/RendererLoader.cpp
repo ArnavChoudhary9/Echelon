@@ -1,6 +1,8 @@
 #include "RendererLoader.hpp"
 #include "Core/Log.hpp"
 
+#include <string>
+#include <system_error>
 #include <utility>
 
 #if defined(_WIN32) || defined(_WIN64)
@@ -57,7 +59,17 @@ namespace Echelon {
 #if defined(_WIN32) || defined(_WIN64)
         return static_cast<void*>(::LoadLibraryA(path.string().c_str()));
 #else
-        return ::dlopen(path.string().c_str(), RTLD_NOW | RTLD_LOCAL);
+        return ::dlopen(path.string().c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
+#endif
+    }
+
+    /** @brief The system's reason for the last failed PlatformLoadLibrary; call it right after. */
+    static std::string PlatformLoadError() {
+#if defined(_WIN32) || defined(_WIN64)
+        return std::system_category().message(static_cast<int>(::GetLastError()));
+#else
+        const char* reason = ::dlerror();
+        return reason ? reason : "unknown reason";
 #endif
     }
 
@@ -87,13 +99,11 @@ namespace Echelon {
     }
 
     RendererLoader::RendererLoader(RendererLoader&& other) noexcept
-        : m_DLLHandle(other.m_DLLHandle),
-          m_Renderer(other.m_Renderer),
+        : m_Renderer(other.m_Renderer),
           m_DestroyFn(other.m_DestroyFn),
           m_Info(std::move(other.m_Info)),
           m_Path(std::move(other.m_Path))
     {
-        other.m_DLLHandle = nullptr;
         other.m_Renderer  = nullptr;
         other.m_DestroyFn = nullptr;
     }
@@ -101,12 +111,10 @@ namespace Echelon {
     RendererLoader& RendererLoader::operator=(RendererLoader&& other) noexcept {
         if (this != &other) {
             Unload();
-            m_DLLHandle      = other.m_DLLHandle;
             m_Renderer       = other.m_Renderer;
             m_DestroyFn      = other.m_DestroyFn;
             m_Info           = std::move(other.m_Info);
             m_Path           = std::move(other.m_Path);
-            other.m_DLLHandle = nullptr;
             other.m_Renderer  = nullptr;
             other.m_DestroyFn = nullptr;
         }
@@ -119,48 +127,58 @@ namespace Echelon {
 
     bool RendererLoader::Load(const fs::path& dllPath) {
         // Unload any previously loaded renderer
-        if (m_DLLHandle) {
-            Unload();
-        }
+        Unload();
 
         ECHELON_LOG_INFO("[RendererLoader] Loading renderer plugin: {}", dllPath.string());
 
-        m_DLLHandle = PlatformLoadLibrary(dllPath);
-        if (!m_DLLHandle) {
-            ECHELON_LOG_ERROR("[RendererLoader] Failed to load DLL: {}", dllPath.string());
+        void* library = PlatformLoadLibrary(dllPath);
+        if (!library) {
+            const std::string reason = PlatformLoadError();
+            ECHELON_LOG_ERROR("[RendererLoader] Failed to load {}: {}", dllPath.string(), reason);
             return false;
         }
 
-        // Resolve factory symbols
+        auto versionFn = reinterpret_cast<GetABIVersionFn>(
+            PlatformGetSymbol(library, "GetRendererABIVersion"));
         auto createFn = reinterpret_cast<CreateRendererFn>(
-            PlatformGetSymbol(m_DLLHandle, "CreateRenderer"));
-        m_DestroyFn = reinterpret_cast<DestroyRendererFn>(
-            PlatformGetSymbol(m_DLLHandle, "DestroyRenderer"));
+            PlatformGetSymbol(library, "CreateRenderer"));
+        auto destroyFn = reinterpret_cast<DestroyRendererFn>(
+            PlatformGetSymbol(library, "DestroyRenderer"));
 
-        if (!createFn) {
-            ECHELON_LOG_ERROR("[RendererLoader] Missing 'CreateRenderer' export in {}", dllPath.string());
-            PlatformFreeLibrary(m_DLLHandle);
-            m_DLLHandle = nullptr;
+        if (!createFn || !destroyFn) {
+            ECHELON_LOG_ERROR("[RendererLoader] {} is not a renderer plugin: missing '{}' export",
+                              dllPath.string(), createFn ? "DestroyRenderer" : "CreateRenderer");
+            PlatformFreeLibrary(library);
             return false;
         }
 
-        if (!m_DestroyFn) {
-            ECHELON_LOG_ERROR("[RendererLoader] Missing 'DestroyRenderer' export in {}", dllPath.string());
-            PlatformFreeLibrary(m_DLLHandle);
-            m_DLLHandle = nullptr;
+        // Checked before any plugin object exists: calling into one built against
+        // another RendererAPI.hpp would crash.
+        if (!versionFn) {
+            ECHELON_LOG_ERROR("[RendererLoader] {} was built for an older engine (it reports no interface "
+                              "version, this engine needs {}); rebuild the plugin and restart",
+                              dllPath.string(), ECHELON_RENDERER_ABI_VERSION);
+            PlatformFreeLibrary(library);
+            return false;
+        }
+
+        if (const uint32_t version = versionFn(); version != ECHELON_RENDERER_ABI_VERSION) {
+            ECHELON_LOG_ERROR("[RendererLoader] {} was built for renderer interface version {}, "
+                              "this engine needs {}; rebuild the plugin and restart",
+                              dllPath.string(), version, ECHELON_RENDERER_ABI_VERSION);
+            PlatformFreeLibrary(library);
             return false;
         }
 
         // Create the renderer instance
         m_Renderer = createFn();
         if (!m_Renderer) {
-            ECHELON_LOG_ERROR("[RendererLoader] CreateRenderer() returned null");
-            PlatformFreeLibrary(m_DLLHandle);
-            m_DLLHandle = nullptr;
-            m_DestroyFn = nullptr;
+            ECHELON_LOG_ERROR("[RendererLoader] CreateRenderer() returned null in {}", dllPath.string());
+            PlatformFreeLibrary(library);
             return false;
         }
 
+        m_DestroyFn = destroyFn;
         m_Path = dllPath;
         m_Info = m_Renderer->GetInfo();
         ECHELON_LOG_INFO("[RendererLoader] Loaded '{}' v{} by {}",
@@ -174,17 +192,13 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     void RendererLoader::Unload() {
-        if (m_Renderer && m_DestroyFn) {
-            m_Renderer->Shutdown();
-            m_DestroyFn(m_Renderer);
-            m_Renderer  = nullptr;
-            m_DestroyFn = nullptr;
-        }
+        if (!m_Renderer)
+            return;
 
-        if (m_DLLHandle) {
-            PlatformFreeLibrary(m_DLLHandle);
-            m_DLLHandle = nullptr;
-        }
+        // The library is left mapped on purpose (see the header).
+        m_DestroyFn(m_Renderer);
+        m_Renderer  = nullptr;
+        m_DestroyFn = nullptr;
 
         ECHELON_LOG_INFO("[RendererLoader] Renderer unloaded.");
     }
