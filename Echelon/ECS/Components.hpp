@@ -293,7 +293,7 @@ namespace Echelon {
     public:
         UUID        MeshHandle  = UUID::Null(); ///< Authoritative asset reference (serialized).
         std::string MeshSource  = "";           ///< Readable hint: built-in name or relative path (serialized).
-        Ref<Mesh>   RuntimeMesh = nullptr;       ///< Resolved runtime asset (transient; set by the AssetManager).
+        Ref<Mesh>   RuntimeMesh = nullptr;       ///< Resolved runtime asset (transient; set by ResolveSceneAssets).
 
         /**
          * Transient: the AssetManager epoch at the last resolution attempt.
@@ -328,8 +328,7 @@ namespace Echelon {
         static MeshComponent Deserialize(const YAML::Node& node) {
             MeshComponent mc;
             // Prefer the stable handle; fall back to the source hint (legacy scenes).
-            // Resolution to a Ref<Mesh> is deferred to render time (needs the
-            // AssetManager + active renderer), so no AssetManager dependency here.
+            // ResolveSceneAssets() finds the Ref<Mesh> later, so no AssetManager dependency here.
             std::string handleStr = node["MeshHandle"] ? node["MeshHandle"].as<std::string>("") : "";
             mc.MeshHandle = handleStr.empty() ? UUID::Null() : UUID(handleStr);
             mc.MeshSource = node["MeshSource"].as<std::string>("");
@@ -419,7 +418,7 @@ namespace Echelon {
         UUID        MaterialHandle = UUID::Null();  ///< Authoritative material instance asset reference.
         std::string MaterialSource;                 ///< Readable hint: relative path / built-in name.
 
-        // ---- Transient (resolved by the renderer at render time) ----
+        // ---- Transient (set by ResolveSceneAssets before each render) ----
         // GPU objects (pipeline + descriptor set) live in the renderer's material
         // cache, keyed by material/template identity — NOT here. The component carries
         // only data: the resolved material asset + cheap change-tracking.

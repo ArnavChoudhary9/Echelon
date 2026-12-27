@@ -153,7 +153,7 @@ private:
             if (DrawSourceField(c.MeshSource, "DND_MESH", m_MeshOptions)) {
                 c.MeshHandle   = UUID::Null();
                 c.ResolveEpoch = UINT64_MAX;
-                c.RuntimeMesh  = nullptr;   // the renderer only looks a mesh up when there is none
+                c.RuntimeMesh  = nullptr;   // a mesh is only looked up when there is none
                 c.Invalidate();
             }
             ImGui::TextDisabled(c.IsValid() ? "resolved" : "unresolved");

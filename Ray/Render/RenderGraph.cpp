@@ -122,32 +122,6 @@ namespace Echelon {
     // Rebuild — flatten scene graph into draw commands
     // ------------------------------------------------------------------
 
-    // Resolve a MaterialComponent's instance-asset reference (once per epoch). Mirrors the
-    // mesh resolution: lazy, self-healing via source. Returns the resolved instance (or null).
-    //
-    // The engine does NOT invent a material for meshes that have none — applying a material
-    // is the renderer's/user's job. An unresolved material returns null, so the caller falls
-    // back to the renderer's pink error pipeline (a clear "something is wrong" signal).
-    static Ref<Material> ResolveMaterial(MaterialComponent& mc, uint64_t epoch) {
-        if (mc.MaterialHandle.IsNull() && mc.MaterialSource.empty())
-            return nullptr; // no material applied → renderer's error/pink fallback
-
-        if (mc.ResolveEpoch != epoch) {
-            mc.ResolveEpoch = epoch;
-
-            auto& assets = AssetManager::Get();
-            UUID handle  = mc.MaterialHandle;
-            Ref<Material> material = handle.IsNull() ? nullptr : assets.GetAssetAs<Material>(handle);
-            if (!material && !mc.MaterialSource.empty()) {
-                handle = assets.GetHandle(mc.MaterialSource);
-                if (!handle.IsNull()) material = assets.GetAssetAs<Material>(handle);
-            }
-            mc.RuntimeMaterial = material;
-            if (material) mc.MaterialHandle = handle;
-        }
-        return mc.RuntimeMaterial;
-    }
-
     void RenderGraph::Rebuild(const Ref<Scene>& scene,
                                const Ref<Device>& device,
                                RayMaterialCache& cache,
@@ -195,36 +169,6 @@ namespace Echelon {
         // Iterate all entities with both a MeshComponent and TransformComponent
         auto view = registry->view<IDComponent, MeshComponent, TransformComponent>();
         for (auto&& [entity, id, mc, tc] : view.each()) {
-            // Lazily resolve the asset handle to a GPU-ready mesh.
-            if (!mc.RuntimeMesh) {
-                auto& assets = AssetManager::Get();
-                const uint64_t epoch = assets.GetEpoch();
-
-                // Attempt resolution at most once per epoch so a failed lookup does
-                // not re-log every frame, while a hot-reload / renderer swap (which
-                // bumps the epoch) still triggers a fresh attempt.
-                if (mc.ResolveEpoch != epoch) {
-                    mc.ResolveEpoch = epoch;
-
-                    UUID      handle = mc.MeshHandle;
-                    Ref<Mesh> mesh   = handle.IsNull() ? nullptr : assets.GetMesh(handle);
-
-                    // Self-heal: a persisted handle the registry no longer knows
-                    // (its .meta was removed, or the asset was renamed) falls back
-                    // to the readable source and adopts the corrected handle.
-                    if (!mesh && !mc.MeshSource.empty()) {
-                        handle = assets.GetHandle(mc.MeshSource);
-                        if (!handle.IsNull())
-                            mesh = assets.GetMesh(handle);
-                    }
-
-                    if (mesh) {
-                        mc.MeshHandle  = handle;
-                        mc.RuntimeMesh = mesh;
-                    }
-                }
-            }
-
             if (!mc.IsValid()) continue; // Skip meshes with no GPU data
 
             DrawCommand cmd;
@@ -236,24 +180,15 @@ namespace Echelon {
             cmd.IndexCount   = mc.RuntimeMesh->GetIndexCount();
             cmd.Transform    = worldOf(entity);   // parent chain composed → world matrix
 
-            // Material resolution (GPU objects come from the renderer's material cache):
-            //  - No / empty MaterialComponent   → renderer's errorPipeline (pink: "missing material")
-            //  - MaterialComponent resolves     → the template's pipeline + instance's set
-            //  - MaterialComponent fails        → renderer's errorPipeline (pink / obvious signal)
+            // GPU objects come from the renderer's material cache. The engine invents no material:
+            // a missing or unresolved one gets the errorPipeline (pink, an obvious signal).
             cmd.PipelineRef = errorPipeline;
-            if (registry->all_of<MaterialComponent>(entity)) {
-                auto& matc = registry->get<MaterialComponent>(entity);
-                if (!matc.MaterialHandle.IsNull() || !matc.MaterialSource.empty()) {
-                    Ref<Material> resolved = ResolveMaterial(matc, AssetManager::Get().GetEpoch());
-                    if (resolved) {
-                        const auto& gpu = cache.GetOrBuild(resolved, device, scenePass);
-                        cmd.PipelineRef = gpu.PipelineRef ? gpu.PipelineRef : errorPipeline;
-                        cmd.MaterialSet = gpu.Base.Set;
-                        cmd.Transparent = resolved->Transparent && gpu.PipelineRef;
-                    } else {
-                        cmd.PipelineRef = errorPipeline;
-                    }
-                }
+            const auto* matc = registry->try_get<MaterialComponent>(entity);
+            if (matc && matc->RuntimeMaterial) {
+                const auto& gpu = cache.GetOrBuild(matc->RuntimeMaterial, device, scenePass);
+                cmd.PipelineRef = gpu.PipelineRef ? gpu.PipelineRef : errorPipeline;
+                cmd.MaterialSet = gpu.Base.Set;
+                cmd.Transparent = matc->RuntimeMaterial->Transparent && gpu.PipelineRef;
             }
 
             ++m_RenderableCount;
