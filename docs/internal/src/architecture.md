@@ -13,22 +13,25 @@ EchelonEditor (exe) ──links──▶ libEchelon (engine core, shared lib)
 | Module | Owns | Must NOT own |
 | ------ | ---- | ------------ |
 | **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, console commands, instrumentation; GraphicsAPI HAL + the GPU device + OpenGL backend + glad + GLFW; ECS/Scene/Project; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
-| **Ray** (`Ray/`) | Shader ABI (`Shaders/Ray.slang` + CPU mirror `ABI/RayConstants.hpp`); pass-graph **runtime** (`Render/RenderPassGraph`); scene draw-list (`Render/RenderGraph`); material→GPU cache (`Material/RayMaterialCache`); shadows, IBL, bloom/tonemap shaders | Any Slang linkage, any GLFW/glad of its own |
-| **EchelonEditor** (`EchelonEditor/`) | Panels, editor camera, picking (`Shaders/EntityID.slang`, injected via `SetAuxiliaryPipeline`), play-mode scene copy, icons/layout resources | Anything a game would need at runtime |
+| **Ray** (`Ray/`) | Shader ABI (`Shaders/Ray.slang` + CPU mirror `ABI/RayConstants.hpp`); pass-graph **runtime** (`Render/RenderPassGraph`); scene draw-list (`Render/RenderGraph`); material→GPU cache (`Material/RayMaterialCache`); shadows, IBL, bloom/tonemap shaders; picking (`RayRenderer::Pick`, `Shaders/EntityID.slang`) | Any Slang linkage, any GLFW/glad of its own |
+| **EchelonEditor** (`EchelonEditor/`) | Panels, editor camera, play-mode scene copy, icons/layout resources | Anything a game would need at runtime |
 
 ## The renderer contract
 
 `Echelon/Renderer/RendererAPI.hpp` is the only interface between engine and
 renderer. The engine creates the GPU device (`GraphicsAPI::Init`) and hands it to
 the renderer; assets upload through the same device, so they need no renderer.
-A renderer is given a `Scene`, turns it into draw commands, and
-calls the engine's GraphicsAPI to execute them. *How* data flows between
-passes and *how* the scene becomes draws is the renderer's choice.
+One call does the drawing: `Render(scene, view, output)`. The renderer turns the
+`Scene` into draw commands and calls the engine's GraphicsAPI to execute them.
+*How* data flows between passes and *how* the scene becomes draws is its choice.
 
-The pass-graph **schema** stays in core on purpose: the editor (and future
-mods) inject extra passes with `RendererAPI::SetAuxiliaryPipeline()`. The
-editor's picking pass works this way, so there is no picking-specific code
-in the renderer.
+The `Renderer` service owns the **output** texture. Its size is the size to draw
+at, and the app loop copies it onto the window unless the app shows it itself
+(the editor does), so a renderer never sees the window. Apps and the editor call
+`Renderer::Get().Render(scene, view)`, not the plugin.
+
+`Pick(x, y)` is optional: which entity does the last picture show at this pixel?
+It belongs to the renderer because a picture need not be made of straight rays.
 
 ## Data flow per frame
 
@@ -36,9 +39,10 @@ in the renderer.
 Window::PollEvents → LayerStack OnEvent (top-down)
 GraphicsAPI::BeginFrame
 AssetManager::Update        (hot reload; compiled out in Dist)
-Layer::OnUpdate (bottom-up) → renderer BeginFrame/BeginScene/RenderScene/EndScene/EndFrame
-                               └─ RayRenderer: shadows → pass graph (forward → bloom → tonemap → aux)
-ImGui: all OnImGUIBegin → all OnImGUIRender → all OnImGUIEnd → EndFrame (composites onto FBO 0)
+Layer::OnUpdate (bottom-up) → Renderer::Render → RendererAPI::Render(scene, view, output)
+                               └─ RayRenderer: shadows → pass graph (forward → bloom → tonemap)
+GraphicsAPI::DrawToWindow   (clears FBO 0, copies the output onto it; clear only in the editor)
+ImGui: all OnImGUIBegin → all OnImGUIRender → all OnImGUIEnd → EndFrame (draws on top, in FBO 0)
 GraphicsAPI::EndFrame → Window::SwapBuffers
 ```
 

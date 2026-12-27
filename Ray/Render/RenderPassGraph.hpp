@@ -50,7 +50,7 @@ namespace Echelon {
      */
     struct PassContext {
         const PassDesc*                Pass   = nullptr;
-        Ref<Framebuffer>               Target;              ///< null => backbuffer
+        Ref<Framebuffer>               Target;              ///< null for compute passes
         uint32_t                       Width  = 0;
         uint32_t                       Height = 0;
         std::vector<Ref<Texture>>      InputTextures;
@@ -72,11 +72,15 @@ namespace Echelon {
          * duplicate producer, duplicate resource name, empty or duplicate pass name) — the caller should fall back to a known-good desc.
          */
         bool CompileFrom(const RenderPipelineDesc& desc,
-                         const Ref<Device>& device,
-                         uint32_t width, uint32_t height);
+                         const Ref<Device>& device);
 
-        /** @brief Recreate swapchain-relative attachments for a new viewport size. */
-        void Resize(uint32_t width, uint32_t height);
+        /**
+         * @brief Set the texture behind `$backbuffer`; its size is the size the graph draws at.
+         *
+         * Call before Execute(); cheap when nothing changed. Until the first call the graph is
+         * compiled at 1x1 and passes that write `$backbuffer` are skipped.
+         */
+        void SetOutput(const Ref<Texture>& output);
 
         /** @brief Register the work performed by a specific pass, keyed by pass name. */
         void SetExecuteCallback(const std::string& passName, ExecuteFn fn);
@@ -96,34 +100,6 @@ namespace Echelon {
         /** @brief The current texture backing a managed resource (editor / debug). */
         Ref<Texture> GetOutput(const std::string& resourceName) const;
 
-        /**
-         * @brief Read back a single texel of a managed color resource (editor / debug).
-         *
-         * Locates the pass that produces @p resourceName and reads the texel from its
-         * framebuffer attachment. @p x / @p y use the backend's native origin. Returns
-         * false if the resource is unknown, is a depth attachment, or has no framebuffer.
-         */
-        bool ReadResourcePixel(const std::string& resourceName, uint32_t x, uint32_t y,
-                               void* out, uint32_t outSize) const;
-
-        /**
-         * @brief Redirect any pass that writes `$backbuffer` into an offscreen
-         *        framebuffer instead of the window's default framebuffer.
-         *
-         * Used to present the render inside an editor viewport. The offscreen target
-         * mirrors the backbuffer pass's attachment layout at the graph's current size
-         * and is rebuilt on CompileFrom/Resize. When disabled, backbuffer passes draw
-         * to the window default framebuffer as before. No-op if there is no backbuffer
-         * pass. Retrieve the result with GetOffscreenColor().
-         */
-        void SetOffscreenTarget(bool enabled);
-
-        /** @brief Whether offscreen backbuffer redirection is currently enabled. */
-        bool IsOffscreenTarget() const { return m_OffscreenEnabled; }
-
-        /** @brief Color texture of the offscreen backbuffer target (null if disabled/none). */
-        Ref<Texture> GetOffscreenColor() const;
-
         /** @brief True if a valid pipeline is currently compiled. */
         bool IsValid() const { return !m_Order.empty(); }
 
@@ -141,7 +117,7 @@ namespace Echelon {
         struct CompiledPass {
             PassDesc                        Desc;         ///< copy (owns its strings)
             Ref<RenderPass>                 Pass;         ///< null for compute
-            Ref<Framebuffer>                FB;           ///< null => backbuffer / compute
+            Ref<Framebuffer>                FB;           ///< null for compute, and for $backbuffer passes without an output
             bool                            Backbuffer = false;
             uint32_t                        Width  = 0;
             uint32_t                        Height = 0;
@@ -150,14 +126,13 @@ namespace Echelon {
 
         void ComputePassSize(const PassDesc& pass, uint32_t& outW, uint32_t& outH) const;
         void ResolveResourceSize(const std::string& resource, uint32_t& outW, uint32_t& outH) const;
-        bool CreateFramebuffers();   ///< (re)build framebuffers for all compiled passes at m_Width/m_Height
+        bool CreateFramebuffers(bool backbufferOnly = false);   ///< (re)build the compiled passes' framebuffers
         void CreateComputeResources(); ///< (re)build standalone storage textures written by compute passes
-        void BuildOffscreenTarget(); ///< (re)create the offscreen backbuffer FBO (editor viewport) at m_Width/m_Height
 
         Ref<Device>                                m_Device;
         RenderPipelineDesc                         m_Desc;
-        uint32_t                                   m_Width  = 0;
-        uint32_t                                   m_Height = 0;
+        uint32_t                                   m_Width  = 1;                ///< size of m_Output
+        uint32_t                                   m_Height = 1;
 
         std::vector<CompiledPass>                  m_Order;                 ///< resolved execution order
         std::unordered_map<std::string, size_t>    m_PassIndexByName;       ///< name -> index in m_Order
@@ -166,10 +141,9 @@ namespace Echelon {
         std::unordered_map<std::string, ExecuteFn> m_Callbacks;            ///< preserved across recompiles
         ExecuteFn                                  m_DefaultCallbacks[3]; ///< indexed by PassType
 
-        // ---- Offscreen backbuffer redirection (editor viewport) ----
-        bool             m_OffscreenEnabled = false;  ///< redirect $backbuffer passes into m_OffscreenFB
-        Ref<Framebuffer> m_OffscreenFB;               ///< offscreen target mirroring the backbuffer pass layout
-        Ref<RenderPass>  m_ClearPass;                 ///< clears the backbuffer black when no pass writes it
+        Ref<Texture>     m_Output;      ///< behind $backbuffer
+        Ref<RenderPass>  m_ClearPass;   ///< clears the output black when no pass writes it
+        Ref<Framebuffer> m_ClearFB;
     };
 
 } // namespace Echelon

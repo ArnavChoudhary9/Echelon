@@ -37,54 +37,11 @@ namespace Echelon {
         RayRenderer();
         ~RayRenderer() override;
 
-        // ---- Lifecycle ----
-        bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) override;
+        bool Init(const Ref<Device>& device) override;
         void Shutdown() override;
+        void Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) override;
+        std::optional<entt::entity> Pick(uint32_t x, uint32_t y) override;
 
-        // ---- Frame lifecycle ----
-        void BeginFrame(const glm::mat4& viewMatrix,
-                        const glm::mat4& projectionMatrix,
-                        const ClearValue& clearValue) override;
-        void EndFrame() override;
-
-        // ---- Scene scope ----
-        void BeginScene(const Ref<Scene>& scene) override;
-        void EndScene() override;
-
-        // ---- Scene-driven rendering ----
-        void RenderScene(const Ref<Scene>& scene) override;
-
-        // ---- Draw commands ----
-        void DrawIndexed(const Ref<Buffer>& vertexBuffer,
-                         const Ref<Buffer>& indexBuffer,
-                         const Ref<Shader>& shader,
-                         const glm::mat4& transform,
-                         uint32_t indexCount = 0) override;
-
-        void Draw(const Ref<Buffer>& vertexBuffer,
-                  const Ref<Shader>& shader,
-                  const glm::mat4& transform,
-                  uint32_t vertexCount) override;
-
-        // ---- Viewport ----
-        void OnResize(uint32_t width, uint32_t height) override;
-
-        // ---- Editor viewport (render-to-texture) ----
-        // Redirect the pass graph's $backbuffer passes into an offscreen target so the
-        // scene can be shown inside an ImGui viewport panel. The offscreen size follows
-        // OnResize (driven by the panel). GetViewportTexture returns its color texture.
-        void SetViewportTarget(bool offscreen) override { m_PassGraph.SetOffscreenTarget(offscreen); }
-        Ref<Texture> GetViewportTexture() const override { return m_PassGraph.GetOffscreenColor(); }
-
-        // ---- Auxiliary passes + generic render-target readback ----
-        void SetAuxiliaryPipeline(const RenderPipelineDesc& aux) override;
-        bool ReadTargetPixel(const std::string& resource, uint32_t x, uint32_t y,
-                             void* out, uint32_t outSize) override
-        { return m_PassGraph.ReadResourcePixel(resource, x, y, out, outSize); }
-
-        const char*   GetDefaultShaderName() const override { return "PBR.slang"; }
-
-        // ---- Queries ----
         RendererInfo GetInfo() const override;
         RenderStats  GetStats() const override;
 
@@ -115,10 +72,20 @@ namespace Echelon {
         /** @brief Bind g_Frame / g_Object (resolved by name) for the given pipeline's shader. */
         void BindSystemConstants(const Ref<Pipeline>& pipeline);
 
+        /** @brief Gather the scene's lights into g_Lights and pick this frame's shadow casters. */
+        void UploadLights(const Ref<Scene>& scene);
+
+        /** @brief Draw one mesh with the bound pipeline: rewrites g_Object, so each draw has its own transform. */
+        void DrawMesh(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer,
+                      uint32_t vertexCount, uint32_t indexCount, const glm::mat4& transform);
+
         /** @brief Record the sorted draw list into the currently-bound render pass (the graphics-pass handler).
          *  When the pass declares a Shader, all geometry is drawn with that single override pipeline
-         *  (e.g. depth prepass / object-id pass) instead of per-material pipelines. */
+         *  (e.g. a depth or normals pass) instead of per-material pipelines. */
         void ExecuteDrawList(const PassContext& ctx);
+
+        /** @brief Draw every mesh of the draw list, opaque and transparent, with this one pipeline. */
+        void DrawAllWith(const Ref<Pipeline>& pipeline);
 
         /** @brief Default handler for Fullscreen passes: bind the post pipeline + inputs, draw a fullscreen triangle. */
         void ExecuteFullscreenPass(CommandBuffer& cmd, const PassContext& ctx);
@@ -144,19 +111,15 @@ namespace Echelon {
         /** @brief Precompute IBL (procedural sky → env cube → irradiance + prefilter + BRDF LUT), once. */
         void PrecomputeIBL();
 
-        /** @brief Merge any auxiliary resources/passes (SetAuxiliaryPipeline) into a base description. */
-        RenderPipelineDesc WithAuxiliary(const RenderPipelineDesc& base) const;
+        /** @brief Create the object-id pass, shader and pipeline used by Pick(). */
+        void CreatePickResources();
 
         /** @brief Get/build+cache the override pipeline a Graphics pass draws all geometry with. */
         Ref<Pipeline> GetOverridePipeline(const std::string& passName, const std::string& shaderName);
 
         bool m_Initialized = false;
 
-        uint32_t m_ViewportWidth  = 0;
-        uint32_t m_ViewportHeight = 0;
-
-        glm::mat4 m_ViewMatrix       = glm::mat4(1.0f);
-        glm::mat4 m_ProjectionMatrix = glm::mat4(1.0f);
+        glm::mat4 m_ViewMatrix = glm::mat4(1.0f);
 
         RenderStats m_Stats;
 
@@ -205,15 +168,19 @@ namespace Echelon {
         uint32_t         m_ShadowRes      = 2048;   ///< directional/spot map resolution
         uint32_t         m_PointShadowRes = 1024;   ///< point cubemap face resolution
 
-        // ---- Auxiliary passes (generic pass-graph extension; e.g. the editor's id pass) ----
-        RenderPipelineDesc m_AuxDesc;               ///< extra resources/passes merged into the compiled graph
-        bool               m_HasAux = false;
+        // ---- Picking: an object-id pass outside the pass graph, drawn only when asked ----
+        Ref<RenderPass>  m_IdPass;                  ///< R32_UINT id + depth
+        Ref<Framebuffer> m_IdFB;                    ///< created by the first Pick() at the output's size
+        Ref<ShaderAsset> m_IdShader;
+        Ref<Pipeline>    m_IdPipeline;
+        bool             m_HasPicture = false;      ///< something was drawn since Init
+
         std::unordered_map<std::string, Ref<Pipeline>> m_OverridePipelines; ///< override-shader pipeline per Graphics pass
 
         // Per-object id written into g_Object.ObjectId for the current draw (generic per-object metadata).
         uint32_t         m_CurrentObjectId = 0;
 
-        /// One shadow caster per light type, recorded during BeginScene (index into g_Lights).
+        /// One shadow caster per light type, recorded by UploadLights (index into g_Lights).
         struct ShadowCasterInfo {
             int       Index = -1;
             glm::vec3 Position{ 0.0f };

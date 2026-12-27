@@ -1,7 +1,9 @@
 #include "RendererService.hpp"
 
 #include "Core/Log.hpp"
+#include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
+#include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/Platform/Window.hpp"
 
 #include <algorithm>
@@ -45,9 +47,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     bool Renderer::Init(Window& window, const std::string& defaultName) {
-        // Cache the size so swaps can re-Init without re-supplying it.
-        m_Width  = window.GetWidth();
-        m_Height = window.GetHeight();
+        OnResize(window.GetWidth(), window.GetHeight());
 
         if (!LoadRenderer(defaultName)) {
             ECHELON_LOG_FATAL("[Renderer] PANIC: default renderer '{}' is not present; "
@@ -78,6 +78,7 @@ namespace Echelon {
 
         // Destroying each Entry runs ~RendererLoader → DestroyRenderer; the library stays mapped.
         m_Renderers.clear();
+        m_Output = nullptr;
     }
 
     // ------------------------------------------------------------------
@@ -172,7 +173,7 @@ namespace Echelon {
         }
 
         RendererAPI* api = target->Loader->Get();
-        if (api && api->Init(GraphicsAPI::GetDevice(), m_Width, m_Height)) {
+        if (api && api->Init(GraphicsAPI::GetDevice())) {
             target->Initialized = true;
             m_Active     = api;
             m_ActiveName = name;
@@ -189,7 +190,7 @@ namespace Echelon {
         if (hadPrevious) {
             if (Entry* prev = Find(prevName)) {
                 RendererAPI* prevApi = prev->Loader->Get();
-                if (prevApi && prevApi->Init(GraphicsAPI::GetDevice(), m_Width, m_Height)) {
+                if (prevApi && prevApi->Init(GraphicsAPI::GetDevice())) {
                     prev->Initialized = true;
                     m_Active     = prevApi;
                     m_ActiveName = prevName;
@@ -232,14 +233,37 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Convenience forwarding
+    // Rendering
     // ------------------------------------------------------------------
 
+    void Renderer::Render(const Ref<Scene>& scene, const RenderView& view) {
+        if (m_Active && m_Output && scene)
+            m_Active->Render(scene, view, m_Output);
+    }
+
     void Renderer::OnResize(uint32_t width, uint32_t height) {
-        m_Width  = width;
-        m_Height = height;
-        if (m_Active)
-            m_Active->OnResize(width, height);
+        if (width == 0 || height == 0)
+            return;
+        if (m_Output && m_Output->GetWidth() == width && m_Output->GetHeight() == height)
+            return;
+
+        const Ref<Device> device = GraphicsAPI::GetDevice();
+        if (!device)
+            return;
+
+        TextureDesc desc;
+        desc.Type      = TextureType::RenderTarget;
+        desc.Format    = TextureFormat::RGBA8_UNORM;
+        desc.Usage     = TextureUsage::RenderTarget | TextureUsage::Storage | TextureUsage::Sampled;
+        desc.Width     = width;
+        desc.Height    = height;
+        desc.DebugName = "RendererOutput";
+        m_Output = device->CreateTexture(desc);
+
+        // New GPU memory holds garbage, which an app that does not render every frame would show.
+        const std::vector<uint32_t> black(static_cast<size_t>(width) * height, 0xFF000000u);
+        if (m_Output)
+            m_Output->SetData(black.data(), black.size() * sizeof(uint32_t));
     }
 
     // ------------------------------------------------------------------

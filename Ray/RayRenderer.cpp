@@ -82,7 +82,7 @@ namespace Echelon {
     // Lifecycle
     // ------------------------------------------------------------------
 
-    bool RayRenderer::Init(const Ref<Device>& device, uint32_t width, uint32_t height) {
+    bool RayRenderer::Init(const Ref<Device>& device) {
         INIT_RAY_LOGGER();
         // Shutdown() skips a renderer whose Init failed, so release the logger here then.
         struct LoggerGuard {
@@ -90,9 +90,7 @@ namespace Echelon {
             ~LoggerGuard() { if (!Initialized) { SHUTDOWN_RAY_LOGGER(); } }
         } loggerGuard{ m_Initialized };
 
-        m_ViewportWidth  = width;
-        m_ViewportHeight = height;
-        m_Stats          = {};
+        m_Stats = {};
 
         m_Device = device;
         if (!m_Device) {
@@ -120,7 +118,7 @@ namespace Echelon {
         // built-in single-pass default. (The project may not be active yet during
         // Init — EnsureUpToDate() resolves the asset lazily on the first frame.)
         if (!TryLoadPipelineAsset()) {
-            if (!m_PassGraph.CompileFrom(WithAuxiliary(DefaultForwardDesc()), m_Device, width, height)) {
+            if (!m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device)) {
                 RAY_LOG_ERROR("Ray: failed to compile default pass graph");
                 return false;
             }
@@ -133,7 +131,7 @@ namespace Echelon {
         CreateDefaultResources();
 
         m_Initialized = true;
-        RAY_LOG_INFO("Ray PBR Renderer initialised ({}x{})", width, height);
+        RAY_LOG_INFO("Ray PBR Renderer initialised");
         return true;
     }
 
@@ -185,6 +183,11 @@ namespace Echelon {
         m_ShadowCubeShader  = nullptr;
         m_ShadowDepthPipeline = nullptr;
         m_ShadowCubePipeline  = nullptr;
+        m_IdPass            = nullptr;
+        m_IdFB              = nullptr;
+        m_IdShader          = nullptr;
+        m_IdPipeline        = nullptr;
+        m_HasPicture        = false;
         m_FlatPipeline      = nullptr;
         m_FlatShaderAsset   = nullptr;
         m_ErrorPipeline     = nullptr;
@@ -332,6 +335,7 @@ namespace Echelon {
         BuildDefaultPipeline();
 
         CreateShadowResources();
+        CreatePickResources();
         PrecomputeIBL();
 
         m_LastAssetEpoch = AssetManager::Get().GetEpoch();
@@ -496,20 +500,15 @@ namespace Echelon {
         if (!pipeline) return;
         m_CommandBuffer->BindPipeline(pipeline);
         BindSystemConstants(pipeline);   // binds g_Object + g_ShadowPass by name
-        const auto& shader = pipeline->GetShader();
 
         // Opaque geometry only casts into the depth/distance map (transparent draws don't
         // write depth). Iterate pipeline groups → instance groups → mesh batches.
         for (const auto& group : m_RenderGraph.GetPipelineGroups()) {
             for (const auto& inst : group.Instances) {
                 for (const auto& batch : inst.Batches) {
-                    for (size_t i = 0; i < batch.Transforms.size(); ++i) {
-                        const auto& transform = batch.Transforms[i];
-                        if (batch.IndexBuffer && batch.IndexCount > 0)
-                            DrawIndexed(batch.VertexBuffer, batch.IndexBuffer, shader, transform, batch.IndexCount);
-                        else
-                            Draw(batch.VertexBuffer, shader, transform, batch.VertexCount);
-                    }
+                    for (const auto& transform : batch.Transforms)
+                        DrawMesh(batch.VertexBuffer, batch.IndexBuffer, batch.VertexCount,
+                                 batch.IndexCount, transform);
                 }
             }
         }
@@ -775,35 +774,68 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Auxiliary passes (generic pass-graph extension)
-    //
-    // A host (e.g. the editor) contributes extra resources + passes that are
-    // merged into whichever pipeline the renderer compiles. Nothing here knows
-    // about "picking" — an auxiliary Graphics pass that declares a Shader simply
-    // draws all scene geometry with that one pipeline (see ExecuteDrawList), and
-    // its output is read back with ReadTargetPixel().
+    // Picking (which entity is at a pixel of the last picture?)
     // ------------------------------------------------------------------
 
-    RenderPipelineDesc RayRenderer::WithAuxiliary(const RenderPipelineDesc& base) const {
-        if (!m_HasAux) return base;
-        RenderPipelineDesc d = base;
-        d.Resources.insert(d.Resources.end(), m_AuxDesc.Resources.begin(), m_AuxDesc.Resources.end());
-        d.Passes.insert(d.Passes.end(), m_AuxDesc.Passes.begin(), m_AuxDesc.Passes.end());
-        return d;
+    void RayRenderer::CreatePickResources() {
+        RenderPassDesc pass;
+        ColorAttachmentDesc id;
+        id.Format = TextureFormat::R32_UINT;
+        id.Load   = LoadOp::Clear;
+        id.Store  = StoreOp::Store;
+        id.Clear  = ClearColor{ 0.0f, 0.0f, 0.0f, 0.0f };   // EntityID.slang writes id + 1
+        pass.ColorAttachments.push_back(id);
+        pass.HasDepthAttachment          = true;
+        pass.DepthAttachment.Format      = TextureFormat::D32_FLOAT;
+        pass.DepthAttachment.Load        = LoadOp::Clear;
+        pass.DepthAttachment.Store       = StoreOp::DontCare;
+        pass.DepthAttachment.Clear.Depth = 1.0f;
+        pass.DebugName = "PickIdPass";
+        m_IdPass = m_Device->CreateRenderPass(pass);
+
+        m_IdShader   = LoadShaderAsset("EntityID.slang");
+        m_IdPipeline = BuildPipeline(m_Device, m_IdPass, m_IdShader, "Ray_IdPipeline");
+        if (!m_IdPipeline) RAY_LOG_ERROR("Ray: picking unavailable (missing EntityID.slang?)");
     }
 
-    void RayRenderer::SetAuxiliaryPipeline(const RenderPipelineDesc& aux) {
-        m_AuxDesc = aux;
-        m_HasAux  = !aux.Passes.empty() || !aux.Resources.empty();
-        if (m_Initialized) {
-            RecompilePassGraph();     // rebuild the graph with (or without) the aux passes
-            BuildDefaultPipeline();   // scene pipelines follow the (possibly rebuilt) forward pass
+    std::optional<entt::entity> RayRenderer::Pick(uint32_t x, uint32_t y) {
+        // The pass graph still has the last output's size, and g_Frame the last view.
+        const uint32_t width = m_PassGraph.GetWidth(), height = m_PassGraph.GetHeight();
+        if (!m_HasPicture || !m_IdPipeline || x >= width || y >= height) return std::nullopt;
+
+        if (!m_IdFB || m_IdFB->GetWidth() != width || m_IdFB->GetHeight() != height) {
+            FramebufferDesc fb;
+            fb.Width  = width;
+            fb.Height = height;
+            fb.ColorAttachments.push_back({ nullptr, TextureFormat::R32_UINT });
+            fb.DepthAttachment    = { nullptr, TextureFormat::D32_FLOAT };
+            fb.HasDepthAttachment = true;
+            fb.CompatiblePass     = m_IdPass;
+            fb.DebugName          = "PickIdFB";
+            m_IdFB = m_Device->CreateFramebuffer(fb);
+            if (!m_IdFB) return std::nullopt;
         }
+
+        const RenderStats frameStats = m_Stats;   // these draws are not part of the frame
+
+        m_CommandBuffer->Begin();
+        m_CommandBuffer->BeginRenderPass(m_IdPass, m_IdFB);
+        DrawAllWith(m_IdPipeline);
+        m_CommandBuffer->EndRenderPass();
+        m_CommandBuffer->End();
+        GraphicsAPI::Get()->Submit(m_CommandBuffer);
+
+        m_Stats = frameStats;
+
+        uint32_t id = 0;
+        if (!m_IdFB->ReadPixel(0, static_cast<int32_t>(x), static_cast<int32_t>(y), &id, sizeof(id)))
+            return std::nullopt;
+        return id == 0 ? entt::entity{ entt::null } : static_cast<entt::entity>(id - 1);
     }
 
     // Build/cache the single pipeline an override-shader Graphics pass draws all
     // geometry with. Built against that pass's RenderPass with depth test on so the
-    // front-most surface wins (depth prepass / id pass / normals pass / …).
+    // front-most surface wins (depth prepass / normals pass / …).
     Ref<Pipeline> RayRenderer::GetOverridePipeline(const std::string& passName,
                                                    const std::string& shaderName) {
         if (auto it = m_OverridePipelines.find(passName);
@@ -857,9 +889,10 @@ namespace Echelon {
         else                 TryLoadPipelineAsset();                // the file was broken at startup; it may be fixed now
         BuildDefaultPipeline();
 
-        // Rebuild the shadow pipelines too (their shaders may have new GL programs).
+        // Rebuild the shadow and picking pipelines too (their shaders may have new GL programs).
         if (m_ShadowDepthShader) { m_ShadowDepthPipeline = BuildPipeline(m_Device, m_ShadowDepthPass, m_ShadowDepthShader, "Ray_ShadowDepthPipeline"); }
         if (m_ShadowCubeShader)  { m_ShadowCubePipeline  = BuildPipeline(m_Device, m_ShadowCubePass,  m_ShadowCubeShader,  "Ray_ShadowCubePipeline"); }
+        if (m_IdShader)          { m_IdPipeline          = BuildPipeline(m_Device, m_IdPass,          m_IdShader,          "Ray_IdPipeline"); }
 
         m_LastAssetEpoch = epoch;
     }
@@ -894,16 +927,12 @@ namespace Echelon {
         m_ComputePipelines.clear();
         m_OverridePipelines.clear();
 
-        // Auxiliary resources/passes (SetAuxiliaryPipeline) are merged into whichever
-        // base pipeline compiles.
         if (m_PipelineAsset && m_PipelineAsset->IsValid()) {
-            if (m_PassGraph.CompileFrom(WithAuxiliary(m_PipelineAsset->GetDescription()), m_Device,
-                                        m_ViewportWidth, m_ViewportHeight))
+            if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device))
                 return true;
             RAY_LOG_ERROR("Ray: pipeline asset failed to compile; using built-in default");
         }
-        return m_PassGraph.CompileFrom(WithAuxiliary(DefaultForwardDesc()), m_Device,
-                                       m_ViewportWidth, m_ViewportHeight);
+        return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
     }
 
     // ------------------------------------------------------------------
@@ -958,49 +987,56 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Frame lifecycle
+    // Frame
     // ------------------------------------------------------------------
 
-    void RayRenderer::BeginFrame(const glm::mat4& viewMatrix,
-                                  const glm::mat4& projectionMatrix,
-                                  const ClearValue& clearValue) {
-        m_ViewMatrix       = viewMatrix;
-        m_ProjectionMatrix = projectionMatrix;
-        m_Stats            = {};
-        (void)clearValue; // Clear colour is configured on the render pass
+    void RayRenderer::Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) {
+        m_ViewMatrix = view.View;
+        m_Stats      = {};
+        m_PassGraph.SetOutput(output);
 
-        // Upload per-frame constants once.
+        // Upload per-frame constants once. (view.ClearColor is unused: the pipeline sets its own.)
         FrameConstantsCPU fc;
-        fc.View           = m_ViewMatrix;
-        fc.Projection     = m_ProjectionMatrix;
-        fc.ViewProjection = m_ProjectionMatrix * m_ViewMatrix;
-        fc.CameraPosition = glm::inverse(m_ViewMatrix)[3];
+        fc.View           = view.View;
+        fc.Projection     = view.Projection;
+        fc.ViewProjection = view.Projection * view.View;
+        fc.CameraPosition = glm::inverse(view.View)[3];
         fc.TimeParams     = glm::vec4(0.0f);
         if (m_FrameUBO) m_FrameUBO->SetData(&fc, sizeof(fc));
 
         m_CommandBuffer->Begin();
 
-        // Render-pass scoping and per-pass viewports are handled by the pass graph
-        // during RenderScene(). The command buffer is now open but no pass is bound.
-    }
+        UploadLights(scene);
+        EnsureUpToDate();
 
-    void RayRenderer::EndFrame() {
-        // Render passes are opened/closed by the pass graph in RenderScene().
+        if (const Ref<RenderPass> scenePass = GetScenePass()) {
+            m_RenderGraph.Update(scene, m_Device, m_MaterialCache, GetErrorPipeline(), scenePass);
+
+            // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
+            // before the main graph, and upload g_Shadows. Runs outside the pass graph since
+            // the shadow-caster set is dynamic. No-op when no lights cast shadows.
+            RenderShadowMaps();
+        } else {
+            // No "forward" pass (e.g. an empty pipeline): empty draw list, no material
+            // pipelines or shadows; invalidate so a later forward pass rebuilds the list.
+            m_RenderGraph.Update(nullptr, m_Device, m_MaterialCache, nullptr, nullptr);
+            m_RenderGraph.Invalidate();
+        }
+
+        // Execute the pass graph. Each pass opens its own render pass + framebuffer;
+        // the "forward" pass calls back into ExecuteDrawList() to record the draws.
+        m_PassGraph.Execute(m_CommandBuffer);
+
         m_CommandBuffer->End();
-
         GraphicsAPI::Get()->Submit(m_CommandBuffer);
-        // The Application loop ends the GPU frame and presents (Window::SwapBuffers()).
+        m_HasPicture = true;
     }
-
-    // ------------------------------------------------------------------
-    // Scene scope
-    // ------------------------------------------------------------------
 
     // Gather scene lights into the g_Lights UBO (lighting scaffold). Existing shaders
     // ignore g_Lights; a future PBR shader consumes it. Direction/position come from
     // each light entity's TransformComponent.
-    void RayRenderer::BeginScene(const Ref<Scene>& scene) {
-        if (!scene || !m_LightUBO) return;
+    void RayRenderer::UploadLights(const Ref<Scene>& scene) {
+        if (!m_LightUBO) return;
 
         LightConstantsCPU lc;
         lc.Ambient = glm::vec4(0.03f, 0.03f, 0.03f, 1.0f);
@@ -1070,36 +1106,6 @@ namespace Echelon {
         m_LightUBO->SetData(&lc, sizeof(lc));
     }
 
-    void RayRenderer::EndScene() {}
-
-    // ------------------------------------------------------------------
-    // Scene-driven rendering via RenderGraph
-    // ------------------------------------------------------------------
-
-    void RayRenderer::RenderScene(const Ref<Scene>& scene) {
-        if (!scene) return;
-
-        EnsureUpToDate();
-
-        if (const Ref<RenderPass> scenePass = GetScenePass()) {
-            m_RenderGraph.Update(scene, m_Device, m_MaterialCache, GetErrorPipeline(), scenePass);
-
-            // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
-            // before the main graph, and upload g_Shadows. Runs outside the pass graph since
-            // the shadow-caster set is dynamic. No-op when no lights cast shadows.
-            RenderShadowMaps();
-        } else {
-            // No "forward" pass (e.g. an empty pipeline): empty draw list, no material
-            // pipelines or shadows; invalidate so a later forward pass rebuilds the list.
-            m_RenderGraph.Update(nullptr, m_Device, m_MaterialCache, nullptr, nullptr);
-            m_RenderGraph.Invalidate();
-        }
-
-        // Execute the pass graph. Each pass opens its own render pass + framebuffer;
-        // the "forward" pass calls back into ExecuteDrawList() to record the draws.
-        m_PassGraph.Execute(m_CommandBuffer);
-    }
-
     // ------------------------------------------------------------------
     // Forward scene pass — record the sorted draw list into the currently
     // bound render pass (invoked by the pass graph's "forward" callback).
@@ -1111,36 +1117,10 @@ namespace Echelon {
         const glm::vec3 camPos = glm::vec3(glm::inverse(m_ViewMatrix)[3]);
         m_RenderGraph.SortTransparent(camPos);
 
-        // Override-shader pass: draw ALL scene geometry (opaque + transparent) with one
-        // pipeline (a generic capability — depth prepass, object-id pass for picking,
-        // normals, wireframe…), instead of each entity's material pipeline. The shader
-        // reads g_Object.ObjectId (set per draw below) for any per-object work.
-        const bool useOverride = ctx.Pass && !ctx.Pass->Shader.empty();
-        if (useOverride) {
-            Ref<Pipeline> pipe = GetOverridePipeline(ctx.Pass->Name, ctx.Pass->Shader);
-            if (!pipe) return;
-            m_CommandBuffer->BindPipeline(pipe);
-            BindSystemConstants(pipe);   // g_Frame + g_Object at this shader's bindings
-            const auto& shader = pipe->GetShader();
-
-            auto drawOne = [&](const Ref<Buffer>& vb, const Ref<Buffer>& ib,
-                               uint32_t vc, uint32_t ic, const glm::mat4& transform, uint32_t entityId) {
-                m_CurrentObjectId = entityId;
-                if (ib && ic > 0) DrawIndexed(vb, ib, shader, transform, ic);
-                else              Draw(vb, shader, transform, vc);
-            };
-
-            for (const auto& group : m_RenderGraph.GetPipelineGroups())
-                for (const auto& inst : group.Instances)
-                    for (const auto& batch : inst.Batches)
-                        for (size_t i = 0; i < batch.Transforms.size(); ++i)
-                            drawOne(batch.VertexBuffer, batch.IndexBuffer, batch.VertexCount,
-                                    batch.IndexCount, batch.Transforms[i],
-                                    (i < batch.EntityIDs.size()) ? batch.EntityIDs[i] : 0u);
-
-            for (const auto& td : m_RenderGraph.GetTransparentDraws())
-                drawOne(td.VertexBuffer, td.IndexBuffer, td.VertexCount, td.IndexCount,
-                        td.Transform, td.EntityID);
+        // Override-shader pass: one pipeline for all geometry (a generic capability: depth
+        // prepass, normals, wireframe…) instead of each entity's material pipeline.
+        if (ctx.Pass && !ctx.Pass->Shader.empty()) {
+            DrawAllWith(GetOverridePipeline(ctx.Pass->Name, ctx.Pass->Shader));
             return;
         }
 
@@ -1153,7 +1133,6 @@ namespace Echelon {
 
             m_CommandBuffer->BindPipeline(pipeline);
             BindSystemConstants(pipeline);   // g_Frame + g_Object at this shader's bindings
-            const auto& shader = pipeline->GetShader();
 
             for (const auto& inst : group.Instances) {
                 // This instance's material params/textures (null for the default pipeline).
@@ -1164,11 +1143,8 @@ namespace Echelon {
                 for (const auto& batch : inst.Batches) {
                     for (size_t i = 0; i < batch.Transforms.size(); ++i) {
                         m_CurrentObjectId = (i < batch.EntityIDs.size()) ? batch.EntityIDs[i] : 0u;
-                        const auto& transform = batch.Transforms[i];
-                        if (batch.IndexBuffer && batch.IndexCount > 0)
-                            DrawIndexed(batch.VertexBuffer, batch.IndexBuffer, shader, transform, batch.IndexCount);
-                        else
-                            Draw(batch.VertexBuffer, shader, transform, batch.VertexCount);
+                        DrawMesh(batch.VertexBuffer, batch.IndexBuffer, batch.VertexCount,
+                                 batch.IndexCount, batch.Transforms[i]);
                     }
                 }
             }
@@ -1178,7 +1154,6 @@ namespace Echelon {
         // wins), so bind pipeline/system + material set as they change along the sorted list.
         Pipeline*      lastPipe = nullptr;
         DescriptorSet* lastSet  = nullptr;
-        Ref<Shader>    curShader;
         for (const auto& td : m_RenderGraph.GetTransparentDraws()) {
             const auto& pipeline = td.PipelineRef ? td.PipelineRef : GetErrorPipeline();
             if (!pipeline) continue;
@@ -1186,7 +1161,6 @@ namespace Echelon {
             if (pipeline.get() != lastPipe) {
                 m_CommandBuffer->BindPipeline(pipeline);
                 BindSystemConstants(pipeline);
-                curShader = pipeline->GetShader();
                 lastPipe  = pipeline.get();
                 lastSet   = nullptr;   // a new pipeline needs its set rebound
             }
@@ -1196,10 +1170,28 @@ namespace Echelon {
             }
 
             m_CurrentObjectId = td.EntityID;
-            if (td.IndexBuffer && td.IndexCount > 0)
-                DrawIndexed(td.VertexBuffer, td.IndexBuffer, curShader, td.Transform, td.IndexCount);
-            else
-                Draw(td.VertexBuffer, curShader, td.Transform, td.VertexCount);
+            DrawMesh(td.VertexBuffer, td.IndexBuffer, td.VertexCount, td.IndexCount, td.Transform);
+        }
+    }
+
+    // The shader may read g_Object.ObjectId, which is set per draw.
+    void RayRenderer::DrawAllWith(const Ref<Pipeline>& pipeline) {
+        if (!pipeline) return;
+        m_CommandBuffer->BindPipeline(pipeline);
+        BindSystemConstants(pipeline);
+
+        for (const auto& group : m_RenderGraph.GetPipelineGroups())
+            for (const auto& inst : group.Instances)
+                for (const auto& batch : inst.Batches)
+                    for (size_t i = 0; i < batch.Transforms.size(); ++i) {
+                        m_CurrentObjectId = (i < batch.EntityIDs.size()) ? batch.EntityIDs[i] : 0u;
+                        DrawMesh(batch.VertexBuffer, batch.IndexBuffer, batch.VertexCount,
+                                 batch.IndexCount, batch.Transforms[i]);
+                    }
+
+        for (const auto& td : m_RenderGraph.GetTransparentDraws()) {
+            m_CurrentObjectId = td.EntityID;
+            DrawMesh(td.VertexBuffer, td.IndexBuffer, td.VertexCount, td.IndexCount, td.Transform);
         }
     }
 
@@ -1342,16 +1334,8 @@ namespace Echelon {
                      std::max(1u, pass.GroupCountZ));
     }
 
-    // ------------------------------------------------------------------
-    // Draw commands — each draw rewrites g_Object, so every index gets its own
-    // transform with the SAME bound pipeline (no pipeline change per draw).
-    // ------------------------------------------------------------------
-
-    void RayRenderer::DrawIndexed(const Ref<Buffer>& vertexBuffer,
-                                   const Ref<Buffer>& indexBuffer,
-                                   const Ref<Shader>& /*shader*/,
-                                   const glm::mat4& transform,
-                                   uint32_t indexCount) {
+    void RayRenderer::DrawMesh(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer,
+                               uint32_t vertexCount, uint32_t indexCount, const glm::mat4& transform) {
         m_Stats.DrawCalls++;
 
         ObjectConstantsCPU oc;
@@ -1361,41 +1345,12 @@ namespace Echelon {
         if (m_ObjectUBO) m_ObjectUBO->SetData(&oc, sizeof(oc));
 
         m_CommandBuffer->BindVertexBuffer(vertexBuffer);
-        m_CommandBuffer->BindIndexBuffer(indexBuffer);
-
-        if (indexCount == 0 && indexBuffer) {
-            indexCount = static_cast<uint32_t>(indexBuffer->GetSize() / sizeof(uint32_t));
+        if (indexBuffer && indexCount > 0) {
+            m_CommandBuffer->BindIndexBuffer(indexBuffer);
+            m_CommandBuffer->DrawIndexed(indexCount);
+        } else {
+            m_CommandBuffer->Draw(vertexCount);
         }
-
-        m_CommandBuffer->DrawIndexed(indexCount);
-    }
-
-    void RayRenderer::Draw(const Ref<Buffer>& vertexBuffer,
-                           const Ref<Shader>& /*shader*/,
-                           const glm::mat4& transform,
-                           uint32_t vertexCount) {
-        m_Stats.DrawCalls++;
-
-        ObjectConstantsCPU oc;
-        oc.Model        = transform;
-        oc.NormalMatrix = glm::mat4(glm::inverseTranspose(glm::mat3(transform)));
-        oc.ObjectId     = glm::uvec4(m_CurrentObjectId, 0u, 0u, 0u);
-        if (m_ObjectUBO) m_ObjectUBO->SetData(&oc, sizeof(oc));
-
-        m_CommandBuffer->BindVertexBuffer(vertexBuffer);
-        m_CommandBuffer->Draw(vertexCount);
-    }
-
-    // ------------------------------------------------------------------
-    // Viewport
-    // ------------------------------------------------------------------
-
-    void RayRenderer::OnResize(uint32_t width, uint32_t height) {
-        m_ViewportWidth  = width;
-        m_ViewportHeight = height;
-
-        // Recreate swapchain-relative attachments for the new viewport size.
-        m_PassGraph.Resize(width, height);
     }
 
     // ------------------------------------------------------------------

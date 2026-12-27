@@ -29,8 +29,8 @@ In the copy:
 
 1. change `project "EchelonEditor"` to `project "MyGame"` (it **must** match the
    folder name);
-2. remove the lines that copy editor-only files (`EchelonEditor/Shaders`,
-   `EditorResources`, `imgui.ini`) if you don't need them.
+2. remove the lines that copy editor-only files (`EditorResources`, `imgui.ini`)
+   if you don't need them.
 
 Keep the `EntryPoint.cpp` line in `files`, the `links { "Echelon" }` line, the
 `UseRenderers(...)` line (it builds and copies the renderers and sets the default
@@ -52,7 +52,6 @@ public:
         m_Camera.SetViewportSize(1280, 720);
         m_Camera.SetPosition({ 0.0f, 7.0f, 10.0f });
         m_Camera.SetRotation({ -30.0f, 0.0f, 0.0f });   // pitch down, degrees
-        Renderer::Get().OnResize(1280, 720);
         ECHELON_LOG_INFO("Game started");
     }
     void OnDetach() override {}
@@ -64,7 +63,10 @@ public:
 
         // ... game logic: move entities, read input, etc. ...
 
-        RenderScene(scene);
+        RenderView view;
+        view.View       = m_Camera.GetViewMatrix();
+        view.Projection = m_Camera.GetProjectionMatrix();
+        Renderer::Get().Render(scene, view);
     }
 
     void OnEvent(Event& event) override {
@@ -79,18 +81,6 @@ public:
     }
 
 private:
-    void RenderScene(const Ref<Scene>& scene) {
-        RendererAPI* r = Renderer::Get().GetActive();
-        if (!r) return;
-        ClearValue clear;
-        clear.Color = { 0.1f, 0.1f, 0.12f, 1.0f };
-        r->BeginFrame(m_Camera.GetViewMatrix(), m_Camera.GetProjectionMatrix(), clear);
-        r->BeginScene(scene);
-        r->RenderScene(scene);
-        r->EndScene();
-        r->EndFrame();
-    }
-
     Camera m_Camera;
 };
 
@@ -114,6 +104,13 @@ In a real game you'd use the scene's **Primary** camera (see how the editor
 does it in `EchelonEditor/EditorLayer.hpp`, `RenderScene()`), or position
 `m_Camera` with `SetPosition` / `SetRotation`.
 
+`Render` draws into a texture that the engine owns and copies onto the window
+after `OnUpdate`. It starts at the window's size; `OnResize` changes the size, and
+the copy is scaled if the two differ. In a frame without a `Render` call the
+window keeps the last picture (black if there is none yet). To show the picture
+yourself, for example in a Dear ImGui panel like the editor does, call
+`Renderer::Get().SetWindowOutput(false)` and use `Renderer::Get().GetOutput()`.
+
 ## 3. Build and run it
 
 ```bash
@@ -132,8 +129,9 @@ Every frame the engine:
 1. polls window and input events (delivered to layers top-down via `OnEvent`);
 2. hot-reloads changed assets;
 3. calls `OnUpdate(dt)` on every layer, bottom-up;
-4. runs Dear ImGui: every overlay's `OnImGUIBegin`, then every `OnImGUIRender`,
+4. clears the window and copies the rendered picture onto it;
+5. runs Dear ImGui: every overlay's `OnImGUIBegin`, then every `OnImGUIRender`,
    then every `OnImGUIEnd`;
-5. presents the frame.
+6. presents the frame.
 
 `dt` is the duration of the previous frame in seconds.

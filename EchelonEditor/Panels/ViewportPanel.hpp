@@ -2,13 +2,13 @@
 
 /**
  * @file ViewportPanel.hpp
- * @brief The scene viewport: presents the offscreen render and handles click-picking.
+ * @brief The scene viewport: presents the renderer's output and handles click-picking.
  *
  * Uses a custom OnImGUIRender (zero window padding + a full-panel image) rather
  * than the default Panel window. Writes viewport focus/hover/size into the shared
  * EditorContext (the coordinator reads them next frame to drive the camera and
- * resize the render target). A left-click with the camera inactive reads the
- * object-id target and publishes an EntitySelectedEvent.
+ * resize the render target). A left-click with the camera inactive asks the
+ * renderer what is there and publishes an EntitySelectedEvent.
  */
 
 #include "Echelon/ImGui/Panel.hpp"
@@ -35,8 +35,7 @@ public:
         const ImVec2 avail(std::max(region.x, 0.0f), std::max(region.y, 0.0f));
         m_Ctx->ViewportSize = { avail.x, avail.y };
 
-        auto* renderer = Renderer::Get().GetActive();
-        Ref<Texture> tex = renderer ? renderer->GetViewportTexture() : nullptr;
+        const Ref<Texture> tex = Renderer::Get().GetOutput();
         if (m_Ctx->NoSceneCamera) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
             auto* dl = ImGui::GetWindowDrawList();
@@ -63,7 +62,7 @@ public:
             }
 
             // Left-click without the camera active picks the entity under the cursor.
-            if (renderer && !m_Ctx->CameraActive()
+            if (!m_Ctx->CameraActive()
                 && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 const ImVec2 rmin = ImGui::GetItemRectMin();
                 const ImVec2 rsz  = ImGui::GetItemRectSize();
@@ -72,10 +71,9 @@ public:
                 if (rsz.x > 0.0f && rsz.y > 0.0f &&
                     localX >= 0.0f && localY >= 0.0f && localX < rsz.x && localY < rsz.y) {
                     const uint32_t gx = static_cast<uint32_t>(localX);
-                    // The id target shares the scene's bottom-left GL origin; the image
-                    // is shown V-flipped (upright), so flip the click's Y to texel space.
+                    // Pick counts rows from the bottom, ImGui from the top.
                     const uint32_t gy = static_cast<uint32_t>(rsz.y - 1.0f - localY);
-                    PickEntityAt(renderer, gx, gy);
+                    PickEntityAt(gx, gy);
                 }
             }
         } else {
@@ -87,15 +85,12 @@ public:
     }
 
 private:
-    // Read the object-id pass's target at a texel and publish the entity there.
-    void PickEntityAt(RendererAPI* renderer, uint32_t x, uint32_t y) {
-        uint32_t raw = 0;
-        if (!renderer->ReadTargetPixel(kEditorIdResource, x, y, &raw, sizeof(raw)))
-            return;
-        // EntityID.slang writes (id + 1); the target is cleared to 0 = "nothing".
-        const entt::entity picked = (raw == 0u) ? entt::null
-                                                : static_cast<entt::entity>(raw - 1u);
-        PublishEvent(EntitySelectedEvent{ picked });
+    // Select what the picture shows there; keep the selection when the renderer cannot tell.
+    void PickEntityAt(uint32_t x, uint32_t y) {
+        auto* renderer = Renderer::Get().GetActive();
+        if (!renderer) return;
+        if (const auto picked = renderer->Pick(x, y))
+            PublishEvent(EntitySelectedEvent{ *picked });
     }
 
     Ref<EditorContext> m_Ctx;

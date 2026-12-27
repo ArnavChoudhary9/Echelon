@@ -27,10 +27,6 @@ struct ImFont;  // forward-declare so EditorContext can hold ImFont* without pul
 
 using namespace Echelon;
 
-// Name of the object-id render target the editor's aux id-pass writes to (built by
-// EditorLayer, read back by ViewportPanel for click-to-pick). Shared so both agree.
-inline constexpr const char* kEditorIdResource = "editor_entityid";
-
 // ------------------------------------------------------------------
 // EventBus message types (any-type pub/sub; no base class required)
 // ------------------------------------------------------------------

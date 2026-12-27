@@ -462,7 +462,7 @@ namespace Echelon {
      * @brief A light source. Direction/position come from the entity's
      *        TransformComponent (Rotation → facing for directional/spot, Position
      *        for point/spot). The renderer gathers all lights each frame into the
-     *        g_Lights system UBO (see Echelon.slang / RayRenderer::BeginScene).
+     *        g_Lights system UBO (see Echelon.slang / RayRenderer::UploadLights).
      *
      * Spot cones are authored as half-angles in DEGREES (editor-friendly) and
      * converted to the cosines the shader expects via CosInner()/CosOuter().

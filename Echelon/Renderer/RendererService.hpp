@@ -21,6 +21,8 @@
  *    renderers share the engine's one device and output, only ONE
  *    renderer is ever initialised at a time. Swapping = Shutdown old →
  *    Init new → notify listeners.
+ *  - The service owns the output texture that renderers fill. Its size is the size they
+ *    draw at; the app loop copies it onto the window (see SetWindowOutput).
  *  - Change listeners fire on every swap AND immediately on subscription if a
  *    renderer is already active (replay-on-subscribe), so user code can keep
  *    all GPU-resource loading in one place that reruns on each swap.
@@ -61,7 +63,7 @@ namespace Echelon {
         /**
          * @brief Load the default renderer, initialise it with the engine's device
          *        (see GraphicsAPI::Init, which must have run), and make it active.
-         * @param window       The platform window (provides the size).
+         * @param window       The platform window (provides the first output size).
          * @param defaultName  Logical name / library base name of the default
          *                     renderer (renderer-agnostic; e.g. "Ray").
          * @return true if the default renderer was loaded and activated.
@@ -128,10 +130,24 @@ namespace Echelon {
         /** @brief Plugin-reported info for a loaded renderer (empty if absent). */
         RendererInfo GetInfo(const std::string& name) const;
 
-        // ---- Convenience forwarding (used by user code each frame) ----
+        // ---- Rendering (used by user code each frame) ----
 
-        /** @brief Cache the new size and forward to the active renderer. */
+        /** @brief Draw a scene into the output texture. Does nothing without a renderer or a scene. */
+        void Render(const Ref<Scene>& scene, const RenderView& view);
+
+        /** @brief The picture of the last Render(); black after a resize. Null before Init(). */
+        Ref<Texture> GetOutput() const { return m_Output; }
+
+        /** @brief Resize the output texture, which replaces it. A size of 0 is ignored. */
         void OnResize(uint32_t width, uint32_t height);
+
+        /**
+         * @brief Whether the app loop copies the output onto the window (default: yes).
+         *        Turn it off to show GetOutput() yourself, e.g. in a UI panel. The window is
+         *        cleared after OnUpdate either way.
+         */
+        void SetWindowOutput(bool enabled) { m_WindowOutput = enabled; }
+        bool IsWindowOutput() const { return m_WindowOutput; }
 
         // ---- Change notification ----
 
@@ -169,9 +185,8 @@ namespace Echelon {
         std::string  m_ActiveName;
         RendererAPI* m_Active = nullptr;                      ///< == m_Renderers[m_ActiveName].Loader->Get()
 
-        // Kept so swaps can re-Init without the caller re-supplying it.
-        uint32_t m_Width  = 0;
-        uint32_t m_Height = 0;
+        Ref<Texture> m_Output;
+        bool         m_WindowOutput = true;
 
         std::vector<std::pair<uint32_t, RendererChangedCallback>> m_Listeners;
         uint32_t m_NextListenerId = 1;

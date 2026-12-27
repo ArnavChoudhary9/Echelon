@@ -28,28 +28,20 @@
 
 #include "Echelon/Core/Base.hpp"
 
+#include "entt/entt.hpp"
 #include "glm/glm.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
-#include <vector>
 
 namespace Echelon {
 
-    // Forward declarations — the contract only traffics in the Scene, GPU resource
-    // handles the engine may create (Device/Buffer/Texture/Shader), and the neutral
-    // pass-graph description used for injectable auxiliary passes. How a scene turns
-    // into pipelines/passes is the renderer's own business.
+    // Forward declarations — a renderer gets the engine's device, a scene and a texture to
+    // fill. How a scene turns into pipelines and passes is its own business.
     class Scene;
     class Device;
-    class Buffer;
     class Texture;
-    class Shader;
-    struct RenderPipelineDesc;
-
-    // ================================================================
-    // Renderer capability / info
-    // ================================================================
 
     /**
      * @brief Metadata returned by a renderer plugin so the engine can
@@ -61,26 +53,17 @@ namespace Echelon {
         std::string Author;     ///< Plugin author / organisation
     };
 
-    // ================================================================
-    // Clear values
-    // ================================================================
-
-    struct ClearValue {
-        glm::vec4 Color = { 0.0f, 0.0f, 0.0f, 1.0f };
-        float     Depth   = 1.0f;
-        uint32_t  Stencil = 0;
+    /** @brief Statistics of the last rendered frame. */
+    struct RenderStats {
+        uint32_t DrawCalls = 0;
     };
 
-    // ================================================================
-    // Render statistics (optional, for profiling / debug overlays)
-    // ================================================================
-
-    struct RenderStats {
-        uint32_t DrawCalls      = 0;
-        uint32_t TriangleCount  = 0;
-        uint32_t TextureBinds   = 0;
-        uint32_t ShaderSwitches = 0;
-        float    FrameTimeMs    = 0.0f;
+    /** @brief Where a scene is seen from. */
+    struct RenderView {
+        glm::mat4 View       = glm::mat4(1.0f);
+        glm::mat4 Projection = glm::mat4(1.0f);
+        /// Background colour. A renderer that defines its own may ignore it.
+        glm::vec4 ClearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
     };
 
     // ================================================================
@@ -90,200 +73,59 @@ namespace Echelon {
     /**
      * @brief Abstract renderer interface implemented by plugin DLLs.
      *
-     * The engine calls these methods in a well-defined order each frame:
-     * @code
-     *     renderer->BeginFrame(camera, clearValue);
-     *       renderer->BeginScene(scene);
-     *         // engine issues draw commands
-     *         renderer->DrawMesh(vb, ib, pipeline, transform);
-     *       renderer->EndScene();
-     *     renderer->EndFrame();
-     * @endcode
+     * Only the Renderer service calls Init, Render and Shutdown; apps call
+     * Renderer::Get().Render(scene, view). A renderer never sees the window: it fills
+     * the texture it is given, and the engine shows that texture.
      */
     class RendererAPI {
     public:
         virtual ~RendererAPI() = default;
 
-        // ---- Lifecycle ----
-
         /**
-         * @brief One-time initialisation.  Called after the DLL is loaded
-         *        and the renderer instance is created.
+         * @brief One-time initialisation.
          * @param device The engine's GPU device. Release every reference to it in Shutdown().
-         * @param width  Initial framebuffer width.
-         * @param height Initial framebuffer height.
          * @return true on success.
          */
-        virtual bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) = 0;
+        virtual bool Init(const Ref<Device>& device) = 0;
 
         /**
          * @brief Undo Init().  Called once per Init() that returned true; Init() may follow again.
+         *        Also release the output texture if Render() kept a reference to it.
          */
         virtual void Shutdown() = 0;
 
-        // ---- Frame lifecycle ----
-
         /**
-         * @brief Begin a new frame.
-         * @param viewMatrix       Camera view matrix.
-         * @param projectionMatrix Camera projection matrix.
-         * @param clearValue       Clear colour / depth / stencil.
+         * @brief Draw a scene into a texture.
+         * @param scene  The scene to draw, never null.
+         * @param view   Camera matrices and background colour.
+         * @param output The texture to fill (RGBA8, usable as colour attachment, storage image and
+         *               sampled), never null. Its size is the size to draw at; it may be another
+         *               texture next frame. Row 0 is the BOTTOM of the picture.
          */
-        virtual void BeginFrame(const glm::mat4& viewMatrix,
-                                const glm::mat4& projectionMatrix,
-                                const ClearValue& clearValue) = 0;
-
-        /**
-         * @brief End and present the current frame.
-         */
-        virtual void EndFrame() = 0;
-
-        // ---- Scene scope ----
-
-        /**
-         * @brief Prepare to render a scene (bind global UBOs, lights, etc.).
-         * @param scene The scene to render.
-         */
-        virtual void BeginScene(const Ref<Scene>& scene) = 0;
-
-        /**
-         * @brief Finalise scene rendering (post-process, resolve MSAA, etc.).
-         */
-        virtual void EndScene() = 0;
-
-        // ---- Scene-driven rendering ----
-
-        /**
-         * @brief Render all MeshComponent entities in the scene using the
-         *        internal RenderGraph.
-         *
-         * The RenderGraph caches draw commands and only rebuilds when
-         * entity meshes or transforms change.  For scenes that are
-         * mostly static, this reduces per-frame CPU cost to O(1).
-         *
-         * @param scene The scene whose entities should be rendered.
-         */
-        virtual void RenderScene(const Ref<Scene>& scene) = 0;
-
-        // ---- Draw commands ----
-
-        /**
-         * @brief Submit an indexed draw call.  The pipeline must already be
-         *        bound via BindPipeline() before calling this.
-         * @param vertexBuffer Vertex data.
-         * @param indexBuffer  Index data.
-         * @param shader       Shader used to upload per-draw uniforms (model/view/proj).
-         * @param transform    Model matrix.
-         * @param indexCount   Number of indices to draw (0 = use full buffer).
-         */
-        virtual void DrawIndexed(const Ref<Buffer>& vertexBuffer,
-                                 const Ref<Buffer>& indexBuffer,
-                                 const Ref<Shader>& shader,
-                                 const glm::mat4& transform,
-                                 uint32_t indexCount = 0) = 0;
-
-        /**
-         * @brief Submit a non-indexed draw call.  The pipeline must already be
-         *        bound via BindPipeline() before calling this.
-         * @param vertexBuffer Vertex data.
-         * @param shader       Shader used to upload per-draw uniforms (model/view/proj).
-         * @param transform    Model matrix.
-         * @param vertexCount  Number of vertices.
-         */
-        virtual void Draw(const Ref<Buffer>& vertexBuffer,
-                          const Ref<Shader>& shader,
-                          const glm::mat4& transform,
-                          uint32_t vertexCount) = 0;
-
-        // ---- Viewport ----
-
-        /**
-         * @brief Notify the renderer that the viewport has been resized.
-         * @param width  New width in pixels.
-         * @param height New height in pixels.
-         */
-        virtual void OnResize(uint32_t width, uint32_t height) = 0;
-
-        // ---- Editor viewport (render-to-texture) ----
-
-        /**
-         * @brief Route the final rendered image into an offscreen texture instead of
-         *        the window's backbuffer.
-         *
-         * Used by editors that present the scene inside an ImGui viewport panel: with
-         * this enabled the renderer draws the whole pass graph into an offscreen target
-         * (sized by OnResize) and leaves the window backbuffer free for the UI. The
-         * result is retrieved through GetViewportTexture(). Default: no-op (renders to
-         * the window), so non-editor applications are unaffected.
-         *
-         * @param offscreen true to render into the offscreen viewport texture.
-         */
-        virtual void SetViewportTarget(bool /*offscreen*/) {}
-
-        /**
-         * @brief The color texture the scene was rendered into while offscreen viewport
-         *        mode is enabled (see SetViewportTarget). null when disabled/unsupported.
-         *        Its GetNativeHandle() can be passed to ImGui::Image.
-         */
-        virtual Ref<Texture> GetViewportTexture() const { return nullptr; }
-
-        // ---- Auxiliary passes (generic pass-graph extension) ----
-
-        /**
-         * @brief Contribute extra resources + passes that are merged into the active
-         *        pass graph on every (re)compile.
-         *
-         * A generic hook for a host (e.g. the editor) to add its own render passes —
-         * a depth prepass, an object-id pass for picking, a normals/velocity buffer,
-         * a debug overlay — without baking them into the project's authored pipeline.
-         * The renderer appends @p aux.Resources / @p aux.Passes to whichever pipeline
-         * it compiles. Pass an empty description to clear. Default: no-op.
-         *
-         * The results of an auxiliary pass are read back through ReadTargetPixel() or
-         * sampled by later passes like any other resource. Nothing here is specific to
-         * any one use case — passes are declared with the same RenderPipelineDesc data
-         * as a project pipeline. A Graphics pass that declares a `Shader` draws the
-         * whole scene with that single shader (e.g. an id shader), instead of the
-         * per-material pipelines.
-         */
-        virtual void SetAuxiliaryPipeline(const RenderPipelineDesc& /*aux*/) {}
-
-        /**
-         * @brief Read back a single texel from a named pass-graph color resource.
-         *
-         * Generic render-target readback (used e.g. by editor GPU picking to read the
-         * object id under the cursor). @p x / @p y are in the resource's pixel space
-         * with the backend's native origin (OpenGL: bottom-left). @p out must hold at
-         * least one texel. Returns false if the resource is unknown / unsupported.
-         */
-        virtual bool ReadTargetPixel(const std::string& /*resource*/, uint32_t /*x*/, uint32_t /*y*/,
-                                     void* /*out*/, uint32_t /*outSize*/) { return false; }
-
-        // NOTE: how a scene turns into GPU pipelines — the default/error/material
-        // pipelines and the scene ("forward") pass — is entirely the renderer's
-        // internal business and is deliberately NOT part of this contract. The
-        // renderer builds and caches those itself (see Ray's material cache).
-
-        /**
-         * @brief Filename of the renderer's default shader (e.g. "Flat.slang").
-         *
-         * The engine uses this to register the "DefaultMaterial" primitive without
-         * knowing the renderer's internal shader layout.  The file must be present
-         * in the standard shader search path next to the executable.
-         */
-        virtual const char* GetDefaultShaderName() const = 0;
-
-        // ---- Queries ----
+        virtual void Render(const Ref<Scene>& scene, const RenderView& view,
+                            const Ref<Texture>& output) = 0;
 
         /**
          * @brief Get descriptive information about this renderer.
          */
         virtual RendererInfo GetInfo() const = 0;
 
+        // ---- Optional ----
+
         /**
-         * @brief Get statistics for the last completed frame.
+         * @brief Which entity does the last rendered picture show at this pixel?
+         *
+         * May be called at any time between two Render() calls, also while the UI is being built.
+         *
+         * @param x Pixel column in the output texture.
+         * @param y Pixel row in the output texture, counted from the BOTTOM.
+         * @return The entity (0 is a valid one), entt::null for the background, or std::nullopt
+         *         when there is no answer: picking unsupported, nothing drawn yet, or outside the output.
          */
-        virtual RenderStats GetStats() const = 0;
+        virtual std::optional<entt::entity> Pick(uint32_t /*x*/, uint32_t /*y*/) { return std::nullopt; }
+
+        /** @brief Get statistics for the last completed frame. */
+        virtual RenderStats GetStats() const { return {}; }
     };
 
 } // namespace Echelon
@@ -306,7 +148,7 @@ namespace Echelon {
 
 // Raise this on ANY change to the interface above: the engine refuses plugins
 // built with another number instead of crashing in them.
-#define ECHELON_RENDERER_ABI_VERSION 2
+#define ECHELON_RENDERER_ABI_VERSION 3
 
 // Emits every symbol the engine looks up in a plugin. The class needs a default
 // constructor. The version function must exist only in plugins, never in the

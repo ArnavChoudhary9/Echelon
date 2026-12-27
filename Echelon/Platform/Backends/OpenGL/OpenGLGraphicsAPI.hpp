@@ -25,6 +25,7 @@ namespace Echelon {
         void             Submit(const Ref<CommandBuffer>& commandBuffer) override;
         void             BeginFrame() override;
         void             EndFrame() override;
+        void             DrawToWindow(const Ref<Texture>& image) override;
 
         /** @brief Initialise glad. Must be called after a GL context is current. */
         bool InitGlad();

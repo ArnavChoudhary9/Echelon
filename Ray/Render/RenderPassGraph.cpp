@@ -52,7 +52,7 @@ namespace Echelon {
             }
             return;
         }
-        // Unknown / $backbuffer -> swapchain size.
+        // Unknown / $backbuffer -> output size.
         outW = m_Width;
         outH = m_Height;
     }
@@ -73,17 +73,15 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     bool RenderPassGraph::CompileFrom(const RenderPipelineDesc& desc,
-                                      const Ref<Device>& device,
-                                      uint32_t width, uint32_t height) {
+                                      const Ref<Device>& device) {
         m_Device = device;
         m_Desc   = desc;
-        m_Width  = width;
-        m_Height = height;
         m_Order.clear();
         m_PassIndexByName.clear();
         m_ResourceProducers.clear();
         m_ComputeResources.clear();
         m_ClearPass = nullptr;
+        m_ClearFB   = nullptr;
 
         if (!device) {
             RAY_LOG_ERROR("RenderPassGraph: no device");
@@ -103,8 +101,8 @@ namespace Echelon {
                 return false;
             }
             if (!passNames.insert(p->Name).second) {
-                RAY_LOG_ERROR("RenderPassGraph: more than one pass is named '{}'; pass names must be unique "
-                              "(names starting with 'editor_' are used by the editor)", p->Name);
+                RAY_LOG_ERROR("RenderPassGraph: more than one pass is named '{}'; pass names must be unique",
+                              p->Name);
                 return false;
             }
         }
@@ -114,7 +112,7 @@ namespace Echelon {
         for (const auto& r : desc.Resources) {
             if (!declared.insert(r.Name).second) {
                 RAY_LOG_ERROR("RenderPassGraph: resource '{}' is declared more than once; resource names must be "
-                              "unique (names starting with 'editor_' are used by the editor)", r.Name);
+                              "unique", r.Name);
                 return false;
             }
         }
@@ -224,7 +222,7 @@ namespace Echelon {
         }
 
         // Nothing writes $backbuffer (e.g. an empty pipeline): clear it black each frame
-        // instead of leaving stale contents in the window / editor viewport.
+        // instead of leaving stale contents in the output.
         if (std::none_of(m_Order.begin(), m_Order.end(), [](const CompiledPass& cp) { return cp.Backbuffer; })) {
             RenderPassDesc rp;
             ColorAttachmentDesc ca;
@@ -272,13 +270,11 @@ namespace Echelon {
             return false;
         }
         CreateComputeResources();
-        BuildOffscreenTarget();   // (re)build the editor viewport target against the new passes
 
-        RAY_LOG_INFO("RenderPassGraph: compiled {} pass(es) at {}x{}", m_Order.size(), m_Width, m_Height);
+        RAY_LOG_INFO("RenderPassGraph: compiled {} pass(es)", m_Order.size());
         for (const auto& cp : m_Order)
-            RAY_LOG_DEBUG("  pass '{}' type={} backbuffer={} hasFB={} {}x{}",
-                          cp.Desc.Name, static_cast<int>(cp.Desc.Type),
-                          cp.Backbuffer, static_cast<bool>(cp.FB), cp.Width, cp.Height);
+            RAY_LOG_DEBUG("  pass '{}' type={} backbuffer={}",
+                          cp.Desc.Name, static_cast<int>(cp.Desc.Type), cp.Backbuffer);
         return true;
     }
 
@@ -286,13 +282,35 @@ namespace Echelon {
     // Framebuffers
     // ------------------------------------------------------------------
 
-    bool RenderPassGraph::CreateFramebuffers() {
+    bool RenderPassGraph::CreateFramebuffers(bool backbufferOnly) {
+        const CompiledPass* owner = nullptr;   // the last $backbuffer pass with its own framebuffer
         for (auto& cp : m_Order) {
-            ComputePassSize(cp.Desc, cp.Width, cp.Height);
+            if (backbufferOnly && !cp.Backbuffer) continue;
+            if (cp.Backbuffer) { cp.Width = m_Width; cp.Height = m_Height; }
+            else               ComputePassSize(cp.Desc, cp.Width, cp.Height);
 
-            // Compute passes and backbuffer passes have no owned framebuffer.
-            if (cp.Desc.Type == PassType::Compute || cp.Backbuffer) {
+            // Compute passes have no framebuffer; $backbuffer passes get theirs once there is an output.
+            if (cp.Desc.Type == PassType::Compute || (cp.Backbuffer && !m_Output)) {
                 cp.FB = nullptr;
+                continue;
+            }
+
+            // Sampling a bound target is undefined, so a pass that reads an attachment of the
+            // previous $backbuffer framebuffer must not draw into any of it.
+            const Ref<Texture> previousDepth = cp.Backbuffer && owner ? owner->FB->GetDepthAttachment() : nullptr;
+            const bool addsToPrevious = cp.Backbuffer && owner &&
+                std::none_of(cp.Inputs.begin(), cp.Inputs.end(), [&](const AttachmentLocation& in) {
+                    const Ref<Framebuffer>& source = m_Order[in.PassIndex].FB;
+                    return source && (source == owner->FB ||
+                                      (in.IsDepth && previousDepth && source->GetDepthAttachment() == previousDepth));
+                });
+
+            // A later pass that only adds to the picture draws into the previous one's framebuffer:
+            // it needs that pass's depth, and its samples from before the resolve.
+            if (addsToPrevious && cp.Desc.ColorOutputs.size() == 1 &&
+                IsBackbuffer(owner->Desc.ColorOutputs.front().Resource) &&
+                (owner->Desc.DepthOutput || !cp.Desc.DepthOutput)) {
+                cp.FB = owner->FB;
                 continue;
             }
 
@@ -300,22 +318,35 @@ namespace Echelon {
             fb.Width  = cp.Width;
             fb.Height = cp.Height;
             for (const auto& c : cp.Desc.ColorOutputs) {
-                FramebufferAttachment att;
-                att.ExistingTexture = nullptr;   // auto-create (sampleable)
-                for (const auto& r : m_Desc.Resources)
-                    if (r.Name == c.Resource) { att.Format = r.Format; break; }
+                FramebufferAttachment att;       // auto-created (sampleable), except the output
+                if (IsBackbuffer(c.Resource)) {
+                    att.ExistingTexture = m_Output;
+                    att.Format          = m_Output->GetFormat();
+                } else {
+                    att.Format = ResourceFormat(m_Desc, c.Resource, TextureFormat::RGBA8_UNORM);
+                }
                 fb.ColorAttachments.push_back(att);
             }
             if (cp.Desc.DepthOutput) {
-                FramebufferAttachment depth;
-                depth.ExistingTexture = nullptr;
-                for (const auto& r : m_Desc.Resources)
-                    if (r.Name == cp.Desc.DepthOutput->Resource) { depth.Format = r.Format; break; }
-                fb.DepthAttachment    = depth;
-                fb.HasDepthAttachment = true;
+                fb.DepthAttachment.Format = ResourceFormat(m_Desc, cp.Desc.DepthOutput->Resource,
+                                                           TextureFormat::D32_FLOAT);
+                fb.HasDepthAttachment     = true;
             }
             fb.CompatiblePass = cp.Pass;
             fb.Samples        = cp.Desc.Samples;   // >1 → MSAA render target, auto-resolved
+            // New multisample buffers would not hold the picture so far, and resolving them would erase it.
+            if (owner && cp.Backbuffer &&
+                std::any_of(cp.Desc.ColorOutputs.begin(), cp.Desc.ColorOutputs.end(), [](const AttachmentRef& a) {
+                    return IsBackbuffer(a.Resource) && a.Load == LoadOp::Load; }))
+                fb.Samples = 1;
+            // Without depth, or to load it, it uses the previous pass's, as if it shared the framebuffer.
+            // shortcut: not after an MSAA pass (its depth is no texture), needs a depth resolve in the back end.
+            if (addsToPrevious && previousDepth && fb.Samples <= 1 &&
+                (!cp.Desc.DepthOutput || cp.Desc.DepthOutput->Load == LoadOp::Load)) {
+                fb.DepthAttachment.ExistingTexture = previousDepth;
+                fb.DepthAttachment.Format          = previousDepth->GetFormat();
+                fb.HasDepthAttachment              = true;
+            }
             fb.DebugName      = "PassGraphFB_" + cp.Desc.Name;
 
             cp.FB = m_Device->CreateFramebuffer(fb);
@@ -323,6 +354,17 @@ namespace Echelon {
                 RAY_LOG_ERROR("RenderPassGraph: failed to create framebuffer for pass '{}'", cp.Desc.Name);
                 return false;
             }
+            if (cp.Backbuffer) owner = &cp;
+        }
+
+        if (m_ClearPass && m_Output) {
+            FramebufferDesc fb;
+            fb.Width  = m_Width;
+            fb.Height = m_Height;
+            fb.ColorAttachments.push_back({ m_Output, m_Output->GetFormat() });
+            fb.CompatiblePass = m_ClearPass;
+            fb.DebugName      = "PassGraphFB_ClearBackbuffer";
+            m_ClearFB = m_Device->CreateFramebuffer(fb);
         }
         return true;
     }
@@ -352,17 +394,20 @@ namespace Echelon {
         }
     }
 
-    void RenderPassGraph::Resize(uint32_t width, uint32_t height) {
-        if (width == m_Width && height == m_Height) return;
-        m_Width  = width;
-        m_Height = height;
-        if (!m_Order.empty()) {
-            if (!CreateFramebuffers())
-                RAY_LOG_ERROR("[RenderPassGraph] Framebuffer recreation failed on resize to {}x{}.",
-                              width, height);
+    void RenderPassGraph::SetOutput(const Ref<Texture>& output) {
+        if (!output || output == m_Output) return;
+        m_Output = output;
+
+        const bool resized = output->GetWidth() != m_Width || output->GetHeight() != m_Height;
+        m_Width  = output->GetWidth();
+        m_Height = output->GetHeight();
+        if (!m_Device) return;   // nothing compiled yet
+
+        if (!CreateFramebuffers(!resized))
+            RAY_LOG_ERROR("RenderPassGraph: framebuffer creation failed for a new output ({}x{})",
+                          m_Width, m_Height);
+        if (resized)
             CreateComputeResources();
-        }
-        BuildOffscreenTarget();   // editor viewport target follows the graph size
     }
 
     // ------------------------------------------------------------------
@@ -380,26 +425,21 @@ namespace Echelon {
     void RenderPassGraph::Execute(const Ref<CommandBuffer>& cmd) {
         if (!cmd) return;
 
-        if (m_ClearPass) {
+        if (m_ClearFB) {
             Viewport vp;
             vp.Width  = static_cast<float>(m_Width);
             vp.Height = static_cast<float>(m_Height);
             cmd->SetViewport(vp);
-            cmd->BeginRenderPass(m_ClearPass, m_OffscreenEnabled ? m_OffscreenFB : nullptr);
+            cmd->BeginRenderPass(m_ClearPass, m_ClearFB);
             cmd->EndRenderPass();
         }
 
         for (const auto& cp : m_Order) {
-            // Backbuffer passes normally target the window default framebuffer (null).
-            // When offscreen redirection is on (editor viewport), send them to the
-            // offscreen FBO instead so the window is free for the UI.
-            Ref<Framebuffer> target = cp.FB;
-            if (cp.Backbuffer)
-                target = m_OffscreenEnabled ? m_OffscreenFB : nullptr;
+            if (cp.Desc.Type != PassType::Compute && !cp.FB) continue;   // null would be the window
 
             PassContext ctx;
             ctx.Pass   = &cp.Desc;
-            ctx.Target = target;
+            ctx.Target = cp.FB;
             ctx.Width  = cp.Width;
             ctx.Height = cp.Height;
 
@@ -439,7 +479,7 @@ namespace Echelon {
             vp.Width  = static_cast<float>(cp.Width);
             vp.Height = static_cast<float>(cp.Height);
             cmd->SetViewport(vp);
-            cmd->BeginRenderPass(cp.Pass, target);
+            cmd->BeginRenderPass(cp.Pass, cp.FB);
             if (cb) (*cb)(*cmd, ctx);
             cmd->EndRenderPass();
         }
@@ -465,85 +505,6 @@ namespace Echelon {
         if (!producer.FB) return nullptr;
         return loc.IsDepth ? producer.FB->GetDepthAttachment()
                            : producer.FB->GetColorAttachment(loc.ColorIndex);
-    }
-
-    bool RenderPassGraph::ReadResourcePixel(const std::string& resourceName, uint32_t x, uint32_t y,
-                                            void* out, uint32_t outSize) const {
-        auto it = m_ResourceProducers.find(resourceName);
-        if (it == m_ResourceProducers.end()) return false;
-        const auto& loc = it->second;
-        if (loc.IsDepth) return false;                       // depth readback unsupported
-        if (loc.PassIndex >= m_Order.size()) return false;
-        const auto& producer = m_Order[loc.PassIndex];
-        if (!producer.FB) return false;                      // backbuffer / compute — no FB to read
-        return producer.FB->ReadPixel(loc.ColorIndex, static_cast<int32_t>(x), static_cast<int32_t>(y),
-                                      out, outSize);
-    }
-
-    // ------------------------------------------------------------------
-    // Offscreen backbuffer redirection (editor viewport)
-    // ------------------------------------------------------------------
-
-    void RenderPassGraph::SetOffscreenTarget(bool enabled) {
-        if (m_OffscreenEnabled == enabled) return;
-        m_OffscreenEnabled = enabled;
-        if (enabled)
-            BuildOffscreenTarget();
-        else
-            m_OffscreenFB = nullptr;
-    }
-
-    Ref<Texture> RenderPassGraph::GetOffscreenColor() const {
-        return m_OffscreenFB ? m_OffscreenFB->GetColorAttachment(0) : nullptr;
-    }
-
-    // (Re)create an offscreen framebuffer that mirrors the backbuffer pass's
-    // attachment layout, so a pass writing $backbuffer can draw into a sampleable
-    // texture instead of the window. Rebuilt whenever the passes or size change.
-    void RenderPassGraph::BuildOffscreenTarget() {
-        m_OffscreenFB = nullptr;
-        if (!m_OffscreenEnabled || !m_Device) return;
-        if (m_Width == 0 || m_Height == 0) return;
-
-        // First pass that writes $backbuffer is the one we redirect.
-        const CompiledPass* bb = nullptr;
-        for (const auto& cp : m_Order)
-            if (cp.Backbuffer) { bb = &cp; break; }
-
-        FramebufferDesc fb;
-        fb.Width  = m_Width;
-        fb.Height = m_Height;
-        if (!bb || !bb->Pass) {
-            // No backbuffer pass: a plain color target the clear pass blacks out each frame
-            // (a null viewport texture would make the editor stop clearing the window).
-            if (!m_ClearPass) return;
-            fb.ColorAttachments.push_back(FramebufferAttachment{});   // RGBA8, matches m_ClearPass
-            fb.CompatiblePass = m_ClearPass;
-            fb.DebugName      = "PassGraph_OffscreenViewport";
-            m_OffscreenFB = m_Device->CreateFramebuffer(fb);
-            return;
-        }
-        for (const auto& c : bb->Desc.ColorOutputs) {
-            FramebufferAttachment att;
-            att.ExistingTexture = nullptr;   // auto-create a sampleable color texture
-            att.Format = ResourceFormat(m_Desc, c.Resource, TextureFormat::RGBA8_UNORM);
-            fb.ColorAttachments.push_back(att);
-        }
-        if (bb->Desc.DepthOutput) {
-            FramebufferAttachment depth;
-            depth.ExistingTexture = nullptr;
-            depth.Format = ResourceFormat(m_Desc, bb->Desc.DepthOutput->Resource, TextureFormat::D32_FLOAT);
-            fb.DepthAttachment    = depth;
-            fb.HasDepthAttachment = true;
-        }
-        fb.CompatiblePass = bb->Pass;
-        fb.Samples        = bb->Desc.Samples;   // resolved on EndRenderPass if >1
-        fb.DebugName      = "PassGraph_OffscreenViewport";
-
-        m_OffscreenFB = m_Device->CreateFramebuffer(fb);
-        if (!m_OffscreenFB)
-            RAY_LOG_ERROR("RenderPassGraph: failed to create offscreen viewport target ({}x{})",
-                          m_Width, m_Height);
     }
 
 } // namespace Echelon
