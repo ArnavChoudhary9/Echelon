@@ -75,10 +75,6 @@ The script does these steps for you:
 2. Runs premake to generate Makefiles.
 3. Runs `make` for each configuration you asked for.
 
-> **Tip:** Build serially (the scripts already do). Running `make -j` by hand
-> can copy a half-written renderer library next to the editor; see
-> [Troubleshooting](../troubleshooting.md).
-
 ## 4. Find the output
 
 ```text

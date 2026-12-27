@@ -32,8 +32,9 @@ In the copy:
 2. remove the lines that copy editor-only files (`EchelonEditor/Shaders`,
    `EditorResources`, `imgui.ini`) if you don't need them.
 
-Keep the `EntryPoint.cpp` line in `files`, the `links { "Echelon" }` line and
-the post-build copies of the engine, renderer, Slang runtime and shaders.
+Keep the `EntryPoint.cpp` line in `files`, the `links { "Echelon" }` line, the
+`UseRenderers(...)` line (it builds and copies the renderers and sets the default
+one) and the post-build copies of the engine, Slang runtime and shaders.
 
 ## 2. Write the application
 
