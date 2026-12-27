@@ -20,7 +20,9 @@ the asset was moved and keeps it.
 
 Components store both a handle and a readable `*Source` path. On change they
 bump `Version` through `Invalidate()` and set `ResolveEpoch = UINT64_MAX` to
-force re-resolution.
+force re-resolution. `ResolveSceneAssets` (`Scene/SceneAssets.cpp`) runs before
+every render and fills `RuntimeMesh` / `RuntimeMaterial` for all entities, at most
+one attempt per reference and asset epoch. Renderers only read the result.
 
 ## Hot reload
 

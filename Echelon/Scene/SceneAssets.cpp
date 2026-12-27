@@ -1,0 +1,52 @@
+#include "Scene/SceneAssets.hpp"
+
+#include "Asset/AssetManager.hpp"
+#include "ECS/Components.hpp"
+#include "Scene/Scene.hpp"
+
+#include <utility>
+
+namespace Echelon {
+
+    template<class T>
+    static Ref<T> Resolve(UUID& handle, const std::string& source) {
+        auto& assets = AssetManager::Get();
+        if (auto asset = assets.GetAssetAs<T>(handle))
+            return asset;
+
+        // Self-heal: a persisted handle the registry no longer knows (its .meta was removed, or the
+        // asset was renamed) falls back to the readable source and adopts the corrected handle.
+        const UUID healed = assets.GetHandle(source);
+        auto asset = assets.GetAssetAs<T>(healed);
+        if (asset) handle = healed;
+        return asset;
+    }
+
+    void ResolveSceneAssets(Scene& scene) {
+        auto registry = scene.GetEntityRegistry().lock();
+        if (!registry) return;
+        const uint64_t epoch = AssetManager::Get().GetEpoch();
+
+        // A new result bumps the component's version, so a renderer's draw list follows it.
+        for (auto&& [entity, mc] : registry->view<MeshComponent>().each()) {
+            if (mc.RuntimeMesh || mc.ResolveEpoch == epoch) continue;
+            mc.ResolveEpoch = epoch;
+            mc.RuntimeMesh  = Resolve<Mesh>(mc.MeshHandle, mc.MeshSource);
+            if (mc.RuntimeMesh) mc.Invalidate();
+        }
+
+        for (auto&& [entity, mc] : registry->view<MaterialComponent>().each()) {
+            if (mc.MaterialHandle.IsNull() && mc.MaterialSource.empty()) {
+                mc.RuntimeMaterial = nullptr;   // or a cleared reference would keep its old material
+                mc.ResolveEpoch    = UINT64_MAX;   // so setting a reference again is tried at once
+                continue;
+            }
+            if (mc.ResolveEpoch == epoch) continue;
+            mc.ResolveEpoch = epoch;
+            auto material = Resolve<Material>(mc.MaterialHandle, mc.MaterialSource);
+            if (material != mc.RuntimeMaterial) mc.Invalidate();
+            mc.RuntimeMaterial = std::move(material);
+        }
+    }
+
+} // namespace Echelon

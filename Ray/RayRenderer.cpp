@@ -16,6 +16,7 @@
 #include "Echelon/Asset/RenderPipeline/RenderPipelineAsset.hpp"
 #include "Echelon/Project/Project.hpp"
 #include "Echelon/Scene/Scene.hpp"
+#include "Echelon/Scene/SceneAssets.hpp"
 #include "Echelon/ECS/Components.hpp"
 #include "Echelon/Renderer/RendererLoader.hpp"   // ExecutableDir()
 #include "ABI/RayConstants.hpp"                   // renderer-owned shader ABI (CPU mirrors)
@@ -1079,6 +1080,7 @@ namespace Echelon {
     void RayRenderer::RenderScene(const Ref<Scene>& scene) {
         if (!scene) return;
 
+        ResolveSceneAssets(*scene);
         EnsureUpToDate();
 
         if (const Ref<RenderPass> scenePass = GetScenePass()) {

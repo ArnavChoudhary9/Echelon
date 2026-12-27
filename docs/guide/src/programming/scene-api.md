@@ -72,12 +72,14 @@ then change them after the loop.
 ## Changing assets at runtime
 
 Changing `MeshSource` or `MaterialSource` on a component after it has loaded
-needs the component to re-resolve. Call `Invalidate()` on it, as the editor
-does:
+needs the component to re-resolve. Clear the old handle, reset `ResolveEpoch`
+and call `Invalidate()`, as the editor does (for a mesh, also set `RuntimeMesh`
+to `nullptr`):
 
 ```cpp
 auto& mc = e.GetComponent<MaterialComponent>();
 mc.MaterialSource = "Materials/Red.ehmaterial";
 mc.MaterialHandle = UUID::Null();
+mc.ResolveEpoch   = UINT64_MAX;
 mc.Invalidate();
 ```

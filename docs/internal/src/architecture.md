@@ -49,6 +49,7 @@ GraphicsAPI::EndFrame → Window::SwapBuffers
 | How does startup / shutdown order work? | `Echelon/Application/Application.cpp` |
 | How is a shader reflected into material params? | `Echelon/Asset/Importers/Shader/ShaderImporter.cpp` |
 | How is the pass graph ordered and executed? | `Ray/Render/RenderPassGraph.cpp` |
+| How does an entity find its mesh and material? | `Echelon/Scene/SceneAssets.cpp` |
 | How does a scene become draw calls? | `Ray/Render/RenderGraph.cpp`, `Ray/RayRenderer.cpp` `ExecuteDrawList` |
 | How are system vs material bindings split? | `Ray/ABI/RayConstants.hpp` (`IsSystemUniformName` / `IsSystemSamplerName`) |
 | How do log lines reach the Console, and where are commands registered? | `Echelon/Logger/LogBuffer.hpp`, `Echelon/Console/Console.hpp` |
