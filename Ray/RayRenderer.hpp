@@ -20,7 +20,6 @@
 #include "Render/RenderGraph.hpp"
 #include "Render/RenderPassGraph.hpp"
 #include "Material/RayMaterialCache.hpp"
-#include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
 #include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/Framebuffer.hpp"
@@ -39,7 +38,7 @@ namespace Echelon {
         ~RayRenderer() override;
 
         // ---- Lifecycle ----
-        bool Init(void* windowHandle, uint32_t width, uint32_t height) override;
+        bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) override;
         void Shutdown() override;
 
         // ---- Frame lifecycle ----
@@ -83,12 +82,6 @@ namespace Echelon {
                              void* out, uint32_t outSize) override
         { return m_PassGraph.ReadResourcePixel(resource, x, y, out, outSize); }
 
-        // ---- VSync ----
-        void SetVSync(bool enabled) override;
-        bool IsVSync() const override;
-
-        // ---- Resource access ----
-        Ref<Device>   GetDevice()          const override { return m_Device; }
         const char*   GetDefaultShaderName() const override { return "PBR.slang"; }
 
         // ---- Queries ----
@@ -104,7 +97,7 @@ namespace Echelon {
 
         void CreateDefaultResources();
 
-        /** @brief Load a shader asset and ensure its GPU program exists (renderer is not yet active during Init). */
+        /** @brief Load a built-in or project shader asset. */
         Ref<ShaderAsset> LoadShaderAsset(const std::string& name);
 
         /** @brief Build the default (Flat) + error (pink) pipelines from their shaders' reflection. */
@@ -168,10 +161,8 @@ namespace Echelon {
         RenderStats m_Stats;
 
         // ---- Graphics API resources ----
-        Scope<GraphicsAPI>     m_GraphicsAPI;
-        Ref<Device>            m_Device;
+        Ref<Device>            m_Device;        ///< the engine's
         Ref<CommandBuffer>     m_CommandBuffer;
-        Ref<Swapchain>         m_Swapchain;
 
         // ---- Default + error shader assets & pipelines (reflection-driven) ----
         Ref<ShaderAsset> m_FlatShaderAsset;

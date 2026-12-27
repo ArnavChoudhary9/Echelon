@@ -16,6 +16,8 @@
 #include "Asset/Material/Material.hpp"
 #include "Asset/Material/MaterialTemplate.hpp"
 
+#include "GraphicsAPI/Device.hpp"
+#include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Renderer/RendererService.hpp"
 #include "Renderer/RendererLoader.hpp"   // ExecutableDir() for the built-in shader path
 #include "Project/Project.hpp"
@@ -127,9 +129,8 @@ namespace Echelon {
             return mat;
         });
 
-        // Rebuild GPU resources whenever the active renderer (back-end) changes.
         m_RendererListener = Renderer::Get().AddChangeListener(
-            [this](RendererAPI* r) { OnRendererChanged(r); });
+            [this](RendererAPI* r) { if (r) OnRendererChanged(); });
 
 #ifndef ECHELON_DIST
         m_Watcher.Start();
@@ -417,9 +418,9 @@ namespace Echelon {
 
         asset->Handle = handle;
 
-        // Realize GPU resources against the active renderer, if any.
-        if (auto* renderer = Renderer::Get().GetActive())
-            asset->UploadGPU(renderer);
+        // Before the device exists, UploadLoaded() does this later.
+        if (const auto device = GraphicsAPI::GetDevice())
+            asset->UploadGPU(*device);
 
         m_Loaded[handle] = asset;
         return asset;
@@ -440,10 +441,11 @@ namespace Echelon {
         Ref<Asset> fresh = LoadFromFile(*meta);
         if (!fresh) return false; // keep the previous asset on failure
 
+        const auto device = GraphicsAPI::GetDevice();
+
         // A shader can compile and still fail to link: try it before it replaces the working one.
-        if (auto* renderer = Renderer::Get().GetActive();
-            renderer && renderer->GetDevice() && fresh->GetType() == AssetType::Shader) {
-            fresh->UploadGPU(renderer);
+        if (device && fresh->GetType() == AssetType::Shader) {
+            fresh->UploadGPU(*device);
             if (!fresh->IsValid()) return false;
         }
 
@@ -451,12 +453,10 @@ namespace Echelon {
         if (it != m_Loaded.end() && it->second) {
             // Update in place so any held Ref stays valid.
             it->second->ReloadFrom(fresh);
-            if (auto* renderer = Renderer::Get().GetActive())
-                it->second->UploadGPU(renderer);
+            if (device) it->second->UploadGPU(*device);
         } else {
             fresh->Handle = handle;
-            if (auto* renderer = Renderer::Get().GetActive())
-                fresh->UploadGPU(renderer);
+            if (device) fresh->UploadGPU(*device);
             m_Loaded[handle] = fresh;
         }
 
@@ -469,21 +469,15 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Renderer hot-swap
+    // GPU device + renderer hot-swap
     // ------------------------------------------------------------------
-    void AssetManager::OnRendererChanged(RendererAPI* renderer) {
-        if (!renderer) return;
+    void AssetManager::UploadLoaded(Device& device) {
+        for (auto& [handle, asset] : m_Loaded)
+            if (asset) asset->UploadGPU(device);
+    }
 
-        for (auto& [handle, asset] : m_Loaded) {
-            if (!asset) continue;
-            asset->ReleaseGPU();
-            asset->UploadGPU(renderer);
-        }
-
+    void AssetManager::OnRendererChanged() {
         ++m_Epoch;
-        if (!m_Loaded.empty())
-            ECHELON_LOG_INFO("[Asset] Rebuilt GPU resources for {} assets (renderer changed).",
-                             m_Loaded.size());
     }
 
     // ------------------------------------------------------------------

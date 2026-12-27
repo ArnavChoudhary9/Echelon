@@ -14,6 +14,31 @@
 
 namespace Echelon {
 
+    static Scope<GraphicsAPI> s_Instance;
+    static Ref<Device>        s_Device;
+
+    bool GraphicsAPI::Init()
+    {
+        s_Instance = Create(GetDefaultBackend());
+        if (s_Instance && s_Instance->InitLoader())
+            s_Device = s_Instance->CreateDevice();
+        if (s_Device)
+            return true;
+
+        ECHELON_LOG_ERROR("[GraphicsAPI] Failed to create the graphics device.");
+        Shutdown();
+        return false;
+    }
+
+    void GraphicsAPI::Shutdown()
+    {
+        s_Device   = nullptr;
+        s_Instance = nullptr;
+    }
+
+    GraphicsAPI* GraphicsAPI::Get()       { return s_Instance.get(); }
+    Ref<Device>  GraphicsAPI::GetDevice() { return s_Device; }
+
     Scope<GraphicsAPI> GraphicsAPI::Create(GraphicsBackend backend)
     {
         switch (backend)

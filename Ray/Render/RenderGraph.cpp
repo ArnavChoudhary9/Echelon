@@ -36,7 +36,7 @@ namespace Echelon {
         uint64_t version = 0;
 
         // Fold in the asset epoch so a renderer hot-swap or asset hot-reload
-        // (which rebuilds GPU buffers) forces exactly one graph rebuild.
+        // forces exactly one graph rebuild.
         version = HashCombine(version, AssetManager::Get().GetEpoch());
 
         // Fold in the scene identity so swapping to a *different* scene object always
@@ -92,7 +92,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     void RenderGraph::Update(const Ref<Scene>& scene,
-                              RendererAPI* renderer,
+                              const Ref<Device>& device,
                               RayMaterialCache& cache,
                               const Ref<Pipeline>& errorPipeline,
                               const Ref<RenderPass>& scenePass) {
@@ -111,7 +111,7 @@ namespace Echelon {
             return; // Nothing changed — O(1) early-out
         }
 
-        Rebuild(scene, renderer, cache, errorPipeline, scenePass);
+        Rebuild(scene, device, cache, errorPipeline, scenePass);
 
         m_LastSceneVersion = currentVersion;
         m_IsDirty    = false;
@@ -149,7 +149,7 @@ namespace Echelon {
     }
 
     void RenderGraph::Rebuild(const Ref<Scene>& scene,
-                               RendererAPI* renderer,
+                               const Ref<Device>& device,
                                RayMaterialCache& cache,
                                const Ref<Pipeline>& errorPipeline,
                                const Ref<RenderPass>& scenePass) {
@@ -195,8 +195,7 @@ namespace Echelon {
         // Iterate all entities with both a MeshComponent and TransformComponent
         auto view = registry->view<IDComponent, MeshComponent, TransformComponent>();
         for (auto&& [entity, id, mc, tc] : view.each()) {
-            // Lazily resolve the asset handle to a GPU-ready mesh (the renderer is
-            // active during rendering, so GPU upload succeeds here).
+            // Lazily resolve the asset handle to a GPU-ready mesh.
             if (!mc.RuntimeMesh) {
                 auto& assets = AssetManager::Get();
                 const uint64_t epoch = assets.GetEpoch();
@@ -247,7 +246,7 @@ namespace Echelon {
                 if (!matc.MaterialHandle.IsNull() || !matc.MaterialSource.empty()) {
                     Ref<Material> resolved = ResolveMaterial(matc, AssetManager::Get().GetEpoch());
                     if (resolved) {
-                        const auto& gpu = cache.GetOrBuild(resolved, renderer, scenePass);
+                        const auto& gpu = cache.GetOrBuild(resolved, device, scenePass);
                         cmd.PipelineRef = gpu.PipelineRef ? gpu.PipelineRef : errorPipeline;
                         cmd.MaterialSet = gpu.Base.Set;
                         cmd.Transparent = resolved->Transparent && gpu.PipelineRef;

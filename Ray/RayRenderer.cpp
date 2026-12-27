@@ -4,7 +4,7 @@
 #include "Echelon/GraphicsAPI/Buffer.hpp"
 #include "Echelon/GraphicsAPI/Pipeline.hpp"
 #include "Echelon/GraphicsAPI/Shader.hpp"
-#include "Echelon/GraphicsAPI/Swapchain.hpp"
+#include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
 #include "Echelon/GraphicsAPI/RenderPass.hpp"
 #include "Echelon/GraphicsAPI/Framebuffer.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
@@ -82,7 +82,7 @@ namespace Echelon {
     // Lifecycle
     // ------------------------------------------------------------------
 
-    bool RayRenderer::Init(void* windowHandle, uint32_t width, uint32_t height) {
+    bool RayRenderer::Init(const Ref<Device>& device, uint32_t width, uint32_t height) {
         INIT_RAY_LOGGER();
         // Shutdown() skips a renderer whose Init failed, so release the logger here then.
         struct LoggerGuard {
@@ -94,38 +94,15 @@ namespace Echelon {
         m_ViewportHeight = height;
         m_Stats          = {};
 
-        m_GraphicsAPI = GraphicsAPI::Create(GraphicsAPI::GetDefaultBackend());
-        if (!m_GraphicsAPI) {
-            RAY_LOG_ERROR("Ray: Failed to create GraphicsAPI");
-            return false;
-        }
-
-        if (!m_GraphicsAPI->InitLoader()) {
-            RAY_LOG_ERROR("Ray: Failed to initialise graphics loader");
-            return false;
-        }
-
-        m_Device = m_GraphicsAPI->CreateDevice();
+        m_Device = device;
         if (!m_Device) {
-            RAY_LOG_ERROR("Ray: Failed to create device");
+            RAY_LOG_ERROR("Ray: no graphics device");
             return false;
         }
 
         m_CommandBuffer = m_Device->CreateCommandBuffer();
         if (!m_CommandBuffer) {
             RAY_LOG_ERROR("Ray: Failed to create command buffer");
-            return false;
-        }
-
-        SwapchainDesc swapDesc;
-        swapDesc.Width        = width;
-        swapDesc.Height       = height;
-        swapDesc.NativeWindow = windowHandle;
-        swapDesc.VSync        = true;
-
-        m_Swapchain = m_Device->CreateSwapchain(swapDesc);
-        if (!m_Swapchain) {
-            RAY_LOG_ERROR("Ray: Failed to create swapchain");
             return false;
         }
 
@@ -165,8 +142,12 @@ namespace Echelon {
         if (!m_Initialized)
             return;
 
-        // Release the editor viewport target (its GL texture) while the context is alive.
-        m_PassGraph.SetOffscreenTarget(false);
+        // Both hold GPU objects and what they were built from; Init registers the callbacks again.
+        m_RenderGraph      = {};
+        m_PassGraph        = {};
+        m_PipelineResolved = false;
+        // The next Init bakes the sky from the directional caster, as if no scene was drawn yet.
+        m_DirCaster = {}; m_SpotCaster = {}; m_PointCaster = {};
 
         m_SystemSets.clear();
         m_MaterialCache.Clear();
@@ -208,10 +189,8 @@ namespace Echelon {
         m_FlatShaderAsset   = nullptr;
         m_ErrorPipeline     = nullptr;
         m_ErrorShaderAsset  = nullptr;
-        m_Swapchain         = nullptr;
         m_CommandBuffer     = nullptr;
         m_Device            = nullptr;
-        m_GraphicsAPI       = nullptr;
         m_Initialized       = false;
 
         RAY_LOG_INFO("Ray PBR Renderer shut down");
@@ -250,10 +229,6 @@ namespace Echelon {
             return nullptr;
         }
 
-        // The renderer is not "active" during its own Init (RendererService assigns
-        // m_Active only after Init returns), so AssetManager cannot auto-upload. Do
-        // it here — this renderer *is* the RendererAPI the asset uploads against.
-        shader->UploadGPU(this);
         return shader;
     }
 
@@ -871,24 +846,20 @@ namespace Echelon {
 
         // A shader/material/pipeline hot-reload (or renderer swap) invalidated GPU
         // programs / the pass graph. Recompile the graph (a hot-reloaded pipeline
-        // asset has already updated its description in place), rebuild GL programs,
-        // and drop stale system sets.
+        // asset has already updated its description in place; shaders likewise have
+        // their new GL programs), and drop stale pipelines and system sets.
         m_SystemSets.clear();
         m_MaterialCache.Clear();                                     // material pipelines/sets rebuilt lazily
         m_FullscreenPipelines.clear();                               // rebuilt lazily
         m_ComputePipelines.clear();
         m_OverridePipelines.clear();                                 // rebuilt lazily against new passes
-        for (auto& [name, sh] : m_FullscreenShaders)
-            if (sh) sh->UploadGPU(this);                             // rebuild post GL programs if released
         if (m_PipelineAsset) RecompilePassGraph();
         else                 TryLoadPipelineAsset();                // the file was broken at startup; it may be fixed now
-        if (m_FlatShaderAsset)  m_FlatShaderAsset->UploadGPU(this);   // rebuild GL program if released
-        if (m_ErrorShaderAsset) m_ErrorShaderAsset->UploadGPU(this);
         BuildDefaultPipeline();
 
-        // Rebuild shadow shaders/pipelines too (their GL programs may have been released).
-        if (m_ShadowDepthShader) { m_ShadowDepthShader->UploadGPU(this); m_ShadowDepthPipeline = BuildPipeline(m_Device, m_ShadowDepthPass, m_ShadowDepthShader, "Ray_ShadowDepthPipeline"); }
-        if (m_ShadowCubeShader)  { m_ShadowCubeShader->UploadGPU(this);  m_ShadowCubePipeline  = BuildPipeline(m_Device, m_ShadowCubePass,  m_ShadowCubeShader,  "Ray_ShadowCubePipeline"); }
+        // Rebuild the shadow pipelines too (their shaders may have new GL programs).
+        if (m_ShadowDepthShader) { m_ShadowDepthPipeline = BuildPipeline(m_Device, m_ShadowDepthPass, m_ShadowDepthShader, "Ray_ShadowDepthPipeline"); }
+        if (m_ShadowCubeShader)  { m_ShadowCubePipeline  = BuildPipeline(m_Device, m_ShadowCubePass,  m_ShadowCubeShader,  "Ray_ShadowCubePipeline"); }
 
         m_LastAssetEpoch = epoch;
     }
@@ -1007,7 +978,6 @@ namespace Echelon {
         fc.TimeParams     = glm::vec4(0.0f);
         if (m_FrameUBO) m_FrameUBO->SetData(&fc, sizeof(fc));
 
-        m_GraphicsAPI->BeginFrame();
         m_CommandBuffer->Begin();
 
         // Render-pass scoping and per-pass viewports are handled by the pass graph
@@ -1018,9 +988,8 @@ namespace Echelon {
         // Render passes are opened/closed by the pass graph in RenderScene().
         m_CommandBuffer->End();
 
-        m_GraphicsAPI->Submit(m_CommandBuffer);
-        m_GraphicsAPI->EndFrame();
-        // Presentation is handled by the Application loop via Window::SwapBuffers().
+        GraphicsAPI::Get()->Submit(m_CommandBuffer);
+        // The Application loop ends the GPU frame and presents (Window::SwapBuffers()).
     }
 
     // ------------------------------------------------------------------
@@ -1113,7 +1082,7 @@ namespace Echelon {
         EnsureUpToDate();
 
         if (const Ref<RenderPass> scenePass = GetScenePass()) {
-            m_RenderGraph.Update(scene, this, m_MaterialCache, GetErrorPipeline(), scenePass);
+            m_RenderGraph.Update(scene, m_Device, m_MaterialCache, GetErrorPipeline(), scenePass);
 
             // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
             // before the main graph, and upload g_Shadows. Runs outside the pass graph since
@@ -1122,7 +1091,7 @@ namespace Echelon {
         } else {
             // No "forward" pass (e.g. an empty pipeline): empty draw list, no material
             // pipelines or shadows; invalidate so a later forward pass rebuilds the list.
-            m_RenderGraph.Update(nullptr, this, m_MaterialCache, nullptr, nullptr);
+            m_RenderGraph.Update(nullptr, m_Device, m_MaterialCache, nullptr, nullptr);
             m_RenderGraph.Invalidate();
         }
 
@@ -1425,24 +1394,8 @@ namespace Echelon {
         m_ViewportWidth  = width;
         m_ViewportHeight = height;
 
-        if (m_Swapchain)
-            m_Swapchain->Resize(width, height);
-
         // Recreate swapchain-relative attachments for the new viewport size.
         m_PassGraph.Resize(width, height);
-    }
-
-    // ------------------------------------------------------------------
-    // VSync
-    // ------------------------------------------------------------------
-
-    void RayRenderer::SetVSync(bool enabled) {
-        if (m_Swapchain)
-            m_Swapchain->SetVSync(enabled);
-    }
-
-    bool RayRenderer::IsVSync() const {
-        return m_Swapchain ? m_Swapchain->IsVSync() : true;
     }
 
     // ------------------------------------------------------------------

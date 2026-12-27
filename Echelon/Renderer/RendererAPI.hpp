@@ -109,12 +109,12 @@ namespace Echelon {
         /**
          * @brief One-time initialisation.  Called after the DLL is loaded
          *        and the renderer instance is created.
-         * @param windowHandle Opaque native window handle (HWND on Windows).
+         * @param device The engine's GPU device. Release every reference to it in Shutdown().
          * @param width  Initial framebuffer width.
          * @param height Initial framebuffer height.
          * @return true on success.
          */
-        virtual bool Init(void* windowHandle, uint32_t width, uint32_t height) = 0;
+        virtual bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) = 0;
 
         /**
          * @brief One-time shutdown.  Called before the DLL is unloaded.
@@ -258,28 +258,6 @@ namespace Echelon {
          */
         virtual bool ReadTargetPixel(const std::string& /*resource*/, uint32_t /*x*/, uint32_t /*y*/,
                                      void* /*out*/, uint32_t /*outSize*/) { return false; }
-
-        // ---- VSync ----
-
-        /**
-         * @brief Enable or disable vertical synchronisation.
-         * @param enabled true to enable VSync.
-         */
-        virtual void SetVSync(bool enabled) = 0;
-
-        /**
-         * @brief Query whether VSync is currently enabled.
-         */
-        virtual bool IsVSync() const = 0;
-
-        // ---- Resource access ----
-
-        /**
-         * @brief Get the GPU device owned by this renderer, so callers
-         *        can create buffers, textures, shaders, etc.
-         * @return Ref<Device> or nullptr if not initialised.
-         */
-        virtual Ref<Device> GetDevice() const = 0;
 
         // NOTE: how a scene turns into GPU pipelines — the default/error/material
         // pipelines and the scene ("forward") pass — is entirely the renderer's

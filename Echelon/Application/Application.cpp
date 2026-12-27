@@ -7,6 +7,7 @@
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
 #include "Renderer/RendererLoader.hpp"
+#include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Asset/AssetManager.hpp"
 #include "Console/Console.hpp"
 #include "ImGui/ImGuiManager.hpp"
@@ -57,24 +58,34 @@ namespace Echelon {
         // ---- Create platform Input ----
         m_Input = Input::Create(winDesc.Backend);
 
-        // ---- Load + initialise the default renderer (engine-owned) ----
-        // Done here (after the window exists) so it is ready before any layer's
-        // OnAttach runs. The default plugin name is renderer-agnostic and comes
-        // from the application config (build-time ECHELON_DEFAULT_RENDERER).
+        // ---- Create the GPU device, then load + initialise the default renderer ----
+        // Done here (after the window exists) so both are ready before any layer's
+        // OnAttach runs. The start scene's assets were loaded without a device, so upload
+        // them first. The default plugin name is renderer-agnostic and comes from the
+        // application config (build-time ECHELON_DEFAULT_RENDERER).
         if (m_Window)
         {
-            if (Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer))
+            std::string error;
+            if (!GraphicsAPI::Init())
+                error = "Failed to initialize the graphics device.";
+            else {
+                AssetManager::Get().UploadLoaded(*GraphicsAPI::GetDevice());
+                if (!Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer))
+                    error = "Failed to initialize renderer '" + m_Config.DefaultRenderer +
+                        "' (library: " + RendererLoader::ResolveLibraryPath(m_Config.DefaultRenderer).string() + ").";
+            }
+
+            if (error.empty())
                 m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetActiveName());
             else {
-                const std::string error = "Failed to initialize renderer '" + m_Config.DefaultRenderer +
-                    "' (library: " + RendererLoader::ResolveLibraryPath(m_Config.DefaultRenderer).string() + ").";
                 m_Logger.Error("{}", error);
-                // Nothing above can run without a renderer. ~Application will not run, so
-                // release what it would have, in its order.
+                // Nothing above can run without a device and a renderer. ~Application will not
+                // run, so release what it would have, in its order.
                 Project::SetActive(nullptr);
                 m_Project = nullptr;
                 AssetManager::Get().Shutdown();
                 Renderer::Get().Shutdown();
+                GraphicsAPI::Shutdown();
                 s_Instance = nullptr;
                 throw std::runtime_error(error);
             }
@@ -114,6 +125,7 @@ namespace Echelon {
         //      glDelete* on a dead context and crashing. Dropping both owning refs
         //      now frees those handles while the context is still current.
         //   3. Shut the renderer down (releases its own GPU resources).
+        //   4. Release the GPU device, which all of the above used.
         //
         // m_Window is declared after m_LayerStack, so relying on member destruction
         // order alone would run all of this on a dead GL context.
@@ -127,6 +139,7 @@ namespace Echelon {
         AssetManager::Get().Shutdown();
 
         Renderer::Get().Shutdown();
+        GraphicsAPI::Shutdown();
     };
 
     void Application::Run() {
@@ -140,6 +153,9 @@ namespace Echelon {
             // --- Poll platform events ---
             if (m_Window)
                 m_Window->PollEvents();
+
+            if (auto* graphics = GraphicsAPI::Get())
+                graphics->BeginFrame();
 
             // --- Hot-reload changed assets ---
             AssetManager::Get().Update();
@@ -166,6 +182,8 @@ namespace Echelon {
             }
 
             // --- Present ---
+            if (auto* graphics = GraphicsAPI::Get())
+                graphics->EndFrame();
             if (m_Window)
                 m_Window->SwapBuffers();
 

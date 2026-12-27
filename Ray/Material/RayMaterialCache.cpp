@@ -12,7 +12,6 @@
 #include "Echelon/GraphicsAPI/RenderPass.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/DescriptorSet.hpp"
-#include "Echelon/Renderer/RendererAPI.hpp"
 #include "RayLog.hpp"
 
 namespace Echelon {
@@ -30,8 +29,7 @@ namespace Echelon {
 
     // Resolve a material's texture reference (sampler name → path) to a GPU texture.
     // Returns nullptr on any miss so the caller falls back to the white texture.
-    static Ref<Texture> ResolveMaterialTexture(RendererAPI* renderer,
-                                               const std::string& samplerName,
+    static Ref<Texture> ResolveMaterialTexture(const std::string& samplerName,
                                                const std::string& path) {
         if (path.empty()) return nullptr;
         auto& assets = AssetManager::Get();
@@ -44,14 +42,10 @@ namespace Echelon {
                          path, samplerName);
             return nullptr;
         }
-        texAsset->UploadGPU(renderer);  // idempotent; guarantees readiness
         return texAsset->GetGpuTexture();
     }
 
-    void RayMaterialCache::EnsureFallbacks(RendererAPI* renderer) {
-        auto device = renderer->GetDevice();
-        if (!device) return;
-
+    void RayMaterialCache::EnsureFallbacks(const Ref<Device>& device) {
         // 1×1 white fallback so shaders that sample a texture render correctly before
         // real texture assets are assigned.
         if (!m_WhiteTexture) {
@@ -71,14 +65,13 @@ namespace Echelon {
     }
 
     Ref<Pipeline> RayMaterialCache::GetOrBuildPipeline(const MaterialTemplate* tmpl, bool transparent,
-                                                       const Ref<ShaderAsset>& shader, RendererAPI* renderer,
+                                                       const Ref<ShaderAsset>& shader, const Ref<Device>& device,
                                                        const Ref<RenderPass>& scenePass) {
         // Key: template identity + the blend variant (template ptr is ≥2-aligned, so bit 0 is free).
         const uint64_t key = (reinterpret_cast<uint64_t>(tmpl) & ~1ull) | (transparent ? 1ull : 0ull);
         if (auto it = m_Pipelines.find(key); it != m_Pipelines.end())
             return it->second;
 
-        auto device = renderer->GetDevice();
         const ShaderReflection& refl = shader->GetReflection();
 
         // Reflection-driven pipeline; render state from the template. Transparent instances
@@ -111,14 +104,13 @@ namespace Echelon {
     }
 
     const RayMaterialCache::MaterialGpu&
-    RayMaterialCache::GetOrBuild(const Ref<Material>& mat, RendererAPI* renderer,
+    RayMaterialCache::GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                  const Ref<RenderPass>& scenePass) {
         InstanceEntry& e = m_Materials[mat.get()];   // default-constructs on first use
 
         Ref<MaterialTemplate> tmpl   = mat->GetTemplate();
         Ref<ShaderAsset>      shader = tmpl ? ResolveShader(tmpl->ShaderHandle, tmpl->ShaderSource) : nullptr;
 
-        auto device = renderer ? renderer->GetDevice() : nullptr;
         if (!tmpl) {
             RAY_LOG_ERROR("[RayMaterial] material could not resolve its template '{}'", mat->TemplateSource);
             return e.Gpu;
@@ -129,7 +121,6 @@ namespace Echelon {
         }
         if (!device) return e.Gpu;
 
-        shader->UploadGPU(renderer);   // no-op if already uploaded
         if (!shader->GetGpuShader()) {
             RAY_LOG_ERROR("[RayMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
             return e.Gpu;
@@ -140,19 +131,19 @@ namespace Echelon {
         const bool needPipeline    = templateChanged || (e.BuiltTransparent != mat->Transparent) || !e.Gpu.PipelineRef;
 
         if (needPipeline)
-            e.Gpu.PipelineRef = GetOrBuildPipeline(tmpl.get(), mat->Transparent, shader, renderer, scenePass);
+            e.Gpu.PipelineRef = GetOrBuildPipeline(tmpl.get(), mat->Transparent, shader, device, scenePass);
 
         if (needResources) {
             // Bind real texture assets to reflected samplers by name (white fallback for any
             // sampler without a matching entry in the instance's Textures).
-            EnsureFallbacks(renderer);
+            EnsureFallbacks(device);
             Material* m = mat.get();
-            auto resolver = [m, renderer](const std::string& samplerName) -> Ref<Texture> {
+            auto resolver = [m](const std::string& samplerName) -> Ref<Texture> {
                 auto it = m->Textures.find(samplerName);
                 if (it == m->Textures.end()) return nullptr;   // → white fallback
-                return ResolveMaterialTexture(renderer, samplerName, it->second);
+                return ResolveMaterialTexture(samplerName, it->second);
             };
-            e.Gpu.Base = BuildMaterialResources(renderer, shader->GetReflection(),
+            e.Gpu.Base = BuildMaterialResources(device, shader->GetReflection(),
                                                 m_WhiteTexture, m_DefaultSampler, resolver);
             PackMaterialResources(e.Gpu.Base,
                 [m](const std::string& name) { return m->Resolve(name); });

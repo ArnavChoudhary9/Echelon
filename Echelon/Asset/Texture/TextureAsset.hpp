@@ -6,9 +6,9 @@
  *
  * Authored as an image file (.png/.jpg/.tga/...), decoded to raw pixels at import
  * time by the TextureImporter (stb_image). The CPU pixel buffer is retained so the
- * GPU texture can be rebuilt on renderer hot-swap and asset hot-reload — mirroring
- * Mesh and ShaderAsset. Uploads go through the active renderer's Device, so this
- * class carries no back-end-specific code.
+ * GPU texture can be rebuilt on asset hot-reload — mirroring Mesh and ShaderAsset.
+ * Uploads go through the engine's Device, so this class carries no back-end-specific
+ * code.
  *
  * Named TextureAsset (not Texture) to avoid clashing with the GraphicsAPI's
  * abstract `class Texture` (the GPU object this asset produces).
@@ -16,8 +16,6 @@
 
 #include "GraphicsAPI/Texture.hpp"
 #include "GraphicsAPI/Device.hpp"
-
-#include "Renderer/RendererAPI.hpp"
 
 #include "Asset/Asset.hpp"
 #include "Core/Log.hpp"
@@ -53,10 +51,7 @@ namespace Echelon {
         AssetType GetType() const override { return AssetType::Texture; }
 
         /** @brief (Re)create the GPU texture from the retained CPU pixels. */
-        void UploadGPU(RendererAPI* renderer) override {
-            if (!renderer) return;
-            auto device = renderer->GetDevice();
-            if (!device) return;
+        void UploadGPU(Device& device) override {
             if (m_GpuTexture || m_Pixels.empty() || m_Width == 0 || m_Height == 0)
                 return;
 
@@ -71,7 +66,7 @@ namespace Echelon {
             td.MipLevels = mipLevels;
             td.DebugName = "TextureAsset";
 
-            m_GpuTexture = device->CreateTexture(td);
+            m_GpuTexture = device.CreateTexture(td);
             m_GpuTexture->SetData(m_Pixels.data(), m_Pixels.size());  // mip 0; SetData auto-generates the chain
 
             ECHELON_LOG_DEBUG("[Texture] Uploaded GPU texture {}x{} ({} mips, {} KB).",

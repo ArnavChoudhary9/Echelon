@@ -1,6 +1,7 @@
 #include "RendererService.hpp"
 
 #include "Core/Log.hpp"
+#include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
 #include "Echelon/Platform/Window.hpp"
 
 #include <algorithm>
@@ -44,11 +45,9 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     bool Renderer::Init(Window& window, const std::string& defaultName) {
-        // Cache the window state so swaps can re-Init without re-supplying it.
-        m_WindowHandle = window.GetNativeHandle();
-        m_Width        = window.GetWidth();
-        m_Height       = window.GetHeight();
-        m_VSync        = window.IsVSync();
+        // Cache the size so swaps can re-Init without re-supplying it.
+        m_Width  = window.GetWidth();
+        m_Height = window.GetHeight();
 
         if (!LoadRenderer(defaultName)) {
             ECHELON_LOG_FATAL("[Renderer] PANIC: default renderer '{}' is not present; "
@@ -173,8 +172,7 @@ namespace Echelon {
         }
 
         RendererAPI* api = target->Loader->Get();
-        if (api && api->Init(m_WindowHandle, m_Width, m_Height)) {
-            api->SetVSync(m_VSync);
+        if (api && api->Init(GraphicsAPI::GetDevice(), m_Width, m_Height)) {
             target->Initialized = true;
             m_Active     = api;
             m_ActiveName = name;
@@ -191,8 +189,7 @@ namespace Echelon {
         if (hadPrevious) {
             if (Entry* prev = Find(prevName)) {
                 RendererAPI* prevApi = prev->Loader->Get();
-                if (prevApi && prevApi->Init(m_WindowHandle, m_Width, m_Height)) {
-                    prevApi->SetVSync(m_VSync);
+                if (prevApi && prevApi->Init(GraphicsAPI::GetDevice(), m_Width, m_Height)) {
                     prev->Initialized = true;
                     m_Active     = prevApi;
                     m_ActiveName = prevName;
@@ -243,12 +240,6 @@ namespace Echelon {
         m_Height = height;
         if (m_Active)
             m_Active->OnResize(width, height);
-    }
-
-    void Renderer::SetVSync(bool enabled) {
-        m_VSync = enabled;
-        if (m_Active)
-            m_Active->SetVSync(enabled);
     }
 
     // ------------------------------------------------------------------
