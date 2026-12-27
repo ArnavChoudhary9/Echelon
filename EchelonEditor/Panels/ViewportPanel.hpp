@@ -17,6 +17,7 @@
 #include <entt/entt.hpp>
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 class ViewportPanel : public Panel {
 public:
@@ -38,17 +39,17 @@ public:
         const Ref<Texture> tex = Renderer::Get().GetOutput();
         if (m_Ctx->NoSceneCamera) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            auto* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), IM_COL32(0, 0, 0, 255));
-            const char* msg = "No primary camera in scene";
-            const ImVec2 ts = ImGui::CalcTextSize(msg);
-            dl->AddText(ImVec2(p.x + (avail.x - ts.x) * 0.5f, p.y + (avail.y - ts.y) * 0.5f),
-                        IM_COL32(110, 110, 110, 255), msg);
+            ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), IM_COL32(0, 0, 0, 255));
+            DrawMessage(p, avail, "No primary camera in scene");
             ImGui::Dummy(avail);
         } else if (tex && avail.x > 0.0f && avail.y > 0.0f) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
             // GL textures have their origin at the bottom-left, so flip V.
             ImGui::Image(static_cast<ImTextureID>(tex->GetNativeHandle()),
                          avail, ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
+
+            if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
+                DrawMessage(p, avail, "No renderer loaded\n" + problem);
 
             // Drop scene/mesh assets onto the viewport.
             if (ImGui::BeginDragDropTarget()) {
@@ -85,11 +86,18 @@ public:
     }
 
 private:
+    // Centred over the panel and wrapped to its width. Not an ImGui item, so the picture under it stays the last one.
+    static void DrawMessage(const ImVec2& pos, const ImVec2& size, const std::string& text) {
+        const float  wrap = std::max(size.x - 2.0f * ImGui::GetFontSize(), 1.0f);
+        const ImVec2 ts   = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
+        ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
+            ImVec2(pos.x + (size.x - ts.x) * 0.5f, pos.y + std::max((size.y - ts.y) * 0.5f, 0.0f)),
+            IM_COL32(110, 110, 110, 255), text.c_str(), nullptr, wrap);
+    }
+
     // Select what the picture shows there; keep the selection when the renderer cannot tell.
     void PickEntityAt(uint32_t x, uint32_t y) {
-        auto* renderer = Renderer::Get().GetActive();
-        if (!renderer) return;
-        if (const auto picked = renderer->Pick(x, y))
+        if (const auto picked = Renderer::Get().GetActive()->Pick(x, y))
             PublishEvent(EntitySelectedEvent{ *picked });
     }
 

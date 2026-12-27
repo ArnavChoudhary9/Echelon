@@ -176,8 +176,7 @@ focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
 Ray logs through `RAY_LOG_*` (`Ray/RayLog.hpp`), which makes it a separate
 source. The logger is created in `RayRenderer::Init` and copies the core
 logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
-logger starts at trace, so a renderer swap would otherwise undo `log_level`). Don't give it its own
-`FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
+logger starts at trace). Don't give it its own `FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
 everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;
 outside that window the macros fall back to the core logger.
 

@@ -6,7 +6,6 @@
 #include "Platform/Input.hpp"
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
-#include "Renderer/RendererLoader.hpp"
 #include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Asset/AssetManager.hpp"
 #include "Console/Console.hpp"
@@ -35,8 +34,7 @@ namespace Echelon {
 
         // ---- Initialize the asset system ----
         // Before the project so scene loading can route through the asset pipeline
-        // (SceneImporter), and before the renderer so the asset manager's
-        // renderer-change listener is registered ahead of the first fire.
+        // (SceneImporter).
         AssetManager::Get().Init();
 
         // ---- Initialize Project ----
@@ -58,46 +56,42 @@ namespace Echelon {
         // ---- Create platform Input ----
         m_Input = Input::Create(winDesc.Backend);
 
-        // ---- Create the GPU device, then load + initialise the default renderer ----
+        // ---- Create the GPU device, then load + initialise the renderer ----
         // Done here (after the window exists) so both are ready before any layer's
         // OnAttach runs. The start scene's assets were loaded without a device, so upload
         // them first. The default plugin name is renderer-agnostic and comes from the
         // application config (build-time ECHELON_DEFAULT_RENDERER).
         if (m_Window)
         {
-            std::string error;
-            if (!GraphicsAPI::Init())
-                error = "Failed to initialize the graphics device.";
-            else {
-                AssetManager::Get().UploadLoaded(*GraphicsAPI::GetDevice());
-                if (!Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer))
-                    error = "Failed to initialize renderer '" + m_Config.DefaultRenderer +
-                        "' (library: " + RendererLoader::ResolveLibraryPath(m_Config.DefaultRenderer).string() + ").";
-            }
-
-            if (error.empty())
-                m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetActiveName());
-            else {
+            if (!GraphicsAPI::Init()) {
+                const std::string error = "Failed to initialize the graphics device.";
                 m_Logger.Error("{}", error);
-                // Nothing above can run without a device and a renderer. ~Application will not
-                // run, so release what it would have, in its order.
+                // Nothing above can run without a device. ~Application will not run, so
+                // release what it would have, in its order.
                 Project::SetActive(nullptr);
                 m_Project = nullptr;
                 AssetManager::Get().Shutdown();
-                Renderer::Get().Shutdown();
                 GraphicsAPI::Shutdown();
                 s_Instance = nullptr;
                 throw std::runtime_error(error);
             }
+
+            AssetManager::Get().UploadLoaded(*GraphicsAPI::GetDevice());
+            Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer);
+            // m_Logger, because the ECHELON_LOG macros are compiled out in Dist.
+            if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
+                m_Logger.Error("{}", problem);
+            else
+                m_Logger.Info("Renderer '{}' initialized.", m_Config.DefaultRenderer);
         }
 
         // ---- Register the built-in console commands ----
         Console::RegisterBuiltins();
 
         // ---- Initialise ImGui ----
-        // After the renderer so the GL context + glad loader exist. Overlays drive
+        // After the GPU device so the GL context + glad loader exist. Overlays drive
         // their UI through OnImGUI* hooks each frame (see Run()).
-        if (m_Window && Renderer::Get().HasActive())
+        if (m_Window)
         {
             m_ImGui = CreateScope<ImGuiManager>();
             m_ImGui->Init(*m_Window);

@@ -63,8 +63,9 @@ make config=release
 
 Every listed renderer is compiled and copied next to the application, and the
 first one is loaded at startup. Built-in shaders and pipeline presets are copied
-from the first one only. If a renderer fails to load at runtime, the engine logs
-an error and keeps the last working renderer.
+from the first one only. A renderer can't be changed while the application runs.
+If it fails to load, the engine logs an error and runs without one: nothing is
+drawn, and the editor's Viewport shows the reason.
 
 ## Refreshing the Slang SDK
 

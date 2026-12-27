@@ -1,8 +1,11 @@
 #include <doctest.h>
 
+#include "FakeWindow.hpp"
+
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
 #include "Echelon/Logger/Logger.hpp"
+#include "Echelon/Renderer/RendererService.hpp"
 
 #include <stdexcept>
 #include <string>
@@ -301,4 +304,19 @@ TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer commands say so when no ren
         CHECK(entries[0].Level == LogLevel::Warn);
         CHECK(entries[0].Message == "No active renderer.");
     }
+}
+
+TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer says that none is loaded, and why") {
+    Console::RegisterBuiltins();
+    FakeWindow window;
+    Renderer::Get().Init(window, "MissingTestRenderer");
+    const std::string problem = Renderer::Get().GetProblem();
+    Start = LogBuffer::Get().LatestSeq();
+    CHECK(Console::Execute("renderer") == ExecResult::Ok);
+    Renderer::Get().Shutdown();
+
+    const auto entries = Entries();
+    REQUIRE(entries.size() == 1);
+    CHECK(entries[0].Level == LogLevel::Warn);
+    CHECK(entries[0].Message == "No renderer loaded. " + problem);
 }

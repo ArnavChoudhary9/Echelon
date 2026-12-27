@@ -10,7 +10,7 @@
  *    AssetManager never switches on a concrete type, so new asset types
  *    (Texture, Material, ...) are purely additive — see AssetManager.hpp.
  *  - GPU-side work goes through the engine's Device via UploadGPU, so assets carry
- *    no back-end-specific code and their GPU resources survive renderer hot-swaps.
+ *    no back-end-specific code and need no renderer.
  */
 
 #include "Core/Base.hpp"

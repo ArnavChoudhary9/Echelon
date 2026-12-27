@@ -30,6 +30,11 @@ at, and the app loop copies it onto the window unless the app shows it itself
 (the editor does), so a renderer never sees the window. Apps and the editor call
 `Renderer::Get().Render(scene, view)`, not the plugin.
 
+One renderer per run, chosen at startup. If the plugin is missing, refused or fails
+its `Init`, the service uses the built-in `VirtualRenderer`, which only clears the
+output, and `Renderer::GetProblem()` says why. So `GetActive()` is never null while the
+app runs. Only a missing GPU device ends the app.
+
 `Pick(x, y)` is optional: which entity does the last picture show at this pixel?
 It belongs to the renderer because a picture need not be made of straight rays.
 

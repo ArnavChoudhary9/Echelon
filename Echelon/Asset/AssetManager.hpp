@@ -46,10 +46,10 @@ namespace Echelon {
 
         // ---- Engine-internal lifecycle (called by Application) ----
 
-        /** @brief Register engine importers + built-in primitives and hook renderer changes. */
+        /** @brief Register engine importers + built-in primitives. */
         void Init();
 
-        /** @brief Release cached assets' GPU resources and unhook. Call before renderer shutdown. */
+        /** @brief Release cached assets' GPU resources. Call before renderer shutdown. */
         void Shutdown();
 
 #ifndef ECHELON_DIST
@@ -111,18 +111,14 @@ namespace Echelon {
         /** @brief Re-import a file asset in place (hot-reload); bumps the epoch. */
         bool ReloadAsset(const UUID& handle);
 
-        // ---- GPU device + renderer changes ----
+        // ---- GPU device ----
 
         /** @brief Upload the assets that were loaded before @p device existed. */
         void UploadLoaded(Device& device);
 
-        /** @brief Bump the epoch, so a new renderer builds its caches afresh. GPU resources stay:
-         *  they belong to the engine's device, not to a renderer. */
-        void OnRendererChanged();
-
         // ---- Introspection ----
 
-        /** @brief Monotonic counter bumped on every renderer change / hot-reload. */
+        /** @brief Monotonic counter bumped on every hot-reload. */
         uint64_t GetEpoch() const { return m_Epoch; }
 
         std::vector<UUID> GetAssetsByType(AssetType type) const;
@@ -159,8 +155,7 @@ namespace Echelon {
         std::unordered_map<std::string, UUID>                  m_PrimitiveHandles;    // name -> handle
         std::unordered_map<UUID, std::function<Ref<Asset>()>>  m_PrimitiveGenerators; // handle -> generator
 
-        uint64_t m_Epoch            = 0;
-        uint32_t m_RendererListener = 0;
+        uint64_t m_Epoch = 0;
 
 #ifndef ECHELON_DIST
         FileWatcher m_Watcher;

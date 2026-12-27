@@ -33,7 +33,7 @@ namespace Echelon {
         /**
          * @brief Create the ImGui context and initialise the GLFW + OpenGL3 backends.
          *
-         * Requires a current GL context (the renderer must be initialised first) and
+         * Requires a current GL context (the GPU device must be initialised first) and
          * a GLFW-backed window. Docking is enabled. Installs chained GLFW callbacks so
          * both ImGui and the engine's event system receive input.
          */

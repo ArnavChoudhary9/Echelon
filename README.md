@@ -14,7 +14,7 @@ EchelonEditor  ──links──▶  Echelon (libEchelon.so / .dll / .dylib)
                            RayRenderer (engine GraphicsAPI → OpenGL)
 ```
 
-The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. Additional renderers can be loaded, unloaded, and hot-swapped at runtime; only the active renderer is initialized at any time. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
+The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. One renderer is used per run; it cannot be changed while the engine is running. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
 
 ### Selecting renderers
 
@@ -26,7 +26,7 @@ Vendor/premake5 gmake --renderers=Ray,../MyRenderers/Toon
 make config=release
 ```
 
-The first name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`), and only the listed libraries are compiled and copied. See [configurations.md](docs/guide/src/shipping/configurations.md#using-a-different-renderer) for writing one. If the renderer library is missing or incompatible at runtime, the engine logs an error and falls back to the last working renderer.
+The first name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`), and only the listed libraries are compiled and copied. See [configurations.md](docs/guide/src/shipping/configurations.md#using-a-different-renderer) for writing one. If the renderer library is missing or incompatible at runtime, the engine logs an error and runs without one: the viewport stays empty and says why.
 
 ## Getting the source
 

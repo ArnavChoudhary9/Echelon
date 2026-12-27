@@ -35,8 +35,8 @@ namespace Echelon {
     uint64_t RenderGraph::ComputeSceneVersion(const Ref<Scene>& scene) const {
         uint64_t version = 0;
 
-        // Fold in the asset epoch so a renderer hot-swap or asset hot-reload
-        // forces exactly one graph rebuild.
+        // Fold in the asset epoch so an asset hot-reload forces exactly
+        // one graph rebuild.
         version = HashCombine(version, AssetManager::Get().GetEpoch());
 
         // Fold in the scene identity so swapping to a *different* scene object always
