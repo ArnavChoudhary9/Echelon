@@ -224,6 +224,8 @@ Good to know for phase 3:
 
 ## Phase 3: folders and choosing a renderer
 
+*Progress: items 1 and 2 are merged (2026-12-28). Items 3–6 are being written.*
+
 **Goal:** install a renderer by dropping in a folder; choose one per project.
 
 1. Layout `<exe>/Renderers/<Name>/`, found by scanning. A bare or `shader:` name resolves in the
