@@ -35,7 +35,7 @@ first is the runtime default). Two helpers in `Dependencies.lua` use it:
 - `UseRenderers(destDir)` is what an application calls. It **depends on** every
   plugin, copies their libraries and defines `ECHELON_DEFAULT_RENDERER`. Without
   the dependency, `make -j` could copy `libRay.so` while Ray was still linking: a
-  0-byte library and a PANIC at startup.
+  0-byte library and "No renderer loaded" at startup.
 
 Things to know:
 

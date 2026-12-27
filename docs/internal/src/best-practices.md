@@ -21,7 +21,8 @@ This document outlines best practices for building and maintaining a **modular C
 
 * Keep **modules decoupled** (Graphics, Audio, Physics, Scripting, etc.).
 * The renderer is a **runtime-loaded plugin** (dlopen) behind the `RendererAPI`
-  contract, so back-ends can be hot-swapped without rebuilding the engine.
+  contract, so another renderer can be used without rebuilding the engine. It is
+  chosen at startup; it never changes while the engine runs.
 * The graphics HAL (`Echelon/GraphicsAPI/`) is back-end agnostic; concrete
   back-ends live under `Echelon/Platform/Backends/<Backend>/`.
 

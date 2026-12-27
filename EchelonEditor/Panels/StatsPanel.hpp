@@ -20,10 +20,7 @@ protected:
     void OnDraw() override {
         const float dt = m_Ctx->LastDeltaTime;
         ImGui::Text("%.1f FPS (%.2f ms)", dt > 0.0f ? 1.0f / dt : 0.0f, dt * 1000.0f);
-        if (auto* renderer = Renderer::Get().GetActive()) {
-            const RenderStats s = renderer->GetStats();
-            ImGui::Text("Draw calls: %u", s.DrawCalls);
-        }
+        ImGui::Text("Draw calls: %u", Renderer::Get().GetActive()->GetStats().DrawCalls);
         ImGui::Separator();
 
         if (ImGui::Button(m_Ctx->IsPlaying ? "Stop" : "Play"))

@@ -14,8 +14,8 @@
  *    (Ref, Scope, std::string, glm types) — keep the ABI stable.
  *  - Renderers may maintain internal state (pipeline caches, GPU contexts).
  *    The engine only interacts through this interface.
- *  - To swap renderers, provide another plugin library that exports the same
- *    CreateRenderer factory and load it through the Renderer service.
+ *  - One renderer is chosen at startup and used for the whole run. If it cannot be
+ *    used, the engine's built-in virtual renderer takes its place.
  *
  * Plugin authors: implement every pure-virtual below and put this in one .cpp,
  * at global scope:

@@ -104,7 +104,9 @@ namespace Echelon::Console {
             if (!args.empty())
                 return false;
 
-            if (const RendererAPI* renderer = ActiveRenderer()) {
+            if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
+                Warn("No renderer loaded. " + problem);
+            else if (const RendererAPI* renderer = ActiveRenderer()) {
                 const RendererInfo info = renderer->GetInfo();
                 Info(fmt::format("{} v{} by {}", info.Name, info.Version, info.Author));
             }
@@ -130,7 +132,7 @@ namespace Echelon::Console {
                         "unlike the console panel's level filter, which only changes what is shown.",
                         SetLogLevel);
         RegisterBuiltin("vsync [on|off]", "Shows or sets VSync.", VSync);
-        RegisterBuiltin("renderer", "Shows the active renderer's name, version and author.", ShowRenderer);
+        RegisterBuiltin("renderer", "Shows the renderer's name, version and author, or why none is loaded.", ShowRenderer);
         RegisterBuiltin("stats", "Shows the draw calls and duration of the last frame.", Stats);
     }
 

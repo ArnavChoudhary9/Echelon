@@ -8,8 +8,8 @@
  * renderer is the only place that knows the shader ABI (which UBOs/samplers are
  * "system" vs material) and the scene pass a material pipeline must be compatible
  * with. This cache therefore lives with the renderer and is the sole owner of a
- * material's GPU state. It is dropped wholesale on an asset-epoch change (hot-reload
- * / renderer swap) — mirroring the renderer's other epoch-keyed GPU caches.
+ * material's GPU state. It is dropped wholesale on an asset-epoch change (hot-reload)
+ * — mirroring the renderer's other epoch-keyed GPU caches.
  *
  * Two levels are cached separately so draws can be grouped pipeline→instance:
  *   - **Pipelines** keyed by (MaterialTemplate*, transparent) — every instance of a
@@ -52,7 +52,7 @@ namespace Echelon {
         const MaterialGpu& GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                       const Ref<RenderPass>& scenePass);
 
-        /** @brief Drop all cached GPU state (asset epoch change / hot-reload / renderer swap). */
+        /** @brief Drop all cached GPU state (asset epoch change / hot-reload). */
         void Clear();
 
     private:

@@ -102,7 +102,8 @@ namespace Echelon {
         : m_Renderer(other.m_Renderer),
           m_DestroyFn(other.m_DestroyFn),
           m_Info(std::move(other.m_Info)),
-          m_Path(std::move(other.m_Path))
+          m_Path(std::move(other.m_Path)),
+          m_Error(std::move(other.m_Error))
     {
         other.m_Renderer  = nullptr;
         other.m_DestroyFn = nullptr;
@@ -115,6 +116,7 @@ namespace Echelon {
             m_DestroyFn      = other.m_DestroyFn;
             m_Info           = std::move(other.m_Info);
             m_Path           = std::move(other.m_Path);
+            m_Error          = std::move(other.m_Error);
             other.m_Renderer  = nullptr;
             other.m_DestroyFn = nullptr;
         }
@@ -128,13 +130,16 @@ namespace Echelon {
     bool RendererLoader::Load(const fs::path& dllPath) {
         // Unload any previously loaded renderer
         Unload();
+        m_Error.clear();
 
         ECHELON_LOG_INFO("[RendererLoader] Loading renderer plugin: {}", dllPath.string());
 
         void* library = PlatformLoadLibrary(dllPath);
         if (!library) {
-            const std::string reason = PlatformLoadError();
-            ECHELON_LOG_ERROR("[RendererLoader] Failed to load {}: {}", dllPath.string(), reason);
+            m_Error = PlatformLoadError();
+            // dlerror() starts with the path, unless a library that this one needs is missing.
+            if (const std::string prefix = dllPath.string() + ": "; m_Error.starts_with(prefix))
+                m_Error.erase(0, prefix.size());
             return false;
         }
 
@@ -146,26 +151,20 @@ namespace Echelon {
             PlatformGetSymbol(library, "DestroyRenderer"));
 
         if (!createFn || !destroyFn) {
-            ECHELON_LOG_ERROR("[RendererLoader] {} is not a renderer plugin: missing '{}' export",
-                              dllPath.string(), createFn ? "DestroyRenderer" : "CreateRenderer");
+            m_Error = std::string("it is not a renderer plugin: missing '") +
+                      (createFn ? "DestroyRenderer" : "CreateRenderer") + "' export";
             PlatformFreeLibrary(library);
             return false;
         }
 
         // Checked before any plugin object exists: calling into one built against
         // another RendererAPI.hpp would crash.
-        if (!versionFn) {
-            ECHELON_LOG_ERROR("[RendererLoader] {} was built for an older engine (it reports no interface "
-                              "version, this engine needs {}); rebuild the plugin and restart",
-                              dllPath.string(), ECHELON_RENDERER_ABI_VERSION);
-            PlatformFreeLibrary(library);
-            return false;
-        }
-
-        if (const uint32_t version = versionFn(); version != ECHELON_RENDERER_ABI_VERSION) {
-            ECHELON_LOG_ERROR("[RendererLoader] {} was built for renderer interface version {}, "
-                              "this engine needs {}; rebuild the plugin and restart",
-                              dllPath.string(), version, ECHELON_RENDERER_ABI_VERSION);
+        if (const uint32_t version = versionFn ? versionFn() : 0; version != ECHELON_RENDERER_ABI_VERSION) {
+            m_Error = "it was built for " +
+                      (versionFn ? "renderer interface version " + std::to_string(version)
+                                 : std::string("an older engine, without an interface version")) +
+                      ", this engine needs version " + std::to_string(ECHELON_RENDERER_ABI_VERSION) +
+                      "; rebuild the plugin and restart";
             PlatformFreeLibrary(library);
             return false;
         }
@@ -173,7 +172,7 @@ namespace Echelon {
         // Create the renderer instance
         m_Renderer = createFn();
         if (!m_Renderer) {
-            ECHELON_LOG_ERROR("[RendererLoader] CreateRenderer() returned null in {}", dllPath.string());
+            m_Error = "its CreateRenderer() returned null";
             PlatformFreeLibrary(library);
             return false;
         }

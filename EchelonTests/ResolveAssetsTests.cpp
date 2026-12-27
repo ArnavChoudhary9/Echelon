@@ -1,9 +1,13 @@
 #include <doctest.h>
 
+#include "TempDir.hpp"
+
 #include "Echelon/Asset/AssetManager.hpp"
+#include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Asset/Mesh/Primitives.hpp"
 #include "Echelon/ECS/Components.hpp"
+#include "Echelon/Project/Project.hpp"
 #include "Echelon/Scene/Scene.hpp"
 #include "Echelon/Scene/SceneAssets.hpp"
 
@@ -35,7 +39,19 @@ namespace {
         }
     };
 
-    void NextEpoch() { AssetManager::Get().OnRendererChanged(); }
+    /** @brief Hot-reload an asset that no test scene uses. */
+    void NextEpoch() {
+        auto& assets = AssetManager::Get();
+        assets.RegisterImporter(CreateRef<MaterialImporter>());
+        TempDir dir;
+        const auto previous = Project::GetActive();
+        Project::Create(dir.Path(), "Epoch");
+        dir.Write("Assets/Reloaded.ehmaterial", "Material:\n  Template: a\n");
+        const uint64_t epoch = assets.GetEpoch();
+        assets.ReloadAsset(assets.GetHandle("Reloaded.ehmaterial"));
+        Project::SetActive(previous);
+        REQUIRE(assets.GetEpoch() == epoch + 1);
+    }
 
     /** @brief One view of both components, so every rule is checked for meshes and materials. */
     struct MeshRef {

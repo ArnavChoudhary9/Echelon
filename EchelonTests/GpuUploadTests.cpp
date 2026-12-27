@@ -129,7 +129,7 @@ TEST_CASE("ShaderAsset: a failed link is retried only after new data") {
     CHECK(shader.IsValid());
 }
 
-TEST_CASE("AssetManager: assets loaded before the device upload once, and survive a renderer change") {
+TEST_CASE("AssetManager: assets loaded before the device upload once") {
     auto& assets = AssetManager::Get();
     const auto mesh = assets.GetMesh(
         assets.RegisterPrimitive("GpuUploadMesh", AssetType::Mesh, [] { return MeshPrimitives::CreateCube(); }));
@@ -142,9 +142,7 @@ TEST_CASE("AssetManager: assets loaded before the device upload once, and surviv
     const auto vertices = mesh->GetVertexBuffer();
     const auto indices  = mesh->GetIndexBuffer();
 
-    const uint64_t epoch = assets.GetEpoch();
-    assets.OnRendererChanged();
-    CHECK(assets.GetEpoch() == epoch + 1);
+    assets.UploadLoaded(device);
     CHECK(mesh->GetVertexBuffer() == vertices);
     CHECK(mesh->GetIndexBuffer() == indices);
 }

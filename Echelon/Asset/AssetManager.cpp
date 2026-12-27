@@ -18,7 +18,6 @@
 
 #include "GraphicsAPI/Device.hpp"
 #include "GraphicsAPI/GraphicsAPI.hpp"
-#include "Renderer/RendererService.hpp"
 #include "Renderer/RendererLoader.hpp"   // ExecutableDir() for the built-in shader path
 #include "Project/Project.hpp"
 #include "Core/Log.hpp"
@@ -129,9 +128,6 @@ namespace Echelon {
             return mat;
         });
 
-        m_RendererListener = Renderer::Get().AddChangeListener(
-            [this](RendererAPI* r) { if (r) OnRendererChanged(); });
-
 #ifndef ECHELON_DIST
         m_Watcher.Start();
 #endif
@@ -141,10 +137,6 @@ namespace Echelon {
     }
 
     void AssetManager::Shutdown() {
-        if (m_RendererListener) {
-            Renderer::Get().RemoveChangeListener(m_RendererListener);
-            m_RendererListener = 0;
-        }
         // Release GPU handles while the GL context is still alive.
         for (auto& [handle, asset] : m_Loaded) {
             if (asset) asset->ReleaseGPU();
@@ -469,15 +461,11 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // GPU device + renderer hot-swap
+    // GPU device
     // ------------------------------------------------------------------
     void AssetManager::UploadLoaded(Device& device) {
         for (auto& [handle, asset] : m_Loaded)
             if (asset) asset->UploadGPU(device);
-    }
-
-    void AssetManager::OnRendererChanged() {
-        ++m_Epoch;
     }
 
     // ------------------------------------------------------------------

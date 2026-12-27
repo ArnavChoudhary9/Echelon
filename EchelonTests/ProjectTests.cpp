@@ -124,7 +124,7 @@ TEST_CASE("Project: Load of a missing or malformed file fails and keeps the acti
 TEST_CASE("Project: NewScene, SaveSceneAs and OpenScene") {
     TempDir dir;
     ActiveProjectGuard guard;
-    AssetManager::Get().RegisterImporter(CreateRef<SceneImporter>());   // not Init(): no watcher, no renderer hook
+    AssetManager::Get().RegisterImporter(CreateRef<SceneImporter>());   // not Init(): no watcher
     auto project = Project::Create(dir.Path(), "Game");
     REQUIRE(project);
 

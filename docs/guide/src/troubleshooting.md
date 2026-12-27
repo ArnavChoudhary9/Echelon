@@ -10,12 +10,16 @@ editor opens at. On a smaller screen, maximize the editor window, drag
 the panel splitters, or delete `imgui.ini` next to the executable to reset the
 layout.
 
-### The renderer fails to load at startup
+### The viewport says "No renderer loaded"
 
 The renderer library next to the editor may be missing or out of date, for
-example after an interrupted build. The log line after `[RendererLoader]` says why. Clean the editor
+example after an interrupted build. The text below the message says why; so do the
+[Console](editor/console.md) and its `renderer` command. You can still edit and save
+your project. To get the picture back, clean the editor
 (`make -C EchelonEditor config=debug clean`) and rebuild, or copy
-`bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/` by hand.
+`bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/` by hand, then restart the
+editor. Do the same if the editor crashes with a bus error right at startup: a library
+that was only half copied can't be refused, loading it already crashes.
 
 ### Everything is black on an NVIDIA GPU, but works on AMD/Intel
 

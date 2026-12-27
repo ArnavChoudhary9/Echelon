@@ -136,15 +136,13 @@ namespace Echelon {
     }
 
     void RayRenderer::Shutdown() {
-        // Idempotent (see header note).
         if (!m_Initialized)
             return;
 
-        // Both hold GPU objects and what they were built from; Init registers the callbacks again.
+        // Both hold GPU objects, which must go before the device does.
         m_RenderGraph      = {};
         m_PassGraph        = {};
         m_PipelineResolved = false;
-        // The next Init bakes the sky from the directional caster, as if no scene was drawn yet.
         m_DirCaster = {}; m_SpotCaster = {}; m_PointCaster = {};
 
         m_SystemSets.clear();
@@ -876,7 +874,7 @@ namespace Echelon {
         if (epoch == m_LastAssetEpoch)
             return;
 
-        // A shader/material/pipeline hot-reload (or renderer swap) invalidated GPU
+        // A shader/material/pipeline hot-reload invalidated GPU
         // programs / the pass graph. Recompile the graph (a hot-reloaded pipeline
         // asset has already updated its description in place; shaders likewise have
         // their new GL programs), and drop stale pipelines and system sets.

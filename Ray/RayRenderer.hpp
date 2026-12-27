@@ -203,7 +203,7 @@ namespace Echelon {
 
         // ---- Material→GPU cache (pipelines + descriptor sets per material/entity).
         // The renderer owns all material GPU state; core Material is pure data.
-        // Cleared on asset-epoch change (hot-reload / renderer swap) in EnsureUpToDate. ----
+        // Cleared on asset-epoch change (hot-reload) in EnsureUpToDate. ----
         RayMaterialCache m_MaterialCache;
 
         // ---- Multipass pass graph (named passes, attachments, execution order) ----

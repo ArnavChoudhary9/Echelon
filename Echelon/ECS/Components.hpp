@@ -298,8 +298,8 @@ namespace Echelon {
         /**
          * Transient: the AssetManager epoch at the last resolution attempt.
          * Guards against re-resolving (and re-logging) an unresolved reference
-         * every frame, while still retrying after a hot-reload / renderer swap
-         * (both bump the epoch).  UINT64_MAX means "never attempted".
+         * every frame, while still retrying after a hot-reload
+         * (which bumps the epoch).  UINT64_MAX means "never attempted".
          */
         uint64_t     ResolveEpoch  = UINT64_MAX;
 
