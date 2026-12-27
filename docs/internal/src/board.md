@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-26, restructured by priority.*
+*Last reviewed: 2026-12-27: the renderer boundary now comes first.*
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -11,13 +11,12 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | — | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
+| ARCH-2 | P0 | L | **Renderer boundary,** in six phases ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `Ray/`, premake |
+| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | ARCH-2 | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
 | CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| ARCH-1 | P1 | S | **Module review** (report only): what a second renderer must implement, what still assumes Ray or OpenGL | — | read-only |
 | RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
 | RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | MAT-1 | `Ray/` |
-| ARCH-2 | P2 | M | **Renderer boundary:** remove Ray assumptions, build several renderers at once, switch at runtime | ARCH-1 | `AssetManager.cpp`, `Echelon/Renderer/`, premake |
 | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new top-level renderer folder |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | MAT-1 | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | SEC-1 | P2 | S–M | **Security:** the three cards below | — | see below |
@@ -26,7 +25,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
 | RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
 | RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
-| GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-1 | `Platform/Backends/` |
+| GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-2 | `Platform/Backends/` |
 | SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
 ## 🐞 Bugs, security and polish
@@ -93,13 +92,12 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🕸️ Dependency graph
 
 ```text
-MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
-       │          ├─► RUN-3
-       │          └─► RUN-4
-       ├─► EDIT-1 ──► EDIT-2
-       └─► REN-1
-
-ARCH-1 ─┬─► ARCH-2 ──► REN-2
+ARCH-2 ─┬─► MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
+        │          │          ├─► RUN-3
+        │          │          └─► RUN-4
+        │          ├─► EDIT-1 ──► EDIT-2
+        │          └─► REN-1
+        ├─► REN-2
         └─► GFX-1
 
 No dependencies: CON-1 (► CON-2), SEC-1, CI-1, TEST-1, and the other P3 groups
@@ -113,10 +111,11 @@ One lane owns each file at a time; `EditorLayer.hpp`, `InspectorPanel.hpp` and `
 
 | Wave | Editor / gameplay lane | Rendering lane | Third lane |
 | ---- | ---------------------- | -------------- | ---------- |
-| 1 | MAT-1 | ARCH-1 | CON-1 |
-| 2 | RUN-1 | REN-1 | CI-1, TEST-1, SEC-1 |
-| 3 | RUN-2 | ARCH-2 | — |
-| 4 | EDIT-1 | REN-2 | SEC-1 leftovers |
+| 1 | — | ARCH-2 | CON-1 |
+| 2 | MAT-1 | — | CI-1, TEST-1, SEC-1 |
+| 3 | RUN-1 | REN-1 | — |
+| 4 | RUN-2 | REN-2 | SEC-1 leftovers |
+| 5 | EDIT-1 | — | — |
 
 SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it clashes with neither main lane. RUN-2 and EDIT-1 both edit `InspectorPanel.hpp`, hence separate waves.
 
@@ -132,10 +131,11 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-*Nothing in flight.*
+- **ARCH-2 renderer boundary, phase 1:** `refactor/engine-device`, `feat/multi-renderer-build`, `fix/plugin-loader`
 
 ## ✅ Done
 
+- **2026-12-27 ARCH-1 module review:** findings are in the [renderer boundary plan](plans/renderer-boundary.md#what-is-wrong-today)
 - **2026-12-22 tests, bug and security fixes** (tested by the user, merged into `dev` and `main`):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup

@@ -1,0 +1,265 @@
+# Plan: Renderer Boundary
+
+*Status: **phase 1 in progress** (started 2026-12-27). Board cards: ARCH-1, ARCH-2.*
+
+The engine does not know how anything is drawn. It hands a scene to whatever renderer is
+plugged in and gets an image back. Everyday renderers build on an optional base and add
+shaders plus a little C++. A completely different renderer (non-Euclidean, path traced,
+compute only) implements the interface directly and owes nothing to the base.
+
+## Decisions (agreed with the user, 2026-12-27)
+
+| Topic | Decision |
+| ----- | -------- |
+| Two ways to write a renderer | On the **base renderer** (shaders, passes, a little C++), or a full C++ DLL that only implements the interface |
+| No renderer | The engine runs without one: a built-in **virtual renderer** draws nothing |
+| Shader inputs | The engine defines none. Each renderer (or the base) defines its own |
+| Shaders and materials | Belong to one renderer. Not shared, no per-renderer versions, no conversion |
+| Compute shaders | Shared: usable inside any renderer and directly from the engine, without a renderer |
+| Material from another renderer | Drawn pink, with one log line |
+| Projects | Save the renderer they were made for |
+| Live reload of a rebuilt renderer | **Not supported.** Switching between installed renderers is |
+| Order | This plan first, then the emissive material bugs (MAT-1) |
+
+Technical choices made while planning (not discussed in detail, easy to change):
+
+- **Picking** is an optional interface call, "what is at this pixel?". The base answers it with
+  the existing id pass. A CPU ray test was rejected: straight rays are wrong in a
+  non-Euclidean renderer.
+- **Renderer libraries are never unmapped** once loaded. Objects made by plugin code
+  (`shared_ptr` deleters, vtables) may outlive the instance, and `libRay.so` already stays
+  mapped after `dlclose` today (measured).
+- **The engine provides the output texture** and puts it on the window itself, so a renderer
+  never sees the window or framebuffer 0.
+
+## What is wrong today
+
+**The interface asks for too much**
+- `Draw` / `DrawIndexed` are only called by Ray itself; nothing calls `GetDefaultShaderName`
+- `BeginFrame`, `BeginScene`, `RenderScene`, `EndScene`, `EndFrame` are only ever called together
+- Ray ignores the `ClearValue` it gets and fills one of five `RenderStats` fields
+- Each renderer creates the GPU device, the swapchain and vsync itself
+
+**The engine offers too little**
+- Assets upload through `RendererAPI*`, so nothing can reach the GPU without an active renderer,
+  a renderer must upload its own shaders by hand during `Init`, and a swap re-uploads everything
+- Nothing has ever swapped a renderer. `EditorLayer::OnAttach` sets the offscreen viewport and the
+  id pass once, on the first renderer, so a swap would lose both
+- All shaders ship in one `<exe>/Shaders`, so two renderers cannot both have a `PBR.slang`
+- Finding an entity's mesh and material happens in `Ray/Render/RenderGraph.cpp`, so every new
+  renderer would have to rewrite it
+- The app exits when no renderer loads
+
+**Ray leaks out of Ray**
+- `AssetManager.cpp` registers `PBR.ehmaterialtype` and holds a C++ copy of it
+- `ContentBrowserPanel.hpp` creates materials from that template
+- `EntityID.slang` (editor) does `import Ray`
+
+**Build and loading**
+- One renderer per build; the editor does not depend on it, the likely cause of the empty
+  `libRay.so` under `make -j`
+- No version check: a plugin built against an older `RendererAPI.hpp` crashes instead of being refused
+- `Shutdown()` runs again when the loader unloads, also on renderers that never ran `Init`
+
+## Target
+
+```text
+Engine (libEchelon)      scene, assets, GPU device, compute, window output, virtual renderer
+   │  RendererAPI        scene + view + output texture in, picture out; optional extras
+   ├── Renderer plugin on the base   = RendererBase (static lib) + shaders + a little C++   (Ray, Toon)
+   └── Renderer plugin without it    = implements RendererAPI directly                      (compute sample)
+```
+
+```text
+<exe>/Renderers/Ray/
+    libRay.so
+    Shaders/      Ray.slang, PBR.slang, PBR.ehmaterialtype, ...
+    Templates/    pipeline presets, the default material
+```
+
+The interface after phase 2 (names may still move):
+
+```cpp
+struct RenderView { glm::mat4 View, Projection; glm::vec4 ClearColor; };
+
+class RendererAPI {
+    virtual bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) = 0;
+    virtual void Shutdown() = 0;
+    virtual void OnResize(uint32_t width, uint32_t height) = 0;
+    virtual void Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) = 0;
+    virtual RendererInfo GetInfo() const = 0;
+
+    // Optional, with defaults
+    virtual std::optional<uint32_t> Pick(uint32_t x, uint32_t y);        // entity id at a pixel
+    virtual RenderStats GetStats() const;
+    virtual void SetAuxiliaryPipeline(const RenderPipelineDesc& aux);    // extra passes, base only
+    virtual bool ReadTargetPixel(...);
+};
+```
+
+## Phase 1: the engine owns the GPU device
+
+**Goal:** assets reach the GPU without a renderer; a renderer is handed a device instead of
+making one. Nothing looks or behaves differently.
+
+### 1A `refactor/engine-device`
+
+1. `GraphicsAPI` gets `static bool Init()`, `static void Shutdown()`, `static GraphicsAPI* Get()`
+   and `static Ref<Device> GetDevice()` (null before `Init`, so headless tests keep working).
+   `Init` creates the default backend, its loader and the device.
+2. `Application` calls `GraphicsAPI::Init()` after the window and before the renderer. If it
+   fails, startup stops the way a missing renderer does. `Shutdown` runs last, after the renderer,
+   on both the normal and the failed-startup path.
+3. `Asset::UploadGPU(RendererAPI*)` becomes `UploadGPU(Device&)` in `Mesh`, `ShaderAsset` and
+   `TextureAsset`. Those headers stop including `RendererAPI.hpp`.
+4. `AssetManager` uploads through `GraphicsAPI::GetDevice()`. Assets loaded before the window
+   exists (the start scene's) are uploaded once when the device appears. On a renderer change it
+   only bumps the epoch; GPU resources stay.
+5. `RendererAPI::Init(void* windowHandle, …)` becomes `Init(const Ref<Device>&, …)`. `GetDevice`,
+   `SetVSync` and `IsVSync` leave the interface.
+6. VSync belongs to the `Window`. The console command and the editor use it. The renderer service
+   drops its copy, and Ray drops its swapchain.
+7. Ray uses the given device; its internals take a `Device` where they only wanted one from
+   `RendererAPI*`. The "not active during my own Init" upload workaround goes. `Shutdown` also
+   drops the draw list, which kept old pipelines alive.
+8. Tests: an asset uploads with only a device; a renderer change bumps the epoch and keeps GPU
+   resources.
+
+Not in this phase: the frame calls, the offscreen viewport, `Swapchain` itself (unused afterwards,
+but a Vulkan back end will need it).
+
+### 1B `feat/multi-renderer-build`: brought forward from phase 3, build files only
+
+1. `--renderers=Ray,Other` replaces `--renderer=NAME`, like `--graphics-backends`: comma-separated,
+   the first is the runtime default. An entry may be a path to a folder outside the repo.
+2. `RendererProject(name)` in `Dependencies.lua` holds everything a plugin's `premake5.lua`
+   repeats, so a new renderer's build file is one or two lines. Ray uses it.
+3. The app depends on every renderer, so `make -j` cannot copy a half-written library. All renderer
+   libraries are copied next to the app; shaders and presets still come from the default one until
+   phase 3.
+4. Plugins build with `-fno-gnu-unique` (GCC). Otherwise inline statics of two plugins merge
+   into one process-wide object, even with `RTLD_LOCAL`.
+
+### 1C `fix/plugin-loader`
+
+1. `ECHELON_RENDERER_ABI_VERSION` in `RendererAPI.hpp`, raised on any interface change. The loader
+   reads the plugin's version **before** creating anything, and refuses a mismatch with a clear message.
+2. `ECHELON_EXPORT_RENDERER(Class)` emits all exports; `RayExports.cpp` becomes one line.
+3. `Shutdown()` is called only by whoever ran a successful `Init`, not by the loader.
+4. Libraries are never unmapped (`RTLD_NODELETE`; no `FreeLibrary` once an instance was created).
+5. A failed load logs the system's reason (`dlerror` / `GetLastError`).
+
+**1B.4 and 1C.4 go together:** without the unique symbols `dlclose` would start unmapping for real.
+
+**Phase 1 is done when**
+- Debug, Release and Dist build; all tests pass; `make -j` gives a working `libRay.so`
+- The default scene looks the same as before, compared by screenshot, with no new log errors
+- Hot reload of a shader, a material and a texture still works; so do picking, `vsync` and Play/Stop
+- The user has tested `pre-dev`
+
+## Phase 2: a small interface and a virtual renderer
+
+**Goal:** the interface above, and an engine that runs with no plugin.
+
+1. One `Render(scene, view, output)` replaces the five frame calls. `Draw`, `DrawIndexed`,
+   `GetDefaultShaderName`, `ClearValue` and the empty stats fields go.
+2. The engine owns the output texture (`Color | Storage | Sampled`, so a compute renderer can write
+   it) and shows it on the window. The editor turns that off and draws the texture in its viewport.
+   `SetViewportTarget`, `GetViewportTexture` and the framebuffer 0 special case in `ImGuiManager` go.
+   Ray's `$backbuffer` becomes the given texture.
+3. `Pick(x, y)` with a "not supported" default; the editor's viewport uses it. Ray answers from
+   the id pass, which moves out of the editor together with `EntityID.slang`.
+4. The virtual renderer lives in the engine and clears the output. It becomes active when a plugin
+   is missing, refused, or fails to start, and that is logged as an error. ImGui starts from
+   the device, not from a renderer.
+5. Mesh and material lookup (handle, then source, once per epoch) moves from Ray's `RenderGraph`
+   to the engine, next to the components.
+
+Order: 1 → 2 → 3 on one branch (same files); 4 and 5 can run beside it.
+
+**Done when** the editor and a standalone app run with and without `libRay.so`, and Ray looks the same.
+
+## Phase 3: folders, several renderers, switching
+
+**Goal:** install a renderer by dropping in a folder; switch without restarting.
+
+1. Layout `<exe>/Renderers/<Name>/`, found by scanning. A bare or `shader:` name resolves in the
+   **active** renderer's folder. Places to change: `AssetManager::GetHandle` and
+   `ResolveAssetFile`, the `ShaderImporter` search path, `RayRenderer::LoadShaderAsset`,
+   `ProjectManager` presets, premake copies, the `clean` action.
+2. `ResolveAssetFile` stays as strict as it is (security-tested): the project's `Assets` and
+   the renderer folders, nothing else.
+3. The shader folder is set **before** the new renderer's `Init` (which loads shaders), and set
+   back if it fails and the old one returns.
+4. A switch is queued and applied at the top of the next frame. The console and menus run in the
+   middle of an ImGui frame that already refers to the old texture.
+5. The editor applies its settings through `AddChangeListener`, so they survive every switch.
+6. `renderer` lists, `renderer <name>` switches; an editor menu does the same.
+7. `.ehproj` stores the renderer; the New Project dialog asks for it. Missing in older projects
+   means the build default; not installed means the virtual renderer and an error.
+8. `PBR.ehmaterialtype`, its C++ copy and `DefaultMaterial` leave the engine. *New Material* starts
+   from the active renderer's default material. Existing projects must keep loading unchanged.
+9. A material whose shader does not belong to the active renderer draws pink, with one log line.
+
+Order: 1–3 first; then 4–6, 7 and 8–9 can run side by side.
+
+**Done when** switching back and forth ten times keeps viewport, picking, icons and vsync, logs no
+GL errors, and `/proc/<pid>/maps` shows exactly one `libEchelon.so`.
+
+## Phase 4: split Ray into the base and Ray
+
+**Goal:** writing an everyday renderer means writing only what is different.
+
+1. New `RendererBase/`, a static library linked into each plugin that wants it: pass graph runtime,
+   draw list, material cache, fullscreen and compute passes, id pass, `import Base` (frame, object,
+   lights).
+2. Overridable steps, only the ones Ray and the toon sample really need: extra shader inputs, work
+   before the pass graph (shadows), extra per-frame data.
+3. Ray keeps PBR, shadows, IBL, bloom and tonemap. `Ray.slang` re-exports `Base`, so project shaders
+   with `import Ray` keep compiling.
+
+This is the riskiest phase: Ray's code is the most tangled here. It moves in small steps, each
+compared by screenshot.
+
+**Done when** Ray looks the same and the base has no PBR, shadow or IBL code.
+
+## Phase 5: compute without a renderer
+
+**Goal:** particles, physics or terrain can use compute shaders with no renderer involved.
+
+1. An engine helper: load a `.slang` compute shader, bind buffers and textures, dispatch, read back.
+   Ray's compute passes use the same code.
+2. A shader that needs renderer inputs is refused with a clear message.
+3. GPU buffer readback, if the back end lacks it. Memory barriers belong to the helper.
+
+Limit: OpenGL gets its context from the window, so this needs a window even with the virtual renderer.
+
+**Done when** a test program fills a buffer on the GPU and reads the right numbers back with the
+virtual renderer active.
+
+## Phase 6: two sample renderers and the guide
+
+1. **Toon** on the base, and a **compute-only** renderer without it. They prove the boundary
+   and are the folders to copy.
+2. User Guide page "Writing a renderer"; update the architecture map and the pages that describe
+   today's interface.
+
+**Done when** each sample builds from its own folder outside the repo, and the three renderers can be
+switched freely.
+
+## After this
+
+MAT-1 (emissive materials), then REN-1 (emissive surfaces light nearby objects).
+
+## How we work
+
+- One branch per part, off `pre-dev`, in its own worktree. Implementer → separate tester → commit → merge
+  into `pre-dev`. The user tests `pre-dev`, then merges to `dev`.
+- Builds and editor runs go through the guard script, one at a time.
+- Before each phase: baseline screenshots. After each merge: compare.
+- After each phase: a report to the user, and this page updated.
+
+## Not planned
+
+Live reload, shared or converted materials, a stable C ABI (plugins must be built with the same
+compiler and engine version), running without any window.
