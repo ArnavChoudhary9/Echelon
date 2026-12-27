@@ -88,14 +88,16 @@ end
 -- glob patterns to real files now; the emitted copy commands use %{wks.location}
 -- (also the repo root) so paths resolve again at build time.
 
--- Copy every file matching `pattern` (repo-root-relative) into `destDir`.
+-- Copy every file matching `pattern` (repo-root-relative or absolute) into `destDir`.
 -- Creates destDir first. Returns the number of files matched.
 function CopyGlob(pattern, destDir)
-    local files = os.matchfiles(_MAIN_SCRIPT_DIR .. "/" .. pattern)
+    local files = os.matchfiles(path.join(_MAIN_SCRIPT_DIR, pattern))
     local cmds = { "{MKDIR} " .. destDir }
     for _, f in ipairs(files) do
-        local rel = path.getrelative(_MAIN_SCRIPT_DIR, f)
-        table.insert(cmds, "{COPYFILE} %{wks.location}/" .. rel .. " " .. destDir)
+        local src = path.getrelative(_MAIN_SCRIPT_DIR, f)
+        -- getrelative returns an absolute path when the two share no parent folder.
+        if not path.isabsolute(src) then src = "%{wks.location}/" .. src end
+        table.insert(cmds, "{COPYFILE} " .. src .. " " .. destDir)
     end
     postbuildcommands(cmds)
     return #files
@@ -110,12 +112,72 @@ function SlangRuntimeCopy(destDir)
     end
 end
 
--- Copy shader assets (*.slang + *.ehmaterialtype) from each `dir` (repo-root-relative)
+-- Copy shader assets (*.slang + *.ehmaterialtype) from each `dir` (repo-root-relative or absolute)
 -- into <destDir>/Shaders. e.g. CopyShaders(dest, "Ray/Shaders", "EchelonEditor/Shaders")
 function CopyShaders(destDir, ...)
     local shaderDir = destDir .. "/Shaders"
     for _, dir in ipairs({...}) do
         CopyGlob(dir .. "/*.slang", shaderDir)
         CopyGlob(dir .. "/*.ehmaterialtype", shaderDir)
+    end
+end
+
+-- ============================================================
+-- Renderer plugins
+-- ============================================================
+-- `renderers` ({ name, dir } per --renderers entry, first = default) comes from root premake5.lua.
+
+-- Declare a renderer plugin: call it from <name>/premake5.lua. That folder may be outside the
+-- repo; output still goes to this repo's bin/ and bin-int/. The project stays active, so the
+-- plugin can add its own settings after the call.
+function RendererProject(name)
+    if path.getname(_SCRIPT_DIR) ~= name then
+        error("RendererProject(\"" .. name .. "\") in " .. _SCRIPT_DIR ..
+              ": the name must match the folder name", 0)
+    end
+
+    project(name)
+        location "."
+        kind "SharedLib"
+
+        targetname(name)   -- the engine loads the library by this name
+        targetdir ("%{wks.location}/bin/" .. outputdir .. "/" .. name)
+        objdir ("%{wks.location}/bin-int/" .. outputdir .. "/" .. name)
+
+        files { "**.h", "**.hpp", "**.cpp" }
+
+        -- "." lets the plugin's own headers be included by subfolder (Render/RenderGraph.hpp).
+        includedirs { "%{wks.location}", "%{wks.location}/Echelon", "." }
+        UseDeps("glm", "spdlog", "yaml", "entt", "uuid")   -- used by the engine's headers
+
+        -- Only the engine: the OpenGL backend and glad live inside libEchelon.
+        links { "Echelon" }
+
+        filter "system:windows"
+            defines { "YAML_CPP_STATIC_DEFINE" }
+
+        -- GCC marks inline statics "unique": one object process-wide, even with RTLD_LOCAL, so
+        -- two plugins would share them. Clang never does, and rejects the flag.
+        filter { "system:linux", "toolset:gcc*" }
+            buildoptions { "-fno-gnu-unique" }
+
+        filter {}
+end
+
+-- For the application project: build every selected renderer first, copy their libraries into
+-- `destDir`, and make the first one the runtime default.
+function UseRenderers(destDir)
+    defines { "ECHELON_DEFAULT_RENDERER=\"" .. defaultRenderer .. "\"" }
+
+    for _, r in ipairs(renderers) do
+        dependson { r.name }   -- without it, make -j can copy a half-written library
+        local built = "{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/" .. r.name .. "/"
+        filter "system:windows"
+            postbuildcommands { built .. r.name .. ".dll " .. destDir }
+        filter "system:linux"
+            postbuildcommands { built .. "lib" .. r.name .. ".so " .. destDir }
+        filter "system:macosx"
+            postbuildcommands { built .. "lib" .. r.name .. ".dylib " .. destDir }
+        filter {}
     end
 end

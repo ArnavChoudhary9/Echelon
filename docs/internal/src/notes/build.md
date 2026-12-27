@@ -25,12 +25,29 @@ ImGui must exist exactly once, in libEchelon:
   a second `GImGui` and break the UI.
 - The submodule must be on the `docking` branch (pinned in `.gitmodules`).
 
-## The `make -j` race: a zero-byte `libRay.so`
+## Renderer plugins
 
-The editor's post-build copies `libRay.so` next to the executable. Under
-`make -j` it can run while Ray is still linking, which ships a 0-byte library
-→ "Failed to load DLL" / PANIC at startup. Build serially (the scripts do), or
-re-copy `bin/<cfg>/Ray/libRay.so` by hand.
+`--renderers=A,B` fills the global `renderers` list (`name`, absolute `dir`; the
+first is the runtime default). Two helpers in `Dependencies.lua` use it:
+
+- `RendererProject(name)` is a plugin's whole `premake5.lua`. The folder may be
+  outside the repo: only its `Makefile` is written there, output goes to our `bin/`.
+- `UseRenderers(destDir)` is what an application calls. It **depends on** every
+  plugin, copies their libraries and defines `ECHELON_DEFAULT_RENDERER`. Without
+  the dependency, `make -j` could copy `libRay.so` while Ray was still linking: a
+  0-byte library and a PANIC at startup.
+
+Things to know:
+
+- Builds made before 2026-12-27 need `make -C Ray config=<cfg> clean` once, or Ray's
+  objects keep the old compiler flags.
+- Post-build copies run only when the application **links**. After changing only a
+  plugin or a shader, the copy next to the editor is stale until the next link.
+- Objects don't depend on the Makefile, so a changed `--renderers` needs
+  `make -C EchelonEditor config=<cfg> clean` before `make`.
+- Plugins build with `-fno-gnu-unique`. GCC marks inline statics and template
+  statics "unique", which merges them across plugins even with `RTLD_LOCAL` and
+  keeps a library mapped after `dlclose`. Clang has neither the problem nor the flag.
 
 ## Post-build copies are glob-driven
 
@@ -56,7 +73,7 @@ The console registry and `LogBuffer` stay in; see
 The log macros record `__FILE__`, which the Console shows as `file:line`. The
 `-fmacro-prefix-map` options in the root `premake5.lua` rewrite it to
 `Echelon/Scene/Scene.cpp` style. The **last** matching map wins, so their order
-matters; the final `/=/` one leaves absolute (system header) paths alone. The
+matters; `/=/` leaves absolute (system header) paths alone. The
 flag is GCC/Clang only and is filtered to the gmake actions, so Visual Studio
 builds record the full, untrimmed path.
 

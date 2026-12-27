@@ -10,11 +10,11 @@ editor opens at. On a smaller screen, maximize the editor window, drag
 the panel splitters, or delete `imgui.ini` next to the executable to reset the
 layout.
 
-### "Failed to load DLL" / renderer fails to load at startup
+### The renderer fails to load at startup
 
-The renderer library next to the editor may be incomplete. This happens if
-`make -j` copies `libRay.so` while it's still being linked. Rebuild without
-`-j` (the build scripts do this), or copy
+The renderer library next to the editor may be missing or out of date, for
+example after an interrupted build. The log line after `[RendererLoader]` says why. Clean the editor
+(`make -C EchelonEditor config=debug clean`) and rebuild, or copy
 `bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/` by hand.
 
 ### Everything is black on an NVIDIA GPU, but works on AMD/Intel

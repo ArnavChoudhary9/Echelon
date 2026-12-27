@@ -14,19 +14,19 @@ EchelonEditor  ──links──▶  Echelon (libEchelon.so / .dll / .dylib)
                            RayRenderer (engine GraphicsAPI → OpenGL)
 ```
 
-The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. Additional renderers can be loaded, unloaded, and hot-swapped at runtime; only the active renderer is initialized at any time. After building, the post-build step copies the engine and the selected renderer next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
+The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. Additional renderers can be loaded, unloaded, and hot-swapped at runtime; only the active renderer is initialized at any time. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
 
-### Selecting the default renderer
+### Selecting renderers
 
-`Ray` is the default. To build/ship a different renderer as the default (and omit Ray from the package), put it in a top-level folder named after it (with its own `premake5.lua` whose `targetname` equals the folder name, exporting `CreateRenderer`/`DestroyRenderer`), then generate with:
+`Ray` is built by default. `--renderers` takes a comma-separated list of renderer folders to build and ship; the first is the runtime default. An entry is a top-level folder name or a path to a folder outside the repo, whose `premake5.lua` calls `RendererProject("<folder name>")`:
 
 ```bash
 python3 scripts/setup.py            # fetch Slang once (build scripts do this for you)
-Vendor/premake5 gmake --renderer=MyRenderer
+Vendor/premake5 gmake --renderers=Ray,../MyRenderers/Toon
 make config=release
 ```
 
-The chosen name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`) and only that library is compiled and copied. If the renderer library is missing or incompatible at runtime, the engine logs an error and falls back to the last working renderer.
+The first name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`), and only the listed libraries are compiled and copied. See [configurations.md](docs/guide/src/shipping/configurations.md#using-a-different-renderer) for writing one. If the renderer library is missing or incompatible at runtime, the engine logs an error and falls back to the last working renderer.
 
 ## Getting the source
 
@@ -135,13 +135,13 @@ bin/<config>-<os>-x86_64/
 │   └── imgui.ini              default layout (seeded only if absent)
 ├── Echelon/
 │   └── libEchelon.so
-└── Ray/                       (or <renderer> when built with --renderer=<name>)
+└── Ray/                       (one folder per renderer in --renderers)
     └── libRay.so
 ```
 
 The post-build copy ensures the editor finds the shared libraries, shaders, and Slang runtime
 without any environment variable changes. The copy logic lives in reusable helpers in
-`Dependencies.lua` (`SlangRuntimeCopy`, `CopyShaders`, `CopyGlob`), so it is not duplicated
+`Dependencies.lua` (`SlangRuntimeCopy`, `CopyShaders`, `CopyGlob`, `UseRenderers`), so it is not duplicated
 per platform and picks up new files by glob.
 
 ## Documentation
