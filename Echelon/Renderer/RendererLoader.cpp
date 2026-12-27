@@ -1,6 +1,7 @@
 #include "RendererLoader.hpp"
 #include "Core/Log.hpp"
 
+#include <algorithm>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -43,15 +44,32 @@ namespace Echelon {
 #endif
     }
 
+    fs::path RendererLoader::RenderersDir() {
+        return ExecutableDir() / "Renderers";
+    }
+
+    std::vector<std::string> RendererLoader::InstalledRenderers() {
+        std::vector<std::string> names;
+        std::error_code ec;
+        for (fs::directory_iterator it(RenderersDir(), ec), end; !ec && it != end; it.increment(ec)) {
+            std::string name = it->path().filename().string();
+            std::error_code missing;
+            if (fs::is_regular_file(ResolveLibraryPath(name), missing))
+                names.push_back(std::move(name));
+        }
+        std::sort(names.begin(), names.end());
+        return names;
+    }
+
     fs::path RendererLoader::ResolveLibraryPath(const std::string& baseName) {
         // Build an absolute path so dlopen treats it as a path (contains '/')
         // and skips the system library search entirely.
 #if defined(_WIN32) || defined(_WIN64)
-        return ExecutableDir() / (baseName + ".dll");
+        return RenderersDir() / baseName / (baseName + ".dll");
 #elif defined(__APPLE__)
-        return ExecutableDir() / ("lib" + baseName + ".dylib");
+        return RenderersDir() / baseName / ("lib" + baseName + ".dylib");
 #else
-        return ExecutableDir() / ("lib" + baseName + ".so");
+        return RenderersDir() / baseName / ("lib" + baseName + ".so");
 #endif
     }
 

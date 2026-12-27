@@ -25,13 +25,23 @@ namespace Echelon {
     // Engine lifecycle
     // ------------------------------------------------------------------
 
-    void Renderer::Init(Window& window, const std::string& name) {
+    void Renderer::Select(const std::string& name) {
+        m_Name = name;
+        m_Folder.clear();
+        for (const std::string& installed : RendererLoader::InstalledRenderers())
+            if (installed == name)
+                m_Folder = RendererLoader::RenderersDir() / installed;
+    }
+
+    void Renderer::Init(Window& window) {
         OnResize(window.GetWidth(), window.GetHeight());
 
-        const fs::path library = RendererLoader::ResolveLibraryPath(name);
-        std::string    reason;
+        fs::path    where = RendererLoader::RenderersDir();   // the library, once there is one
+        std::string reason;
         try {
-            if (!m_Loader.Load(library))
+            if (m_Folder.empty())
+                reason = "it is not installed";
+            else if (where = RendererLoader::ResolveLibraryPath(m_Name); !m_Loader.Load(where))
                 reason = m_Loader.GetError();
             else if (m_Loader->Init(GraphicsAPI::GetDevice())) {
                 m_Active = m_Loader.Get();
@@ -45,7 +55,7 @@ namespace Echelon {
         }
 
         m_Loader.Unload();   // no Shutdown(): its Init() did not succeed
-        m_Problem = "Could not use renderer '" + name + "': " + reason + " (" + library.string() + ")";
+        m_Problem = "Could not use renderer '" + m_Name + "': " + reason + " (" + where.string() + ")";
         m_Virtual = CreateScope<VirtualRenderer>();
         m_Virtual->Init(GraphicsAPI::GetDevice());
         m_Active  = m_Virtual.get();
@@ -59,6 +69,8 @@ namespace Echelon {
         m_Loader.Unload();
         m_Problem.clear();
         m_Output  = nullptr;
+        m_Name.clear();
+        m_Folder.clear();
     }
 
     // ------------------------------------------------------------------

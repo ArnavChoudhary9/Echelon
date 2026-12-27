@@ -17,7 +17,7 @@ RenderPipeline:
 
     # 2) Bloom — RENDERER-INTERNAL compute pass: bright-pass + blur of `hdr` into `bloom`.
     #    `Bloom.slang` is a bare name → resolved to the Ray renderer's shipped shader at
-    #    <exe>/Shaders/Bloom.slang, not a project asset.
+    #    <exe>/Renderers/Ray/Shaders/Bloom.slang, not a project asset.
     - name: bloom
       type: compute
       shader: Bloom.slang

@@ -1,5 +1,5 @@
-// PBR.slang — the built-in RENDERER standard material shader (ships next to the
-// executable, referenced as `shader:PBR.slang`). Physically based metallic-roughness
+// PBR.slang — the built-in RENDERER standard material shader (ships in Ray's
+// Shaders/ folder, referenced as `shader:PBR.slang`). Physically based metallic-roughness
 // shading: Cook-Torrance direct lighting over g_Lights (with range attenuation + spot
 // cones + per-type shadow maps) and image-based ambient (irradiance + prefiltered
 // specular + BRDF LUT). Outputs LINEAR HDR — the pipeline tonemaps at the end.

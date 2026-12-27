@@ -41,8 +41,8 @@ Pass these when generating project files (`Vendor/premake5 gmake ...`):
 After changing options, or after adding or removing source files, re-run
 premake before `make`. `make` doesn't notice changed options by itself: after
 changing `--renderers`, also clean the application (for example
-`make -C EchelonEditor config=release clean`; your projects stay). The library of
-a renderer you removed from the list stays in the output folder: delete it before
+`make -C EchelonEditor config=release clean`; your projects stay). A renderer you
+removed from the list stays installed: delete its folder in `Renderers/` before
 shipping.
 
 ## Using a different renderer
@@ -61,9 +61,12 @@ Vendor/premake5 gmake --renderers=Ray,../Renderers/Toon   # a folder outside it
 make config=release
 ```
 
-Every listed renderer is compiled and copied next to the application, and the
-first one is loaded at startup. Built-in shaders and pipeline presets are copied
-from the first one only. A renderer can't be changed while the application runs.
+Every listed renderer is compiled and installed into its own folder next to the
+application, `Renderers/<Name>/`, holding its library, `Shaders/` and
+`Templates/`. The first one is loaded at startup. A folder of that shape dropped
+into `Renderers/` counts as installed. After editing only a renderer's code or
+shaders, `make` updates the installed copy. A renderer can't be changed while the
+application runs.
 If it fails to load, the engine logs an error and runs without one: nothing is
 drawn, and the editor's Viewport shows the reason.
 

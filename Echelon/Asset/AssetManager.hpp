@@ -134,7 +134,7 @@ namespace Echelon {
          *
          * Scenes and materials may come from someone else, so a path must name a regular file
          * with a known importer that, after resolving ".." and symlinks, is inside the project's
-         * Assets/ or <exe>/Shaders. Scenes follow Project::IsScenePathAllowed().
+         * Assets/ or the selected renderer's Shaders/. Scenes follow Project::IsScenePathAllowed().
          */
         fs::path ResolveAssetFile(const fs::path& path) const;
 

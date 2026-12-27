@@ -1,6 +1,6 @@
 #include "Asset/Importers/Shader/ShaderImporter.hpp"
 #include "Asset/Shader/ShaderAsset.hpp"
-#include "Renderer/RendererLoader.hpp"   // ExecutableDir() — engine shader include dir
+#include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Core/Log.hpp"
 
 #include <slang.h>
@@ -196,10 +196,10 @@ namespace Echelon {
             target.profile = global->findProfile("spirv_1_5");
 
             // Search paths: the shader's own directory + the shader-include directory
-            // (<exe>/Shaders), where the renderer ships its shared modules (e.g. Ray.slang)
+            // (the selected renderer's Shaders/), where it ships its shared modules (e.g. Ray.slang)
             // — so any shader anywhere can `import` them (the shared constant system).
             const std::string dir       = ctx.GetPath().parent_path().string();
-            const std::string engineDir = (RendererLoader::ExecutableDir() / "Shaders").string();
+            const std::string engineDir = Renderer::Get().GetFile("Shaders").string();
 
             std::vector<const char*> searchPaths;
             if (!dir.empty())       searchPaths.push_back(dir.c_str());

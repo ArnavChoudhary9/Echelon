@@ -59,8 +59,7 @@ namespace Echelon {
         // ---- Create the GPU device, then load + initialise the renderer ----
         // Done here (after the window exists) so both are ready before any layer's
         // OnAttach runs. The start scene's assets were loaded without a device, so upload
-        // them first. The default plugin name is renderer-agnostic and comes from the
-        // application config (build-time ECHELON_DEFAULT_RENDERER).
+        // them first. The renderer was selected in InitializeProject.
         if (m_Window)
         {
             if (!GraphicsAPI::Init()) {
@@ -77,7 +76,7 @@ namespace Echelon {
             }
 
             AssetManager::Get().UploadLoaded(*GraphicsAPI::GetDevice());
-            Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer);
+            Renderer::Get().Init(*m_Window);
             // m_Logger, because the ECHELON_LOG macros are compiled out in Dist.
             if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
                 m_Logger.Error("{}", problem);
@@ -233,6 +232,11 @@ namespace Echelon {
             projectPath = m_Config.Args.GetArg(1);
 
         m_Project = Project::LoadOrCreate(projectPath);
+
+        // The one place that picks this run's renderer: before the start scene, whose shaders
+        // and templates are looked up in that renderer's folder.
+        Renderer::Get().Select(m_Config.DefaultRenderer);
+
         if (!m_Project) {
             m_Logger.Error("Could not open or create a project at {}; nothing can be saved.", projectPath.string());
             return;

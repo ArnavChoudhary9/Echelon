@@ -127,7 +127,13 @@ an engine restart.
 ## Shader name resolution order
 
 `RayRenderer::LoadShaderAsset(name)`: a bare name that exists in
-`<exe>/Shaders/` → built-in. Otherwise `AssetManager::GetHandle(name)`:
-primitive name → `shader:` prefix (= `<exe>/Shaders/`) → path relative to the
+the selected renderer's `Shaders/` → built-in. Otherwise `AssetManager::GetHandle(name)`:
+primitive name → `shader:` prefix (= that `Shaders/`) → path relative to the
 project's `Assets/` → absolute path. The file must end up inside `Assets/` or
-`<exe>/Shaders/` (`AssetManager::ResolveAssetFile`).
+the selected renderer's `Shaders/` (`AssetManager::ResolveAssetFile`).
+
+The renderer is selected (`Renderer::Select`, in `Application::InitializeProject`)
+before the start scene loads, and loaded later (`Renderer::Init`).
+`Renderer::GetFile` is the only way into its folder
+(`<exe>/Renderers/<Name>/`): it is empty when the renderer is not installed, so
+nothing falls back to the working directory.

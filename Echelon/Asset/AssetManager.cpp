@@ -18,7 +18,7 @@
 
 #include "GraphicsAPI/Device.hpp"
 #include "GraphicsAPI/GraphicsAPI.hpp"
-#include "Renderer/RendererLoader.hpp"   // ExecutableDir() for the built-in shader path
+#include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Project/Project.hpp"
 #include "Core/Log.hpp"
 
@@ -50,7 +50,7 @@ namespace Echelon {
     }
 
     // Built-in PBR template (the standard BRDF). Loaded from the `.ehmaterialtype` file
-    // shipped beside the executable so the file is the single source of truth; the code
+    // shipped with the selected renderer so the file is the single source of truth; the code
     // fallback below only runs if that file is missing (keeps the engine self-sufficient).
     static Ref<MaterialTemplate> BuildPbrTemplateFallback() {
         auto t = CreateRef<MaterialTemplate>();
@@ -76,14 +76,14 @@ namespace Echelon {
 
     static Ref<MaterialTemplate> LoadOrBuildPbrTemplate() {
         std::error_code ec;
-        fs::path p = RendererLoader::ExecutableDir() / "Shaders" / "PBR.ehmaterialtype";
+        fs::path p = Renderer::Get().GetFile("Shaders/PBR.ehmaterialtype");
         if (fs::exists(p, ec)) {
             MaterialTemplateImporter imp;
             auto res = imp.Import(ImportContext(p));
             if (res.IsSuccess())
                 if (auto t = res.GetAs<MaterialTemplate>()) return t;
         }
-        ECHELON_LOG_WARN("[Asset] Built-in PBR.ehmaterialtype not found beside the executable — using code fallback.");
+        ECHELON_LOG_WARN("[Asset] Built-in PBR.ehmaterialtype not found in the renderer's folder — using code fallback.");
         return BuildPbrTemplateFallback();
     }
 
@@ -228,14 +228,14 @@ namespace Echelon {
         if (pit != m_PrimitiveHandles.end())
             return pit->second;
 
-        // 2) "shader:" prefix → renderer shader, resolved against <exe>/Shaders/.
+        // 2) "shader:" prefix → renderer shader, resolved against the renderer's Shaders/ folder.
         //    Use this in material files to reference renderer-owned shaders without
         //    coupling them to the project's Assets directory.
         // 3) File path (relative → anchored to the project's Assets dir; absolute → as-is).
         constexpr std::string_view kShaderPrefix = "shader:";
         fs::path path(source);
         if (source.compare(0, kShaderPrefix.size(), kShaderPrefix) == 0) {
-            path = RendererLoader::ExecutableDir() / "Shaders" / source.substr(kShaderPrefix.size());
+            path = Renderer::Get().GetFile(fs::path("Shaders") / source.substr(kShaderPrefix.size()));
         } else if (!path.is_absolute()) {
             if (auto project = Project::GetActive())
                 path = project->GetAssetsDirectory() / path;
@@ -255,7 +255,7 @@ namespace Echelon {
         if (m_ImportersByExt.find(ext) == m_ImportersByExt.end()) return {};
 
         std::error_code ec;
-        const fs::path shaders = fs::canonical(RendererLoader::ExecutableDir() / "Shaders", ec);
+        const fs::path shaders = fs::canonical(Renderer::Get().GetFile("Shaders"), ec);
         fs::path root, assets;
         const auto project = Project::GetActive();
         if (project) {

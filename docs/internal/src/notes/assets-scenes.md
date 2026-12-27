@@ -10,7 +10,7 @@ load, so scenes that store handles resolve without a path import first.
 
 `ResolveAssetFile` decides which files may be loaded or get a `.meta`: regular
 files with a known importer whose canonical path is inside `Assets/` or
-`<exe>/Shaders/`. Scenes may be anywhere in the project, because
+the selected renderer's `Shaders/`. Scenes may be anywhere in the project, because
 `Project::OpenScene` passes absolute `Scenes/` paths through `GetHandle`.
 The registry is keyed by canonical path.
 

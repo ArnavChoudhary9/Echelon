@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "FakeWindow.hpp"
+#include "TempRenderer.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Asset/Mesh/Primitives.hpp"
@@ -43,20 +44,23 @@ namespace {
         int                  Uploads = 0;
     };
 
-    /** @brief Renderer::Init() without a device; the service is process-wide, so always shut it down. */
+    /** @brief Select + Init() without a device; the service is process-wide, so always shut it down. */
     struct RunningRenderer {
         FakeWindow Window;
-        explicit RunningRenderer(const std::string& name) { Renderer::Get().Init(Window, name); }
+        explicit RunningRenderer(const std::string& name) {
+            Renderer::Get().Select(name);
+            Renderer::Get().Init(Window);
+        }
         ~RunningRenderer() { Renderer::Get().Shutdown(); }
     };
 
-    /** @brief The virtual renderer runs, and the reason names the renderer and its library. */
-    void CheckVirtual(const std::string& name) {
+    /** @brief The virtual renderer runs, and the reason names the renderer and `where` it looked. */
+    void CheckVirtual(const std::string& name, const fs::path& where) {
         auto& renderer = Renderer::Get();
         REQUIRE(renderer.GetActive());
         CHECK(dynamic_cast<VirtualRenderer*>(renderer.GetActive()));
         CHECK(renderer.GetProblem().find("'" + name + "'") != std::string::npos);
-        CHECK(renderer.GetProblem().find(RendererLoader::ResolveLibraryPath(name).string()) != std::string::npos);
+        CHECK(renderer.GetProblem().find(where.string()) != std::string::npos);
     }
 
 } // namespace
@@ -80,11 +84,11 @@ TEST_CASE("Renderer: before Init, every call is harmless") {
     renderer.Render(nullptr, {});
 }
 
-TEST_CASE("Renderer: a missing library gives the virtual renderer and a reason") {
+TEST_CASE("Renderer: a renderer that is not installed gives the virtual renderer and a reason") {
     auto& renderer = Renderer::Get();
     {
         RunningRenderer running("MissingTestRenderer");
-        CheckVirtual("MissingTestRenderer");
+        CheckVirtual("MissingTestRenderer", RendererLoader::RenderersDir());
         CHECK(renderer->Pick(0, 0) == std::nullopt);   // so a click keeps the selection
 
         // The Inspector shows what is resolved, whoever draws.
@@ -103,35 +107,59 @@ TEST_CASE("Renderer: a missing library gives the virtual renderer and a reason")
     }   // shuts down again
 
     RunningRenderer again("MissingTestRenderer");
-    CheckVirtual("MissingTestRenderer");
+    CheckVirtual("MissingTestRenderer", RendererLoader::RenderersDir());
 }
 
 TEST_CASE("Renderer: a refused library gives the virtual renderer and the loader's reason") {
-    // A name only resolves next to the executable. A link, because a copy would be a second engine.
-    const fs::path link   = RendererLoader::ResolveLibraryPath("RefusedTestRenderer");
     const fs::path engine = RendererLoader::ResolveLibraryPath("Echelon").filename();
-    struct Remove { const fs::path& File; ~Remove() { std::error_code ec; fs::remove(File, ec); } } remove{ link };
-    fs::remove(link);
-    fs::create_symlink(RendererLoader::ExecutableDir().parent_path() / "Echelon" / engine, link);
+    TempRenderer   plugin("RefusedTestRenderer", RendererLoader::ExecutableDir().parent_path() / "Echelon" / engine);
 
     RunningRenderer running("RefusedTestRenderer");
-    CheckVirtual("RefusedTestRenderer");
+    CheckVirtual("RefusedTestRenderer", RendererLoader::ResolveLibraryPath("RefusedTestRenderer"));
     CHECK(Renderer::Get().GetProblem().find("missing 'CreateRenderer' export") != std::string::npos);
 }
 
 TEST_CASE("Renderer: a plugin whose Init fails gives the virtual renderer") {
     // Ray itself: without a graphics device, as here, its Init returns false.
-    const fs::path link = RendererLoader::ResolveLibraryPath("FailingTestRenderer");
-    const fs::path ray  = RendererLoader::ExecutableDir().parent_path() / "Ray" /
-                          RendererLoader::ResolveLibraryPath("Ray").filename();
+    const fs::path ray = RendererLoader::ExecutableDir().parent_path() / "Ray" /
+                         RendererLoader::ResolveLibraryPath("Ray").filename();
     if (!fs::exists(ray)) { MESSAGE("skipped: Ray is not built"); return; }
-    struct Remove { const fs::path& File; ~Remove() { std::error_code ec; fs::remove(File, ec); } } remove{ link };
-    fs::remove(link);
-    fs::create_symlink(ray, link);
+    TempRenderer plugin("FailingTestRenderer", ray);
 
     RunningRenderer running("FailingTestRenderer");
-    CheckVirtual("FailingTestRenderer");
+    CheckVirtual("FailingTestRenderer", RendererLoader::ResolveLibraryPath("FailingTestRenderer"));
     CHECK(Renderer::Get().GetProblem().find("initialization failed") != std::string::npos);
+}
+
+TEST_CASE("Renderer: installed renderers are the folders that hold their library") {
+    const auto installed = [](const std::string& name) {
+        const auto names = RendererLoader::InstalledRenderers();
+        return std::find(names.begin(), names.end(), name) != names.end();
+    };
+
+    TempRenderer good("ScanTestRenderer");
+    TempRenderer empty("EmptyTestRenderer");
+    fs::remove(RendererLoader::ResolveLibraryPath("EmptyTestRenderer"));
+    std::ofstream(RendererLoader::RenderersDir() / "StrayTestFile") << "x";
+
+    CHECK(installed("ScanTestRenderer"));
+    CHECK_FALSE(installed("EmptyTestRenderer"));
+    CHECK_FALSE(installed("StrayTestFile"));
+    fs::remove(RendererLoader::RenderersDir() / "StrayTestFile");
+
+    auto& renderer = Renderer::Get();
+    renderer.Select("ScanTestRenderer");
+    CHECK(renderer.GetFile("Shaders") == good.Folder() / "Shaders");
+    for (const std::string& name : {
+             std::string(), std::string("."), std::string(".."), std::string("EmptyTestRenderer"),
+             std::string("../Renderers/ScanTestRenderer"), std::string("ScanTestRenderer/"),
+             good.Folder().string() }) {
+        CAPTURE(name);
+        renderer.Select("ScanTestRenderer");
+        renderer.Select(name);
+        CHECK(renderer.GetFile("Shaders").empty());
+    }
+    renderer.Shutdown();
 }
 
 TEST_CASE("VirtualRenderer: fills the output with the clear colour, once per change") {
