@@ -136,7 +136,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phase 1 is on `pre-dev`, waiting for the user's test; phase 2 is next
+- **ARCH-2 renderer boundary:** phase 1 is on `pre-dev`, waiting for the user's test; phase 2: `refactor/render-interface`, `refactor/asset-resolve`, then `feat/virtual-renderer`
 
 ## ✅ Done
 

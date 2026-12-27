@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phase 1 done** on `pre-dev` (2026-12-27), waiting for the user's test; phase 2 is next. Board cards: ARCH-1, ARCH-2.*
+*Status: **phase 1 done** on `pre-dev` (2026-12-27), waiting for the user's test; **phase 2 in progress**. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -18,7 +18,9 @@ compute only) implements the interface directly and owes nothing to the base.
 | Compute shaders | Shared: usable inside any renderer and directly from the engine, without a renderer |
 | Material from another renderer | Drawn pink, with one log line |
 | Projects | Save the renderer they were made for |
-| Live reload of a rebuilt renderer | **Not supported.** Switching between installed renderers is |
+| Changing the renderer | **Only at startup.** One renderer per run, no hot reload, no switching while running. The choice is saved in the project and takes effect through a restart of the editor |
+| Output picture | The engine owns the texture, the renderer fills it |
+| Viewport without a renderer | Empty background with "No renderer loaded" and the reason |
 | Standalone games | Out of scope, planned later. The editor is the target; what works today for other apps is kept, not extended |
 | Order | This plan first, then the emissive material bugs (MAT-1) |
 
@@ -78,25 +80,25 @@ Engine (libEchelon)      scene, assets, GPU device, compute, window output, virt
     Templates/    pipeline presets, the default material
 ```
 
-The interface after phase 2 (names may still move):
+The interface after phase 2:
 
 ```cpp
 struct RenderView { glm::mat4 View, Projection; glm::vec4 ClearColor; };
 
 class RendererAPI {
-    virtual bool Init(const Ref<Device>& device, uint32_t width, uint32_t height) = 0;
+    virtual bool Init(const Ref<Device>& device) = 0;
     virtual void Shutdown() = 0;
-    virtual void OnResize(uint32_t width, uint32_t height) = 0;
+    // Fill `output`; its size is the size to draw at, and it may be another texture next frame.
     virtual void Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) = 0;
     virtual RendererInfo GetInfo() const = 0;
 
     // Optional, with defaults
-    virtual std::optional<uint32_t> Pick(uint32_t x, uint32_t y);        // entity id at a pixel
+    virtual std::optional<entt::entity> Pick(uint32_t x, uint32_t y);  // nullopt: unsupported, entt::null: background
     virtual RenderStats GetStats() const;
-    virtual void SetAuxiliaryPipeline(const RenderPipelineDesc& aux);    // extra passes, base only
-    virtual bool ReadTargetPixel(...);
 };
 ```
+
+Apps and the editor call `Renderer::Get().Render(scene, view)`, never the plugin.
 
 ## Phase 1: the engine owns the GPU device
 
@@ -164,52 +166,70 @@ to the editor stays old until the editor links again.
 
 ## Phase 2: a small interface and a virtual renderer
 
-**Goal:** the interface above, and an engine that runs with no plugin.
+**Goal:** the interface above, one renderer per run, and an editor that runs with no plugin.
 
-1. One `Render(scene, view, output)` replaces the five frame calls. `Draw`, `DrawIndexed`,
-   `GetDefaultShaderName`, `ClearValue` and the empty stats fields go.
-2. The engine owns the output texture (`Color | Storage | Sampled`, so a compute renderer can write
-   it) and shows it on the window. The editor turns that off and draws the texture in its viewport.
-   `SetViewportTarget`, `GetViewportTexture` and the framebuffer 0 special case in `ImGuiManager` go.
-   Ray's `$backbuffer` becomes the given texture.
-3. `Pick(x, y)` with a "not supported" default; the editor's viewport uses it. Ray answers from
-   the id pass, which moves out of the editor together with `EntityID.slang`.
-4. The virtual renderer lives in the engine and clears the output. It becomes active when a plugin
-   is missing, refused, or fails to start, and that is logged as an error. ImGui starts from
-   the device, not from a renderer.
-5. Mesh and material lookup (handle, then source, once per epoch) moves from Ray's `RenderGraph`
-   to the engine, next to the components.
+### 2A `refactor/render-interface`
 
-Order: 1 → 2 → 3 on one branch (same files); 4 and 5 can run beside it.
+1. One `Render(scene, view, output)` replaces the five frame calls, `Draw`, `DrawIndexed`,
+   `GetDefaultShaderName`, `ClearValue`, `OnResize` and the empty stats fields. The service resolves
+   what it needs, then calls the plugin.
+2. The service owns the output (`RGBA8`, `Color | Storage | Sampled`), resizes it in
+   `Renderer::OnResize` and returns it from `GetOutput()`. Its size is the only source of truth.
+3. The app loop clears the window and copies the output onto it before ImGui draws, unless the app
+   turns that off (the editor does). `SetViewportTarget`, `GetViewportTexture` and the special case
+   in `ImGuiManager::EndFrame` go.
+4. Ray's `$backbuffer` is the given texture. Other attachments of that pass (depth, extra colors,
+   multisampling) keep working.
+5. `Pick(x, y)`. Ray draws the id pass when asked, not every frame. `EntityID.slang` and the pass move
+   from the editor to Ray; `SetAuxiliaryPipeline` and `ReadTargetPixel` go.
 
-**Done when** the editor runs with and without `libRay.so`, and Ray looks the same.
+### 2B `refactor/asset-resolve`, beside 2A
 
-## Phase 3: folders, several renderers, switching
+Finding an entity's mesh and material (handle, then source, once per epoch) moves from Ray's
+`RenderGraph` to the engine. The engine does it for the whole scene before every `Render`, so
+renderers get a ready scene, and the Inspector shows "resolved" without a renderer too.
 
-**Goal:** install a renderer by dropping in a folder; switch without restarting.
+### 2C `feat/virtual-renderer`, after 2A and 2B
+
+1. The service holds one plugin or the built-in virtual renderer, which clears the output. The
+   registry, `SetActive`, `LoadRenderer`, `UnloadRenderer`, the fallback to a previous renderer, the
+   change listeners and `AssetManager::OnRendererChanged` go.
+2. Plugin missing, refused, or failing `Init`: destroy it, log the error, keep the reason, use the
+   virtual renderer. Only a missing GPU device still ends the app. ImGui needs the device, not a renderer.
+3. The viewport writes "No renderer loaded" and the reason over the picture, so dropping scenes and
+   meshes on it still works.
+
+**Done when**
+- Ray looks the same in every baseline: default scene, the None and Basic presets, a `$backbuffer`
+  pass with depth, and one with 4 samples
+- Picking an object and the background, viewport resize, Play/Stop and hot reload work
+- With `libRay.so` missing, of a wrong version, or failing `Init`: the message shows, the project
+  opens, the Inspector works, the scene saves, the editor exits cleanly
+- The guide's sample app still draws to its window (one run)
+
+## Phase 3: folders and choosing a renderer
+
+**Goal:** install a renderer by dropping in a folder; choose one per project.
 
 1. Layout `<exe>/Renderers/<Name>/`, found by scanning. A bare or `shader:` name resolves in the
-   **active** renderer's folder. Places to change: `AssetManager::GetHandle` and
+   loaded renderer's folder. Places to change: `AssetManager::GetHandle` and
    `ResolveAssetFile`, the `ShaderImporter` search path, `RayRenderer::LoadShaderAsset`,
    `ProjectManager` presets, premake copies, the `clean` action.
 2. `ResolveAssetFile` stays as strict as it is (security-tested): the project's `Assets` and
    the renderer folders, nothing else.
-3. The shader folder is set **before** the new renderer's `Init` (which loads shaders), and set
-   back if it fails and the old one returns.
-4. A switch is queued and applied at the top of the next frame. The console and menus run in the
-   middle of an ImGui frame that already refers to the old texture.
-5. The editor applies its settings through `AddChangeListener`, so they survive every switch.
-6. `renderer` lists, `renderer <name>` switches; an editor menu does the same.
-7. `.ehproj` stores the renderer; the New Project dialog asks for it. Missing in older projects
-   means the build default; not installed means the virtual renderer and an error.
-8. `PBR.ehmaterialtype`, its C++ copy and `DefaultMaterial` leave the engine. *New Material* starts
-   from the active renderer's default material. Existing projects must keep loading unchanged.
-9. A material whose shader does not belong to the active renderer draws pink, with one log line.
+3. `.ehproj` stores the renderer the project was last used with, and it is loaded at startup. Missing
+   in older projects means the build default; not installed means the virtual renderer and an error.
+   The New Project dialog asks for it.
+4. A menu in the editor picks another installed renderer: save the project, then restart the editor
+   (`Application::RequestRelaunch`, as switching projects does). The `renderer` command lists them.
+5. `PBR.ehmaterialtype`, its C++ copy and `DefaultMaterial` leave the engine. *New Material* starts
+   from the loaded renderer's default material. Existing projects must keep loading unchanged.
+6. A material whose shader does not belong to the loaded renderer draws pink, with one log line.
 
-Order: 1–3 first; then 4–6, 7 and 8–9 can run side by side.
+Order: 1 and 2 first; then 3–4 and 5–6 can run side by side.
 
-**Done when** switching back and forth ten times keeps viewport, picking, icons and vsync, logs no
-GL errors, and `/proc/<pid>/maps` shows exactly one `libEchelon.so`.
+**Done when** choosing a renderer survives closing and reopening the project, and going to another
+renderer and back leaves the picture and the project files unchanged.
 
 ## Phase 4: split Ray into the base and Ray
 
@@ -249,8 +269,8 @@ virtual renderer active.
 2. User Guide page "Writing a renderer"; update the architecture map and the pages that describe
    today's interface.
 
-**Done when** each sample builds from its own folder outside the repo, and the three renderers can be
-switched freely.
+**Done when** each sample builds from its own folder outside the repo, and each of the three can be
+chosen for a project.
 
 ## After this
 
