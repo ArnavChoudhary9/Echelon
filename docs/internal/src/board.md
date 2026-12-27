@@ -82,6 +82,8 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Visual Studio builds log full file paths ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
 
 **TIDY-1: small cleanups (P3)**
+- The Console cuts long lines at the panel's width; the full text needs hovering or "Copy line"
+- A file that was missing when it was first loaded is not watched: creating it only helps after another asset reloads
 - `EventBus::Get()` is one object in the app and another in a renderer plugin, though its comment says process-wide. Nothing uses it from a plugin yet
 - Basic pipeline is defined twice (`Project.cpp` and `Basic.ehpipeline`)
 - `RenderPassGraph::IsValid()` is unused and out of date
@@ -138,10 +140,16 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phase 1 is on `pre-dev`, waiting for the user's test; phase 2: `refactor/render-interface`, `refactor/asset-resolve`, then `feat/virtual-renderer`
+- **ARCH-2 renderer boundary:** phases 1 and 2 are on `pre-dev`, waiting for the user's test. Next: phase 3, renderer folders and choosing a renderer per project (not started)
 
 ## ✅ Done
 
+- **2026-12-28 ARCH-2 phases 1 and 2** (on `pre-dev`, not in `dev` yet):
+  - The engine owns the GPU device and the output picture; a renderer is four functions and never sees the window
+  - One renderer per run, chosen at startup; plugins built for another interface version are refused
+  - The editor runs without a renderer and says why in the viewport
+  - The engine finds each entity's mesh and material; picking is answered by the renderer, on demand
+  - `--renderers=A,B` builds several renderers, a plugin's build file is one line, `make -j` is safe
 - **2026-12-27 ARCH-1 module review:** findings are in the [renderer boundary plan](plans/renderer-boundary.md#what-is-wrong-today)
 - **2026-12-22 tests, bug and security fixes** (tested by the user, merged into `dev` and `main`):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
@@ -177,7 +185,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 - Assets: UUID handles + `.meta`, hot reload, importers for OBJ, images (stb), Slang shaders (reflection), materials, material templates, render pipelines, scenes
 - Ray renderer plugin: PBR (Cook-Torrance), shadows (dir/spot 2D + point cube, PCF), IBL (procedural sky → irradiance/prefilter/BRDF LUT), bloom, ACES tonemap, 4× MSAA, transparency sorting, draw-list batching
 - Data-driven pass graph (`.ehpipeline`): graphics/fullscreen/compute passes, topological ordering
-- Renderer plugins: runtime load/unload/hot-swap with fallback
+- Renderer plugins: one per run, loaded at startup, with a built-in virtual renderer when none can be used
 - Editor: docking UI, offscreen viewport, GPU picking, hierarchy (drag reparent), inspector (schema-driven material editing), content browser (drag & drop, create material/template), toolbar (play/pause/stop/restart/step), stats, save-on-exit modal
 - Build: premake workspace, `scripts/build.sh|bat`, per-OS Slang SDK fetch (`scripts/setup.py`), glob-driven post-build copies
 - Docs: User Guide + this Internals book (mdBook)

@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phase 1 done** on `pre-dev` (2026-12-27), waiting for the user's test; **phase 2 in progress**. Board cards: ARCH-1, ARCH-2.*
+*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test; phase 3 is next, not started. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -206,6 +206,20 @@ renderers get a ready scene, and the Inspector shows "resolved" without a render
 - With `libRay.so` missing, of a wrong version, or failing `Init`: the message shows, the project
   opens, the Inspector works, the scene saves, the editor exits cleanly
 - The guide's sample app still draws to its window (one run)
+
+**Result (2026-12-28):** merged. Everything in the list above was checked, by an author and a separate tester
+per part. A renderer now implements four functions (`Init`, `Shutdown`, `Render`, `GetInfo`); two throwaway
+renderers written from the header alone work, one of them compute only. Interface version 3. Testing found and
+fixed, before merging: a multisampled overlay that erased the picture under it, two lost depth tests, a cleared
+material that stayed pink when set again, and a plugin throwing a non-standard exception that ended the app.
+
+Good to know for phase 3:
+- After changing only Ray, `make` leaves the old `libRay.so` next to the editor until the editor links again.
+  The folder layout must fix this.
+- A half-copied plugin library crashes inside `dlopen` (bus error), so it can't be refused.
+- Headless tests can load a real plugin through a link next to the test program; Ray's `Init` fails there
+  because there is no device (`RendererTests.cpp`).
+- Known limits of overlay passes are on the board under REN-3.
 
 ## Phase 3: folders and choosing a renderer
 
