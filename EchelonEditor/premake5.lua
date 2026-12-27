@@ -55,11 +55,8 @@ project "EchelonEditor"
         SlangRuntimeCopy("%{cfg.buildtarget.directory}")
 
         -- Shaders → <exe>/Shaders: the default renderer's shaders (Ray.slang ABI,
-        -- PBR + PBR.ehmaterialtype, Flat/Error fallbacks, shadow + IBL + Bloom/Tonemap)
-        -- and the editor-owned object-id (EntityID) shader.
-        CopyShaders("%{cfg.buildtarget.directory}",
-                    renderers[1].dir .. "/Shaders",
-                    "EchelonEditor/Shaders")
+        -- PBR + PBR.ehmaterialtype, Flat/Error fallbacks, shadow + IBL + Bloom/Tonemap, picking).
+        CopyShaders("%{cfg.buildtarget.directory}", renderers[1].dir .. "/Shaders")
 
         -- Render-pipeline presets → <exe>/Templates/Pipelines (New Project lists whatever
         -- *.ehpipeline ships here; they live in the renderer since they name its shaders).

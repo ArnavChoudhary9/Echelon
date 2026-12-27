@@ -47,12 +47,13 @@ watcher and the renderer's pipeline asset.
 
 ## Picking
 
-- The editor injects an auxiliary pass (`editor_idpass`, R32_UINT +
-  depth) through `SetAuxiliaryPipeline`. The renderer has no picking code.
-- `EntityID.slang` writes `g_Object.ObjectId.x + 1`, so the cleared `0` means
-  "nothing". The viewport reads back with `ReadTargetPixel` and subtracts 1.
-- Readback happens in `OnImGUIRender`, *after* `OnUpdate` rendered, so it
-  reads this frame's IDs. **Y is flipped** (GL origin is bottom-left).
+- `ViewportPanel` asks `RendererAPI::Pick(x, y)`. `std::nullopt` (cannot tell) keeps
+  the selection, `entt::null` (background) clears it. Entity 0 is valid.
+- Ray draws its id pass (R32_UINT + depth) **only when asked**, outside the pass graph,
+  from the last frame's draw list and view. `EntityID.slang` writes
+  `g_Object.ObjectId.x + 1`, so the cleared `0` means "nothing".
+- The call comes from `OnImGUIRender`, *after* `OnUpdate` rendered, so it matches
+  the picture on screen. **Rows count from the bottom** (GL origin), ImGui's from the top.
 - Integer colour targets are cleared with `glClearBufferuiv`, not
   `glClearColor`.
 
@@ -74,7 +75,7 @@ is undefined behaviour.
 
 `TransformComponent` is relative to the parent. There are three consumers, and
 **all three** must use world transforms: mesh draws/picking (`RenderGraph`),
-lights (`RayRenderer::BeginScene`) and the play camera
+lights (`RayRenderer::UploadLights`) and the play camera
 (`EditorLayer::RenderScene` via `Scene::GetWorldTRS`). Non-engine code calls
 the `Scene` API, not `TransformUtils.hpp`, because the include paths differ
 between projects. Non-uniform parent scale plus child rotation produces shear

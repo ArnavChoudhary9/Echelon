@@ -113,7 +113,7 @@ function SlangRuntimeCopy(destDir)
 end
 
 -- Copy shader assets (*.slang + *.ehmaterialtype) from each `dir` (repo-root-relative or absolute)
--- into <destDir>/Shaders. e.g. CopyShaders(dest, "Ray/Shaders", "EchelonEditor/Shaders")
+-- into <destDir>/Shaders. e.g. CopyShaders(dest, "Ray/Shaders", "MyGame/Shaders")
 function CopyShaders(destDir, ...)
     local shaderDir = destDir .. "/Shaders"
     for _, dir in ipairs({...}) do

@@ -13,6 +13,7 @@ namespace Echelon {
     // Forward declarations
     class Device;
     class CommandBuffer;
+    class Texture;
 
     /**
      * @brief Top-level graphics API factory.
@@ -87,6 +88,12 @@ namespace Echelon {
          * Called once per frame after all command buffers have been submitted.
          */
         virtual void EndFrame() = 0;
+
+        /**
+         * @brief Clear the window, then draw an image over all of it, scaled if the sizes differ.
+         * @param image A 2D colour texture, or null to only clear.
+         */
+        virtual void DrawToWindow(const Ref<Texture>& image) = 0;
 
         // ---- The engine's instance ----
 

@@ -96,7 +96,7 @@ RenderPipeline:
 
 | Key      | Values | Meaning |
 | -------- | ------ | ------- |
-| `name`   | any unique identifier not starting with `editor_` | How passes refer to it |
+| `name`   | any unique identifier | How passes refer to it |
 | `format` | see below | Pixel format |
 | `size`   | `swapchain` (default) or `fixed` | Follow the viewport size, or use a fixed size |
 | `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution), up to `4` |
@@ -160,6 +160,10 @@ to the nearest limit, with a warning in the Console.
   To modify an image, read it and write a *new* resource (see the
   example below).
 - MSAA depth can't be read by later passes.
+- A later pass that adds to `$backbuffer` (`load: load`) and has an extra colour
+  output, or is the first one with depth, always draws with 1 sample. After an MSAA
+  pass, one with an extra colour output is not hidden behind earlier geometry either;
+  don't give it a depth output with `load: load`, there is nothing to load.
 - A compute pass's `groups` must cover the output. With `[numthreads(8, 8, 1)]`
   and a 640×360 target that's `[80, 45, 1]`. For `swapchain`-sized targets
   pick groups big enough for the largest window you expect, and make the

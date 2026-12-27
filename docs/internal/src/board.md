@@ -65,8 +65,10 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Draw the sky as the background (IBL sky is lighting-only)
 - The baked sky light always uses the default sun direction: `PrecomputeIBL` runs in `Init`, before any scene is drawn. Fixing it changes how existing scenes look
 - Instancing
+- Overlay passes that draw in front of everything: after an MSAA `$backbuffer` pass when they have an extra colour output (depth is never resolved), and after a `$backbuffer` pass that reads the scene's depth, e.g. fog (`RenderPassGraph::CreateFramebuffers` only looks at the previous pass)
 
 **PERF-1: large scenes (P3)**
+- 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
 
 **SHIP-1: standalone games (P3, planned later by the user)**
@@ -174,7 +176,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 - Projects: `.ehproj`, start scene, self-healing create/recover
 - Assets: UUID handles + `.meta`, hot reload, importers for OBJ, images (stb), Slang shaders (reflection), materials, material templates, render pipelines, scenes
 - Ray renderer plugin: PBR (Cook-Torrance), shadows (dir/spot 2D + point cube, PCF), IBL (procedural sky → irradiance/prefilter/BRDF LUT), bloom, ACES tonemap, 4× MSAA, transparency sorting, draw-list batching
-- Data-driven pass graph (`.ehpipeline`): graphics/fullscreen/compute passes, topological ordering, injectable auxiliary passes
+- Data-driven pass graph (`.ehpipeline`): graphics/fullscreen/compute passes, topological ordering
 - Renderer plugins: runtime load/unload/hot-swap with fallback
 - Editor: docking UI, offscreen viewport, GPU picking, hierarchy (drag reparent), inspector (schema-driven material editing), content browser (drag & drop, create material/template), toolbar (play/pause/stop/restart/step), stats, save-on-exit modal
 - Build: premake workspace, `scripts/build.sh|bat`, per-OS Slang SDK fetch (`scripts/setup.py`), glob-driven post-build copies

@@ -25,8 +25,8 @@
 namespace Echelon {
 
     /**
-     * @brief Reserved resource name that maps to the swapchain's default
-     *        framebuffer (a null Framebuffer at BeginRenderPass time).
+     * @brief Reserved resource name for the texture the renderer was asked to fill
+     *        (see RendererAPI::Render).
      */
     inline constexpr const char* kBackbufferResource = "$backbuffer";
 

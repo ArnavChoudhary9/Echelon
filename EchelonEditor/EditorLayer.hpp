@@ -7,7 +7,7 @@
  *
  * The editor is split into independent Panel overlays (Toolbar/Viewport/Hierarchy/
  * Inspector/Stats). This layer is the one non-panel overlay: it owns the single
- * EditorContext, performs one-time setup (scene, renderer, aux id-pass, icons),
+ * EditorContext, performs one-time setup (scene, renderer, icons),
  * runs the editor camera + scene render each frame, builds the dockspace + menu,
  * and subscribes to the EventBus to execute transport commands and track selection.
  * Panels are pushed onto the layer stack in OnAttach and communicate only via the
@@ -15,7 +15,6 @@
  */
 
 #include "Echelon/Echelon.hpp"
-#include "Echelon/Asset/RenderPipeline/RenderPipelineDesc.hpp"
 
 #include "EditorContext.hpp"
 #include "Panels/ToolbarPanel.hpp"
@@ -74,9 +73,7 @@ public:
         m_Ctx->ActiveScene = m_Ctx->EditScene;
 
         window.SetVSync(false);
-        auto* renderer = Renderer::Get().GetActive();
-        renderer->SetViewportTarget(true);           // render into an offscreen texture
-        renderer->SetAuxiliaryPipeline(BuildIdPassDesc());   // object-id pass for picking
+        Renderer::Get().SetWindowOutput(false);   // the Viewport panel shows the picture
 
         // ---- Editor camera ----
         m_Ctx->EditorCamera.SetPerspective(60.0f, 0.1f, 1000.0f);
@@ -525,11 +522,8 @@ private:
 
     void RenderScene() {
         ECHELON_PROFILE_SCOPE("Rendering Loop");
-        auto* renderer = Renderer::Get().GetActive();
-        if (!renderer) return;
-
-        glm::mat4 viewMatrix(1.0f);
-        glm::mat4 projMatrix(1.0f);
+        RenderView view;
+        view.ClearColor = { 0.1f, 0.1f, 0.12f, 1.0f };
         bool hasCamera = !m_Ctx->IsPlaying;   // edit mode always has the editor camera
 
         if (m_Ctx->IsPlaying) {
@@ -551,29 +545,23 @@ private:
                             cc.Cam.SetPosition(tc.Position);
                             cc.Cam.SetRotation(tc.Rotation);
                         }
-                        viewMatrix = cc.Cam.GetViewMatrix();
-                        projMatrix = cc.Cam.GetProjectionMatrix();
-                        hasCamera  = true;
+                        view.View       = cc.Cam.GetViewMatrix();
+                        view.Projection = cc.Cam.GetProjectionMatrix();
+                        hasCamera       = true;
                         break;
                     }
                 }
             }
         } else {
-            viewMatrix = m_Ctx->EditorCamera.GetViewMatrix();
-            projMatrix = m_Ctx->EditorCamera.GetProjectionMatrix();
+            view.View       = m_Ctx->EditorCamera.GetViewMatrix();
+            view.Projection = m_Ctx->EditorCamera.GetProjectionMatrix();
         }
 
         // Playing a scene with no Primary camera: nothing to render (viewport draws black).
         m_Ctx->NoSceneCamera = !hasCamera;
         if (!hasCamera) return;
 
-        ClearValue clear;
-        clear.Color = { 0.1f, 0.1f, 0.12f, 1.0f };
-        renderer->BeginFrame(viewMatrix, projMatrix, clear);
-        renderer->BeginScene(m_Ctx->ActiveScene);
-        renderer->RenderScene(m_Ctx->ActiveScene);
-        renderer->EndScene();
-        renderer->EndFrame();
+        Renderer::Get().Render(m_Ctx->ActiveScene, view);
     }
 
     // Resize the render target + cameras to the Viewport panel size (from last frame).
@@ -678,44 +666,6 @@ private:
         icons.Stop    = LoadIcon(p("stop")   .c_str());
         icons.Restart = LoadIcon(p("restart").c_str());
         icons.Step    = LoadIcon(p("step")   .c_str());
-    }
-
-    // The editor's object-id pass as generic pass-graph data (injected via
-    // RendererAPI::SetAuxiliaryPipeline). Draws all geometry with EntityID.slang
-    // into an R32_UINT target cleared to 0, read back on click for picking.
-    static RenderPipelineDesc BuildIdPassDesc() {
-        RenderPipelineDesc d;
-
-        ResourceDesc id;
-        id.Name = kEditorIdResource; id.Format = TextureFormat::R32_UINT;
-        id.SizePolicy = ResourceSizePolicy::SwapchainRelative; id.Scale = 1.0f;
-        d.Resources.push_back(id);
-
-        ResourceDesc depth;
-        depth.Name = "editor_iddepth"; depth.Format = TextureFormat::D32_FLOAT;
-        depth.SizePolicy = ResourceSizePolicy::SwapchainRelative; depth.Scale = 1.0f;
-        d.Resources.push_back(depth);
-
-        PassDesc pass;
-        pass.Name   = "editor_idpass";
-        pass.Type   = PassType::Graphics;
-        pass.Shader = "EntityID.slang";
-
-        AttachmentRef color;
-        color.Resource   = kEditorIdResource;
-        color.Load       = LoadOp::Clear;
-        color.Store      = StoreOp::Store;
-        color.ColorClear = ClearColor{ 0.0f, 0.0f, 0.0f, 0.0f };
-        pass.ColorOutputs.push_back(color);
-
-        AttachmentRef dep;
-        dep.Resource = "editor_iddepth";
-        dep.Load     = LoadOp::Clear;
-        dep.Store    = StoreOp::DontCare;
-        pass.DepthOutput = dep;
-
-        d.Passes.push_back(pass);
-        return d;
     }
 
     Ref<EditorContext> m_Ctx;

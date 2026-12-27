@@ -165,11 +165,16 @@ namespace Echelon {
                 layer->OnUpdate(m_FrameDuration);
             }
 
-            // --- ImGui frame: dockspace + overlay panels, composited onto the window ---
-            // Overlays render the scene into an offscreen target during OnUpdate above,
-            // then present it inside a viewport panel here. The three OnImGUI* hooks are
-            // dispatched in phase order so one overlay's dockspace (OnImGUIBegin) can host
-            // every overlay's panels (OnImGUIRender) before it is closed (OnImGUIEnd).
+            // --- Window picture: what the layers rendered above, unless the app shows it itself ---
+            if (auto* graphics = GraphicsAPI::Get()) {
+                const Renderer& renderer = Renderer::Get();
+                graphics->DrawToWindow(renderer.IsWindowOutput() ? renderer.GetOutput() : nullptr);
+            }
+
+            // --- ImGui frame: dockspace + overlay panels, drawn on top ---
+            // The three OnImGUI* hooks are dispatched in phase order so one overlay's dockspace
+            // (OnImGUIBegin) can host every overlay's panels (OnImGUIRender) before it is
+            // closed (OnImGUIEnd).
             if (m_ImGui && m_ImGui->IsInitialized()) {
                 m_ImGui->BeginFrame();
                 for (auto& layer : m_LayerStack)

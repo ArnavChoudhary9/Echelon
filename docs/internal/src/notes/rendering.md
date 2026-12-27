@@ -47,7 +47,25 @@ later readers a real dependency edge. This is why `BloomTint` writes a new
 `samples: N` builds a multisampled render FBO (renderbuffers) plus a
 single-sample resolve FBO. `EndRenderPass` auto-resolves with
 `glBlitFramebuffer`. MSAA **depth** is a renderbuffer and can't be sampled
-later. The backbuffer is always single-sample.
+later. `$backbuffer` itself is single-sample: such a pass resolves into it.
+
+## `$backbuffer` is the engine's output texture
+
+`RenderPassGraph::SetOutput` attaches it to every pass that names it and rebuilds
+those framebuffers when it gets another texture. A later pass **shares the previous
+one's framebuffer**: with `load: load` it needs that pass's depth buffer and its
+samples from before the resolve. It gets its own when
+
+- it has a second colour output, or the previous pass's first colour is not `$backbuffer`;
+- it has a depth output and the previous pass has none;
+- it reads an attachment of that framebuffer (sampling a bound target is undefined).
+
+With its own framebuffer and `load: load` it draws with 1 sample, straight into the
+output: new multisample buffers would not hold the picture so far. If it declares no
+depth, or depth with `load: load`, the previous framebuffer's depth texture is attached,
+unless it reads from that framebuffer. **Known limit:** after an MSAA pass there is no such
+texture (its depth is a renderbuffer that is never resolved). The pass is then not depth
+tested, or with `load: load` it is tested against undefined depth.
 
 ## Slang doesn't strip unused system bindings
 
@@ -80,10 +98,10 @@ itself fails to load.
 
 ## The ImGui pass and FBO 0
 
-`ImGuiManager::EndFrame` clears FBO 0 **only if** the active renderer is in
-offscreen mode (`GetViewportTexture() != nullptr`, i.e. the editor). In a
-standalone app the scene was drawn into FBO 0 during `OnUpdate`, so clearing
-would wipe it.
+Only the app loop touches the window: after `OnUpdate`, `GraphicsAPI::DrawToWindow`
+clears FBO 0 and copies the renderer's output onto it (`Renderer::SetWindowOutput`
+turns the copy off, as the editor does). `ImGuiManager::EndFrame` then draws the UI
+on top and never clears. Anything a layer draws into FBO 0 during `OnUpdate` is lost.
 
 ## Transparent materials
 
