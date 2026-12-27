@@ -33,7 +33,7 @@ first is the runtime default). Two helpers in `Dependencies.lua` use it:
 - `RendererProject(name)` is a plugin's whole `premake5.lua`. The folder may be
   outside the repo: only its `Makefile` is written there, output goes to our `bin/`.
 - `UseRenderers(destDir)` is what an application calls. It **depends on** every
-  plugin, copies their libraries and defines `ECHELON_DEFAULT_RENDERER`. Without
+  plugin, installs each into `<destDir>/Renderers/<Name>/` and defines `ECHELON_DEFAULT_RENDERER`. Without
   the dependency, `make -j` could copy `libRay.so` while Ray was still linking: a
   0-byte library and "No renderer loaded" at startup.
 
@@ -41,8 +41,11 @@ Things to know:
 
 - Builds made before 2026-12-27 need `make -C Ray config=<cfg> clean` once, or Ray's
   objects keep the old compiler flags.
-- Post-build copies run only when the application **links**. After changing only a
-  plugin or a shader, the copy next to the editor is stale until the next link.
+- Renderer folders are filled by the application's **pre-build** commands, which
+  run on every `make`, so editing only a plugin or a shader updates them. Each file
+  is copied only if it differs (`cmp`), and the library is removed first: an editor
+  may have it mapped. A file deleted from the source stays installed. Other
+  post-build copies still run only when the application links.
 - Objects don't depend on the Makefile, so a changed `--renderers` needs
   `make -C EchelonEditor config=<cfg> clean` before `make`.
 - Plugins build with `-fno-gnu-unique`. GCC marks inline statics and template
@@ -51,7 +54,7 @@ Things to know:
 
 ## Post-build copies are glob-driven
 
-`Dependencies.lua` provides `CopyGlob`, `SlangRuntimeCopy` and `CopyShaders`.
+`Dependencies.lua` provides `CopyGlob`, `SlangRuntimeCopy` and `UseRenderers`.
 They use `os.matchfiles` at generation time and emit `{COPYFILE}`/`{MKDIR}`,
 so new shaders, runtime libs or resources need no build edits. **However, the
 globs are evaluated when premake runs**, so after adding a shader you must

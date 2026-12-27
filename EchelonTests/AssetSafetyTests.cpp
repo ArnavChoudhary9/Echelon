@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "TempDir.hpp"
+#include "TempRenderer.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Asset/AssetMetadata.hpp"
@@ -14,6 +15,7 @@
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
 #include "Echelon/Project/Project.hpp"
+#include "Echelon/Renderer/RendererService.hpp"
 #include "Echelon/Scene/Scene.hpp"
 
 #include <chrono>
@@ -248,6 +250,52 @@ TEST_CASE("AssetSafety: paths outside the project are refused and get no .meta")
     }
     for (const auto& file : { outside, sibling, inRoot, scene })
         CHECK_FALSE(fs::exists(MetaOf(file)));
+}
+
+TEST_CASE("AssetSafety: \"shader:\" reaches the selected renderer's Shaders folder and nothing else") {
+    TestProject  p;
+    TempRenderer mine("SafetyTestRenderer");
+    TempRenderer other("OtherTestRenderer");
+    const std::string text = "Material:\n  Template: x\n";
+    std::ofstream(mine.Folder() / "Shaders" / "In.ehmaterial") << text;
+    std::ofstream(mine.Folder() / "Out.ehmaterial") << text;
+    std::ofstream(other.Folder() / "Shaders" / "Other.ehmaterial") << text;
+
+    const auto outside = p.Dir.Write("Outside.ehmaterial", text);
+
+    Renderer::Get().Select("SafetyTestRenderer");
+    CHECK_FALSE(p.Manager.GetHandle("shader:In.ehmaterial").IsNull());
+    for (const std::string& source : {
+             std::string("shader:../Out.ehmaterial"),
+             std::string("shader:../../OtherTestRenderer/Shaders/Other.ehmaterial"),
+             (other.Folder() / "Shaders" / "Other.ehmaterial").string(),
+             // An absolute path after the prefix replaces the folder, so only containment refuses it.
+             "shader:" + outside.string(),
+             "shader:" + (other.Folder() / "Shaders" / "Other.ehmaterial").string(),
+             std::string("shader:"), std::string("shader:Missing.ehmaterial") }) {
+        CAPTURE(source);
+        CHECK(p.Manager.GetHandle(source).IsNull());
+    }
+    for (const auto& file : { outside, mine.Folder() / "Out.ehmaterial", other.Folder() / "Shaders" / "Other.ehmaterial" })
+        CHECK_FALSE(fs::exists(MetaOf(file)));
+#ifndef ECHELON_PLATFORM_WINDOWS
+    fs::create_symlink(mine.Folder() / "Out.ehmaterial", mine.Folder() / "Shaders" / "Link.ehmaterial");
+    CHECK(p.Manager.GetHandle("shader:Link.ehmaterial").IsNull());
+#endif
+    Renderer::Get().Shutdown();
+}
+
+TEST_CASE("AssetSafety: with no renderer installed, nothing in the working directory counts as its shaders") {
+    TestProject p;
+    p.Dir.Write("Shaders/Cwd.ehmaterial", "Material:\n  Template: x\n");
+    struct Restore { fs::path Cwd = fs::current_path(); ~Restore() { fs::current_path(Cwd); } } restore;
+    fs::current_path(p.Dir.Path());
+
+    Renderer::Get().Select("MissingTestRenderer");
+    CHECK(p.Manager.GetHandle("shader:Cwd.ehmaterial").IsNull());
+    CHECK(p.Manager.GetHandle((p.Dir.Path() / "Shaders" / "Cwd.ehmaterial").string()).IsNull());
+    CHECK_FALSE(fs::exists(MetaOf(p.Dir.Path() / "Shaders" / "Cwd.ehmaterial")));
+    Renderer::Get().Shutdown();
 }
 
 TEST_CASE("AssetSafety: folders, unknown file types and missing files get no .meta") {

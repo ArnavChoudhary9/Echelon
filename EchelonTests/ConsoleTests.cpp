@@ -309,7 +309,8 @@ TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer commands say so when no ren
 TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer says that none is loaded, and why") {
     Console::RegisterBuiltins();
     FakeWindow window;
-    Renderer::Get().Init(window, "MissingTestRenderer");
+    Renderer::Get().Select("MissingTestRenderer");
+    Renderer::Get().Init(window);
     const std::string problem = Renderer::Get().GetProblem();
     Start = LogBuffer::Get().LatestSeq();
     CHECK(Console::Execute("renderer") == ExecResult::Ok);

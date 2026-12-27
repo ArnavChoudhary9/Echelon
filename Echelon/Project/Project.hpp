@@ -77,7 +77,7 @@ namespace Echelon {
          * @param projectDir       Root directory for the project.
          * @param name             Human-readable project name.
          * @param pipelineTemplate Optional .ehpipeline to copy as the project's render
-         *                         pipeline (e.g. <exe>/Templates/Pipelines/HDR.ehpipeline).
+         *                         pipeline (e.g. <exe>/Renderers/Ray/Templates/Pipelines/HDR.ehpipeline).
          * @return Ref<Project> The newly created project, or nullptr if it could not be written
          *         (the active project is then unchanged).
          */

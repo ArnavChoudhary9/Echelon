@@ -193,7 +193,21 @@ newaction {
         for _, config in ipairs { "Debug", "Release", "Dist" } do
             targets = table.join(targets, os.matchdirs("./bin/" .. config .. "-*/*"))
         end
+        -- Only the renderer folders this build installed: a dropped-in one is a user file.
+        local built = {}
         for _, dir in ipairs(targets) do
+            local n = path.getname(dir)
+            -- A renderer builds a shared library named after its folder; static vendor libs don't.
+            if n ~= "Echelon" and (os.isfile(dir .. "/lib" .. n .. ".so") or os.isfile(dir .. "/" .. n .. ".dll")
+                                   or os.isfile(dir .. "/lib" .. n .. ".dylib")) then
+                built[n] = true
+            end
+        end
+        for _, dir in ipairs(targets) do
+            for _, installed in ipairs(os.matchdirs(dir .. "/Renderers/*")) do
+                if built[path.getname(installed)] then os.rmdir(installed) end
+            end
+            if os.isdir(dir .. "/Renderers") then removeIfEmpty(dir .. "/Renderers") end
             for _, name in ipairs { path.getname(dir), "*.exe", "*.so", "*.so.*", "*.dylib", "*.dll",
                                     "*.a", "*.lib", "*.exp", "*.pdb", "*.ilk", "*.log", "profile_*.json" } do
                 for _, file in ipairs(os.matchfiles(dir .. "/" .. name)) do

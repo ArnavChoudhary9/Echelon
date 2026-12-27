@@ -17,7 +17,7 @@
 #include "Echelon/Project/Project.hpp"
 #include "Echelon/Scene/Scene.hpp"
 #include "Echelon/ECS/Components.hpp"
-#include "Echelon/Renderer/RendererLoader.hpp"   // ExecutableDir()
+#include "Echelon/Renderer/RendererService.hpp"   // GetFile()
 #include "ABI/RayConstants.hpp"                   // renderer-owned shader ABI (CPU mirrors)
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -206,16 +206,16 @@ namespace Echelon {
         auto& assets = AssetManager::Get();
 
         // Resolve a shader that a material or `.ehpipeline` pass references. Order:
-        //  - built-in engine/renderer shaders ship next to the executable (bare names
+        //  - built-in renderer shaders ship in this renderer's Shaders/ folder (bare names
         //    like "Flat.slang" / "Tonemap.slang");
         //  - otherwise a PROJECT shader — an explicit "shader:" handle, or a path
         //    resolved against the active project's Assets dir (custom project shaders).
-        // The ShaderImporter already puts <exe>/Shaders on Slang's search path, so a
+        // The ShaderImporter already puts that folder on Slang's search path, so a
         // project shader can still `import Echelon`.
         UUID handle;
-        const fs::path builtin = RendererLoader::ExecutableDir() / "Shaders" / name;
+        const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
         if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
-            handle = assets.GetHandle(builtin.string());   // built-in beside the exe
+            handle = assets.GetHandle(builtin.string());   // built-in of this renderer
         else
             handle = assets.GetHandle(name);               // project-relative or "shader:" handle
 
@@ -1209,7 +1209,7 @@ namespace Echelon {
             return nullptr;
         }
 
-        // Load + cache the post shader asset (ships beside the executable in Shaders/).
+        // Load + cache the post shader asset (ships in Shaders/).
         auto sit = m_FullscreenShaders.find(shaderName);
         Ref<ShaderAsset> shaderAsset = (sit != m_FullscreenShaders.end()) ? sit->second : nullptr;
         if (!shaderAsset) {

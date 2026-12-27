@@ -39,7 +39,7 @@ project "EchelonEditor"
 
     defines { "YAML_CPP_STATIC_DEFINE" }
 
-    -- The renderer plugins chosen with --renderers: build order, libraries, runtime default.
+    -- The renderer plugins chosen with --renderers: build order, <exe>/Renderers/, runtime default.
     UseRenderers("%{cfg.buildtarget.directory}")
 
     -- ============================================================
@@ -53,15 +53,6 @@ project "EchelonEditor"
     filter {}
         -- Slang runtime libs beside the exe (libEchelon also carries its own copy).
         SlangRuntimeCopy("%{cfg.buildtarget.directory}")
-
-        -- Shaders → <exe>/Shaders: the default renderer's shaders (Ray.slang ABI,
-        -- PBR + PBR.ehmaterialtype, Flat/Error fallbacks, shadow + IBL + Bloom/Tonemap, picking).
-        CopyShaders("%{cfg.buildtarget.directory}", renderers[1].dir .. "/Shaders")
-
-        -- Render-pipeline presets → <exe>/Templates/Pipelines (New Project lists whatever
-        -- *.ehpipeline ships here; they live in the renderer since they name its shaders).
-        CopyGlob(renderers[1].dir .. "/Templates/Pipelines/*.ehpipeline",
-                 "%{cfg.buildtarget.directory}/Templates/Pipelines")
 
         -- Editor resources: icons + fonts (always refreshed to match the build).
         CopyGlob("EchelonEditor/Resources/Icons/*.png",

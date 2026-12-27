@@ -81,9 +81,12 @@ The script does these steps for you:
 bin/Debug-linux-x86_64/EchelonEditor/
 ├── EchelonEditor            the editor executable
 ├── libEchelon.so            the engine
-├── libRay.so                the default renderer plugin
 ├── libslang-*.so            shader compiler runtime
-├── Shaders/                 built-in shaders (PBR, bloom, tonemap, ...)
+├── Renderers/
+│   └── Ray/                 the default renderer: one folder per installed renderer
+│       ├── libRay.so
+│       ├── Shaders/         its shaders (PBR, bloom, tonemap, ...)
+│       └── Templates/       its render-pipeline presets
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
 └── imgui.ini                editor window layout (copied only if missing)

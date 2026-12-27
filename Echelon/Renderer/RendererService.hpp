@@ -4,10 +4,10 @@
  * @file RendererService.hpp
  * @brief Global renderer service — owns the one renderer of this run and the picture it draws.
  *
- * The engine loads a renderer plugin (chosen at build time — see
- * ECHELON_DEFAULT_RENDERER / the premake `--renderers` option) during
- * Application startup and exposes it here through a singleton. User code never
- * touches a RendererLoader directly; it goes through `Renderer::Get()`.
+ * During startup the Application selects one installed renderer (by default the
+ * build's, see ECHELON_DEFAULT_RENDERER / the premake `--renderers` option), loads
+ * it and exposes it here through a singleton. User code never touches a
+ * RendererLoader directly; it goes through `Renderer::Get()`.
  *
  * Design:
  *  - The class is `Renderer` (a singleton) even though the file is named
@@ -41,15 +41,32 @@ namespace Echelon {
         // ---- Engine-internal lifecycle (called by Application) ----
 
         /**
-         * @brief Load a renderer plugin and initialise it with the engine's device
+         * @brief Choose the renderer of this run, e.g. "Ray". Needs no window or device: call it
+         *        before anything looks up a renderer's files. Init() loads it.
+         *
+         * @p name may be any text (e.g. from a project file): it only selects a renderer that is
+         * in RendererLoader::InstalledRenderers().
+         */
+        void Select(const std::string& name);
+
+        /**
+         * @brief @p relative inside the selected renderer's folder (e.g. "Shaders/PBR.slang").
+         *        Empty when that renderer is not installed, so nothing resolves against the
+         *        working directory.
+         */
+        fs::path GetFile(const fs::path& relative) const {
+            return m_Folder.empty() ? fs::path{} : m_Folder / relative;
+        }
+
+        /**
+         * @brief Load the selected renderer's plugin and initialise it with the engine's device
          *        (see GraphicsAPI::Init, which must have run). If that fails, the
          *        virtual renderer is used and GetProblem() says why.
          * @param window The platform window (provides the first output size).
-         * @param name   Library base name of the plugin, e.g. "Ray".
          */
-        void Init(Window& window, const std::string& name);
+        void Init(Window& window);
 
-        /** @brief Shut the renderer down and release the output. Does nothing before Init(). */
+        /** @brief Shut the renderer down, release the output and forget the selection. */
         void Shutdown();
 
         // ---- The renderer ----
@@ -89,6 +106,8 @@ namespace Echelon {
         Renderer(const Renderer&) = delete;
         Renderer& operator=(const Renderer&) = delete;
 
+        std::string        m_Name;               ///< as passed to Select()
+        fs::path           m_Folder;             ///< <exe>/Renderers/<name>, empty if not installed
         RendererLoader     m_Loader;             ///< owns the plugin's instance
         Scope<RendererAPI> m_Virtual;            ///< set when no plugin could be used
         RendererAPI*       m_Active = nullptr;   ///< one of the two above

@@ -1,6 +1,6 @@
 // Bloom.slang — RENDERER-INTERNAL (Ray) compute shader. Bright-pass + Gaussian blur of
 // the HDR scene into a (fixed-size) bloom texture, later composited by the tonemap pass.
-// It ships beside the executable in <exe>/Shaders, so any pipeline can use it by bare
+// It ships in the renderer's Shaders/ folder, so any pipeline can use it by bare
 // name (`shader: Bloom.slang`). See DefaultProject's BloomTint.slang for the custom
 // project-shader example.
 //

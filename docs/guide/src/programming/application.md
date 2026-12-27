@@ -34,7 +34,7 @@ In the copy:
 
 Keep the `EntryPoint.cpp` line in `files`, the `links { "Echelon" }` line, the
 `UseRenderers(...)` line (it builds and copies the renderers and sets the default
-one) and the post-build copies of the engine, Slang runtime and shaders.
+one) and the post-build copies of the engine and Slang runtime.
 
 ## 2. Write the application
 

@@ -18,15 +18,15 @@
  *  - A refused library (missing / missing exports / other interface version) leaves
  *    the renderer in a null state; GetError() says why, and the caller reports it.
  *  - The loader is renderer-agnostic: it never assumes a particular plugin
- *    name. Use ResolveLibraryPath("<name>") to turn a base name into the
- *    platform library path (lib<name>.so / <name>.dll / lib<name>.dylib)
- *    next to the executable.
+ *    name. Installed renderers are the folders <exe>/Renderers/<name>/ that hold
+ *    the platform library (lib<name>.so / <name>.dll / lib<name>.dylib).
  */
 
 #include "Echelon/Core/Base.hpp"
 #include "Echelon/Renderer/RendererAPI.hpp"
 
 #include <string>
+#include <vector>
 #include <filesystem>
 
 namespace Echelon {
@@ -112,10 +112,16 @@ namespace Echelon {
          */
         static fs::path ExecutableDir();
 
+        /** @brief <exe_dir>/Renderers, one folder per installed renderer. */
+        static fs::path RenderersDir();
+
+        /** @brief Names of the installed renderers, sorted. Scanned on every call. */
+        static std::vector<std::string> InstalledRenderers();
+
         /**
-         * @brief Turn a renderer base name into the platform library path next
-         *        to the executable, e.g. "Ray" ->
-         *        <exe_dir>/libRay.so | Ray.dll | libRay.dylib.
+         * @brief Turn a renderer base name into its platform library path, e.g. "Ray" ->
+         *        <exe_dir>/Renderers/Ray/libRay.so | Ray.dll | libRay.dylib.
+         *        The name is not checked: only pass one from InstalledRenderers().
          */
         static fs::path ResolveLibraryPath(const std::string& baseName);
 

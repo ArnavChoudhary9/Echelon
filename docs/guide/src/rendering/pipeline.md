@@ -19,8 +19,8 @@ The New Project dialog copies one of these into `Forward.ehpipeline`:
 | **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping. |
 | **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
 
-The presets are plain files in `Templates/Pipelines/` next to the editor
-executable (source: `Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
+The presets are plain files in `Renderers/Ray/Templates/Pipelines/` next to the
+editor executable (source: `Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
 there and it appears in the dialog; its leading `#` comment lines become the
 description.
 
@@ -172,7 +172,7 @@ to the nearest limit, with a warning in the Console.
 ## Shader names in passes
 
 - A **bare name** such as `Bloom.slang` or `Tonemap.slang` refers to a shader
-  shipped with the renderer (in the `Shaders/` folder next to the executable).
+  shipped with the renderer (in its `Renderers/<Name>/Shaders/` folder).
 - A **path** such as `Shaders/BloomTint.slang` refers to a file in your
   project's `Assets/`. These hot-reload.
 

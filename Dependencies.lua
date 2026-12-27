@@ -112,16 +112,6 @@ function SlangRuntimeCopy(destDir)
     end
 end
 
--- Copy shader assets (*.slang + *.ehmaterialtype) from each `dir` (repo-root-relative or absolute)
--- into <destDir>/Shaders. e.g. CopyShaders(dest, "Ray/Shaders", "MyGame/Shaders")
-function CopyShaders(destDir, ...)
-    local shaderDir = destDir .. "/Shaders"
-    for _, dir in ipairs({...}) do
-        CopyGlob(dir .. "/*.slang", shaderDir)
-        CopyGlob(dir .. "/*.ehmaterialtype", shaderDir)
-    end
-end
-
 -- ============================================================
 -- Renderer plugins
 -- ============================================================
@@ -164,20 +154,55 @@ function RendererProject(name)
         filter {}
 end
 
--- For the application project: build every selected renderer first, copy their libraries into
--- `destDir`, and make the first one the runtime default.
+-- Copy one file before each build of the project: unlike a postbuild step, that also runs when
+-- nothing relinks. `system` is the premake filter term the command is for (filters don't nest).
+-- Unchanged files are left alone, since the editor may be running from there. `replace` removes
+-- the old file first: overwriting a mapped library in place crashes its user.
+local function InstallFile(system, src, dest, replace)
+    local command = '{COPYFILE} "' .. src .. '" "' .. dest .. '"'
+    if system ~= "windows" then
+        local copy = 'cp -f "' .. src .. '" "' .. dest .. '"'
+        if replace then copy = '(rm -f "' .. dest .. '" && ' .. copy .. ')' end
+        command = 'cmp -s "' .. src .. '" "' .. dest .. '" || ' .. copy
+    end
+    filter("system:" .. system)
+        prebuildcommands { command }
+    filter {}
+end
+
+-- InstallFile for every file matching `pattern` (repo-root-relative or absolute).
+local function InstallGlob(pattern, destDir)
+    prebuildcommands { "{MKDIR} " .. destDir }
+    for _, f in ipairs(os.matchfiles(path.join(_MAIN_SCRIPT_DIR, pattern))) do
+        local src = path.getrelative(_MAIN_SCRIPT_DIR, f)
+        -- getrelative returns an absolute path when the two share no parent folder.
+        if not path.isabsolute(src) then src = "%{wks.location}/" .. src end
+        local dest = destDir .. "/" .. path.getname(f)
+        InstallFile("not windows", src, dest)
+        InstallFile("windows", src, dest)
+    end
+end
+
+-- For the application project: build every selected renderer first, install each one into
+-- <destDir>/Renderers/<Name>/ (library, Shaders/, Templates/), and make the first one the
+-- runtime default.
 function UseRenderers(destDir)
     defines { "ECHELON_DEFAULT_RENDERER=\"" .. defaultRenderer .. "\"" }
 
     for _, r in ipairs(renderers) do
         dependson { r.name }   -- without it, make -j can copy a half-written library
-        local built = "{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/" .. r.name .. "/"
-        filter "system:windows"
-            postbuildcommands { built .. r.name .. ".dll " .. destDir }
-        filter "system:linux"
-            postbuildcommands { built .. "lib" .. r.name .. ".so " .. destDir }
-        filter "system:macosx"
-            postbuildcommands { built .. "lib" .. r.name .. ".dylib " .. destDir }
-        filter {}
+        local dest = destDir .. "/Renderers/" .. r.name
+
+        InstallGlob(r.dir .. "/Shaders/*.slang", dest .. "/Shaders")
+        InstallGlob(r.dir .. "/Shaders/*.ehmaterialtype", dest .. "/Shaders")
+        InstallGlob(r.dir .. "/Templates/Pipelines/*.ehpipeline", dest .. "/Templates/Pipelines")
+
+        prebuildcommands { "{MKDIR} " .. dest }
+        local built = "%{wks.location}/bin/" .. outputdir .. "/" .. r.name .. "/"
+        for system, file in pairs { windows = r.name .. ".dll",
+                                    linux   = "lib" .. r.name .. ".so",
+                                    macosx  = "lib" .. r.name .. ".dylib" } do
+            InstallFile(system, built .. file, dest .. "/" .. file, true)
+        end
     end
 end

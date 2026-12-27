@@ -127,9 +127,11 @@ bin/<config>-<os>-x86_64/
 ├── EchelonEditor/
 │   ├── EchelonEditor          (or .exe)
 │   ├── libEchelon.so          (or .dll / .dylib)       ← copied by post-build
-│   ├── libRay.so              (or Ray.dll / libRay.dylib) ← copied by post-build
 │   ├── libslang-*.so          (Slang runtime)          ← copied by post-build
-│   ├── Shaders/               renderer + editor .slang + PBR.ehmaterialtype
+│   ├── Renderers/Ray/         one folder per renderer in --renderers
+│   │   ├── libRay.so          (or Ray.dll / libRay.dylib)
+│   │   ├── Shaders/           renderer .slang + PBR.ehmaterialtype
+│   │   └── Templates/         render-pipeline presets
 │   ├── DefaultProject/        starter project (seeded only if absent)
 │   ├── EditorResources/       icons + fonts
 │   └── imgui.ini              default layout (seeded only if absent)
@@ -139,9 +141,9 @@ bin/<config>-<os>-x86_64/
     └── libRay.so
 ```
 
-The post-build copy ensures the editor finds the shared libraries, shaders, and Slang runtime
+The build copies ensure the editor finds the shared libraries, shaders, and Slang runtime
 without any environment variable changes. The copy logic lives in reusable helpers in
-`Dependencies.lua` (`SlangRuntimeCopy`, `CopyShaders`, `CopyGlob`, `UseRenderers`), so it is not duplicated
+`Dependencies.lua` (`SlangRuntimeCopy`, `CopyGlob`, `UseRenderers`), so it is not duplicated
 per platform and picks up new files by glob.
 
 ## Documentation

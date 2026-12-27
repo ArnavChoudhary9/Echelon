@@ -21,7 +21,7 @@
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
 #include "Echelon/Platform/FileDialog.hpp"
-#include "Echelon/Renderer/RendererLoader.hpp"
+#include "Echelon/Renderer/RendererService.hpp"
 
 #include <imgui.h>
 
@@ -273,7 +273,7 @@ private:
     }
 
     // ------------------------------------------------------------------
-    // Pipeline presets: every *.ehpipeline shipped in <exe>/Templates/Pipelines
+    // Pipeline presets: every *.ehpipeline in the renderer's Templates/Pipelines
     // ------------------------------------------------------------------
     struct Template {
         std::string Name;          // file stem, e.g. "HDR"
@@ -289,7 +289,7 @@ private:
         m_Templates.clear();
         m_TemplateIndex = 0;
         std::error_code ec;
-        const fs::path dir = RendererLoader::ExecutableDir() / "Templates" / "Pipelines";
+        const fs::path dir = Renderer::Get().GetFile("Templates/Pipelines");
         for (const auto& e : fs::directory_iterator(dir, ec)) {
             if (e.path().extension() != ".ehpipeline") continue;
             Template t{ e.path().stem().string(), {}, e.path() };
