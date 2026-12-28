@@ -49,9 +49,9 @@ public ConstantBuffer<FrameConstants>  g_Frame;
 public ConstantBuffer<ObjectConstants> g_Object;
 
 // ---- Always available: scene lights (bound once per scene) ----
-// Scaffold for lighting/PBR: the renderer gathers LightComponents into this block
+// For lighting: the renderer gathers LightComponents into this block
 // and resolves it by name (like g_Frame/g_Object). Shaders that don't reference
-// g_Lights are unaffected (Slang strips the unused block). A future PBR shader
+// g_Lights are unaffected (Slang strips the unused block). A lit shader
 // simply reads g_Lights.Lights[0..Count.x].
 public static const int ECH_MAX_LIGHTS = 16;
 

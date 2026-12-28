@@ -182,7 +182,7 @@ namespace Echelon {
 
         // Resolve a shader that a material or `.ehpipeline` pass references. Order:
         //  - built-in renderer shaders ship in this renderer's Shaders/ folder (bare names
-        //    like "Flat.slang" / "Tonemap.slang");
+        //    like "Flat.slang" / "Error.slang");
         //  - otherwise a PROJECT shader — an explicit "shader:" handle, or a path
         //    resolved against the active project's Assets dir (custom project shaders).
         // The ShaderImporter already puts that folder on Slang's search path, so a

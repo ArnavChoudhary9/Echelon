@@ -3,7 +3,7 @@
 /**
  * @file MaterialResources.hpp
  * @brief Renderer-owned helpers to build & pack a material's reflection-driven
- *        GPU resources (parameter UBO + descriptor set). Used by the Ray material
+ *        GPU resources (parameter UBO + descriptor set). Used by the material
  *        cache to realise both a material's base set and its per-entity override set.
  *
  * The "material block" is the first reflected uniform buffer the renderer does not
@@ -36,7 +36,7 @@ namespace Echelon {
     /**
      * @brief Locate the material parameter block in a reflection.
      *
-     * Prefers the conventional name `g_Material` (the ABI's material UBO — see Ray.slang),
+     * Prefers the conventional name `g_Material` (the ABI's material UBO),
      * so discovery is deterministic even if a shader declares several non-system UBOs.
      * Falls back to the first non-system UBO for shaders that predate the convention.
      */
