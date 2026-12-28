@@ -259,6 +259,12 @@ renderer and back leaves the picture and the project files unchanged.
 
 ## Phase 4: split Ray into the base and Ray
 
+**Result (2026-12-28):** merged; baselines pixel-identical, a separate tester wrote a toon renderer on the base in 49
+lines with no workarounds. A plugin opts in with `UseRendererBase()`; overridable steps are `CreateResources`,
+`ReleaseResources`, `RebuildPipelines` and `BeforePasses`. Renderers now live in `Renderers/<Name>/` (user,
+2026-12-28: the repo may ship several). Ray's compute passes stay on their own path: they bind by number and may
+leave bindings empty, `ComputeShader` binds by name and requires all.
+
 **Goal:** writing an everyday renderer means writing only what is different.
 
 1. New `RendererBase/`, a static library linked into each plugin that wants it: pass graph runtime,

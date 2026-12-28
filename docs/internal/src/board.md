@@ -75,6 +75,10 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - `premake5 clean` aside, changing `--renderers` needs the editor's objects cleaned, or the old default stays
 - An outside renderer path containing a space fails to compile (`-fmacro-prefix-map` is unquoted)
 - Compute: a storage texture's format is not checked against the shader
+- Editing only an imported module (`Ray.slang`, `Base.slang`) does not reload the shaders that import it
+- Fullscreen and compute passes get no `g_Frame`, `g_Lights` or renderer inputs; `BeforePasses` can't see the camera or output size
+- Descriptor sets are cached, so a replaced pass input keeps the old one until a reload (found by reading)
+- `TimeParams` is always zero
 
 **PERF-1: large scenes (P3)**
 - 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
@@ -149,7 +153,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phases 1–3 are on `pre-dev`, waiting for the user's test; the compute helper of phase 5 too. Next: phase 4, splitting Ray into the base and Ray
+- **ARCH-2 renderer boundary:** phases 1–5 are on `pre-dev`, waiting for the user's test. In progress: phase 6, the Toon and compute-only renderers and the guide page
 
 ## ✅ Done
 
