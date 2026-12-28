@@ -2,19 +2,21 @@
 
 A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, Compute or your own) is a separately compiled shared library loaded at startup, so a project can change renderer without rebuilding the engine.
 
+**Platform: Linux only**, with a GPU and driver that support **OpenGL 4.6**. Windows and macOS do not work yet.
+
 ## Architecture
 
 ```text
-EchelonEditor  ──links──▶  Echelon (libEchelon.so / .dll / .dylib)
+EchelonEditor  ──links──▶  Echelon (libEchelon.so)
                                 │
                           Renderer service (singleton)
-                                │ dlopen / LoadLibrary  (RTLD_LOCAL, per-plugin)
+                                │ dlopen  (RTLD_LOCAL, per-plugin)
                                 ▼
-                       Ray (libRay.so / Ray.dll / libRay.dylib)
+                       Ray (libRay.so)
                            RayRenderer (engine GraphicsAPI → OpenGL)
 ```
 
-The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. One renderer is used per run; it cannot be changed while the engine is running. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
+The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. One renderer is used per run; it cannot be changed while the engine is running. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` changes.
 
 ### Selecting renderers
 
@@ -34,28 +36,16 @@ The vendored libraries are git submodules, and the Slang shader SDK is fetched p
 at build time (it is **not** committed):
 
 ```bash
-git clone <repo-url> Echelon
+git clone https://github.com/ArnavChoudhary9/Echelon.git
 cd Echelon
 git submodule update --init --recursive
 ```
 
 The build scripts run `scripts/setup.py` automatically to download the correct Slang SDK for
-your OS/architecture the first time you build (needs network access; re-runs are no-ops). You
+your architecture the first time you build (needs network access; re-runs are no-ops). You
 can also fetch it by hand at any time: `python3 scripts/setup.py` (`--force` to refetch).
 
 ## Prerequisites
-
-### Prerequisites — Windows
-
-| Tool                              | Notes                          |
-| --------------------------------- | ------------------------------ |
-| Visual Studio 2022 or MinGW-w64   | C++20 compiler                 |
-| GNU Make (via MinGW or Chocolatey)| `choco install make`           |
-| Python 3                          | Fetches the Slang SDK          |
-
-`Vendor/premake5.exe` is included; no separate install needed.
-
-### Prerequisites — Linux
 
 | Tool                  | Install                                                                              |
 | --------------------- | ------------------------------------------------------------------------------------ |
@@ -67,31 +57,12 @@ can also fetch it by hand at any time: `python3 scripts/setup.py` (`--force` to 
 
 `Vendor/premake5` (Linux x86-64 binary) is included; no separate install needed.
 
-### Prerequisites — macOS
-
-| Tool                        | Install                     |
-| --------------------------- | --------------------------- |
-| Xcode Command Line Tools    | `xcode-select --install`    |
-| premake5                    | `brew install premake`      |
-| Python 3                    | Preinstalled / `brew install python` |
-
-No vendored macOS premake binary is included; the system-installed one is used.
-
 ## Building
 
 The build scripts can be run from anywhere — they `cd` to the project root themselves, fetch
 the Slang SDK (`scripts/setup.py`), generate project files, and build.
 
-### Build — Windows
-
-```bat
-scripts\build.bat [OPTIONS]
-```
-
-### Build — Linux / macOS
-
 ```bash
-chmod +x scripts/build.sh
 scripts/build.sh [OPTIONS]
 ```
 
@@ -104,6 +75,12 @@ scripts/build.sh [OPTIONS]
 | `-h`, `--help`     | Show help and exit                 |
 
 Passing no flags builds both Debug and Release.
+
+Run the editor from its own folder, where it finds the sample project:
+
+```bash
+cd bin/Release-linux-x86_64/EchelonEditor && ./EchelonEditor
+```
 
 ### Examples
 
@@ -123,13 +100,13 @@ scripts/build.sh --release
 After a successful build the binaries land under `bin/`:
 
 ```text
-bin/<config>-<os>-x86_64/
+bin/<config>-linux-x86_64/
 ├── EchelonEditor/
-│   ├── EchelonEditor          (or .exe)
-│   ├── libEchelon.so          (or .dll / .dylib)       ← copied by post-build
+│   ├── EchelonEditor
+│   ├── libEchelon.so                                   ← copied by post-build
 │   ├── libslang-*.so          (Slang runtime)          ← copied by post-build
 │   ├── Renderers/Ray/         one folder per renderer in --renderers (also Toon/, Compute/)
-│   │   ├── libRay.so          (or Ray.dll / libRay.dylib)
+│   │   ├── libRay.so
 │   │   ├── Shaders/           renderer .slang + PBR.ehmaterialtype
 │   │   └── Templates/         render-pipeline presets
 │   ├── DefaultProject/        starter project (seeded only if absent)
@@ -155,13 +132,13 @@ Install mdBook with `cargo install mdbook` (or your package manager).
 
 ```text
 Echelon/
-├── scripts/            build.sh / build.bat (cross-platform) + setup.py (fetches Slang)
+├── scripts/            build.sh + setup.py (fetches Slang)
 ├── docs/               guide/ (User Guide) + internal/ (Internals book), both mdBook
 ├── Echelon/            Engine core (shared library)
 │   ├── Application/
 │   ├── GraphicsAPI/    Abstract GPU abstraction layer
 │   ├── Platform/       GLFW window + input backends
-│   ├── Renderer/       RendererLoader (dlopen/LoadLibrary)
+│   ├── Renderer/       RendererLoader (dlopen)
 │   └── Scene/
 ├── EchelonEditor/      Editor host application
 ├── RendererBase/       Optional base a renderer can build on (static library)
