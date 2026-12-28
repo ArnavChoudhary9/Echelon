@@ -1,0 +1,5 @@
+Material:
+  Renderer: Toon
+  Template: Toon.ehmaterialtype
+  Params:
+    BaseColor: { Type: Float4, Value: [0.8, 0.8, 0.8, 1] }

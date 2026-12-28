@@ -18,11 +18,11 @@ The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; r
 
 ### Selecting renderers
 
-`Ray` is built by default. `--renderers` takes a comma-separated list of renderer folders to build and ship; the first is the runtime default. An entry is a top-level folder name or a path to a folder outside the repo, whose `premake5.lua` calls `RendererProject("<folder name>")`:
+`Ray` and `Toon` are built by default. `--renderers` takes a comma-separated list of renderer folders to build and ship; the first is the runtime default. An entry is a top-level folder name or a path to a folder outside the repo, whose `premake5.lua` calls `RendererProject("<folder name>")`:
 
 ```bash
 python3 scripts/setup.py            # fetch Slang once (build scripts do this for you)
-Vendor/premake5 gmake --renderers=Ray,../MyRenderers/Toon
+Vendor/premake5 gmake --renderers=Ray,../MyRenderers/Mine
 make config=release
 ```
 

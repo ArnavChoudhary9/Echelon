@@ -1,0 +1,11 @@
+# Basic render pipeline: one forward pass straight to the backbuffer.
+# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.
+RenderPipeline:
+  resources:
+    - { name: depth, format: D32_FLOAT, size: swapchain }
+  passes:
+    - name: forward
+      type: graphics
+      color:
+        - { resource: "$backbuffer", load: clear, store: store, clear: [0.1, 0.1, 0.12, 1.0] }
+      depth: { resource: depth, load: clear, store: dontcare }

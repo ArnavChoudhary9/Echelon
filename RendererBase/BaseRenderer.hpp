@@ -100,6 +100,9 @@ namespace Echelon {
         /** @brief Resolve the project's `.ehpipeline` asset (if any) and compile the pass graph from it. */
         bool TryLoadPipelineAsset();
 
+        /** @brief The asset a pass or material shader name means; null when there is no such file. */
+        UUID ResolveShader(const std::string& name);
+
         /** @brief (Re)compile the pass graph from the pipeline asset, falling back to the built-in default. */
         bool RecompilePassGraph();
 
@@ -190,6 +193,7 @@ namespace Echelon {
         Ref<RenderPipelineAsset> m_PipelineAsset;             ///< null → built-in default graph
         bool                     m_PipelineResolved = false;  ///< true once a load has been attempted with an active project
         std::string              m_PipelinePath = "Pipelines/Forward.ehpipeline"; ///< project-relative
+        std::string              m_MissingShader;             ///< set while the pipeline is replaced by the default
 
         // ---- Fullscreen / post-process passes ----
         std::unordered_map<std::string, bool>               m_FailedShaders;       ///< already logged; true: file missing, keep looking
