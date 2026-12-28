@@ -100,7 +100,7 @@ TEST_CASE_FIXTURE(Fixture, "MaterialRenderer: another renderer's material is wit
     ResolveSceneAssets(scene);
     CHECK(Text(file) == text);
 #ifndef ECHELON_DIST
-    CHECK(CountLogs(before, "drawn pink") == 1);
+    CHECK(CountLogs(before, "does not use it") == 1);
 #endif
     Write("legacy.ehmaterial", text + "  Renderer: MaterialTestRenderer\n");
     REQUIRE(Manager.ReloadAsset(handle));
