@@ -141,7 +141,8 @@ to the nearest limit, with a warning in the Console.
   is useful for depth-only, normals or ID passes.
 - **fullscreen**: runs a shader once over the whole output, for post-processing.
 - **compute**: runs a compute shader. Mark the input it writes with
-  `storage: true`.
+  `storage: true`. Every resource the shader declares needs an input at its
+  binding number, or the pass is not run and the Console says which one is missing.
 
 ### Outputs (`color` / `depth`)
 

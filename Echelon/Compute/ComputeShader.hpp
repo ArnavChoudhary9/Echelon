@@ -22,8 +22,11 @@
 #include <filesystem>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace Echelon {
+
+    class ShaderAsset;
 
     class ComputeShader {
     public:
@@ -33,6 +36,13 @@ namespace Echelon {
          */
         static Ref<ComputeShader> Load(const Ref<Device>& device, const std::filesystem::path& path,
                                        std::string* error = nullptr);
+
+        /** @brief The same, from an asset already imported; `name` is what log lines call it. */
+        static Ref<ComputeShader> Create(const Ref<Device>& device, ShaderAsset& asset, const std::string& name,
+                                         std::string* error = nullptr);
+
+        /** @brief The name of the resource declared at this binding number; empty if there is none. */
+        std::string NameAt(uint32_t binding) const;
 
         // ---- Bind by name. False (see GetError) if the name or kind of resource does not fit. ----
 
@@ -73,6 +83,7 @@ namespace Echelon {
         Ref<DescriptorSet>   m_Set;
         std::string          m_Name;
         std::string          m_Error;
+        std::unordered_set<std::string> m_Logged;   ///< failures repeat every frame; each is logged once
         std::unordered_map<std::string, Slot> m_Slots;
     };
 

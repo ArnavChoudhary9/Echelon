@@ -1,5 +1,9 @@
 #include <doctest.h>
 
+#include "Echelon/Asset/Importers/RenderPipeline/RenderPipelineImporter.hpp"
+#include "Echelon/Asset/Importers/Shader/ShaderImporter.hpp"
+#include "Echelon/Asset/RenderPipeline/RenderPipelineAsset.hpp"
+#include "Echelon/Asset/Shader/ShaderAsset.hpp"
 #include "Echelon/Compute/ComputeShader.hpp"
 #include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
@@ -194,6 +198,61 @@ TEST_CASE("Compute: the Compute renderer's shader binds what the renderer gives 
     CHECK(trace->SetBuffer("g_Ids", CreateRef<FakeBuffer>(BufferUsage::StorageBuffer)));
     CHECK(trace->SetStorageTexture("g_Output", CreateRef<FakeTexture>(TextureType::Texture2D)));
     CHECK(trace->Dispatch(1));
+}
+
+TEST_CASE("Compute: made from an imported asset, a repeated failure is logged once") {
+    TempDir dir;
+    const auto device = CreateRef<FakeDevice>();
+    ShaderImporter importer;
+    const auto asset = importer.Import(ImportContext(dir.Write("Fill.slang", k_Fill))).GetAs<ShaderAsset>();
+    REQUIRE(asset);
+    auto fill = ComputeShader::Create(device, *asset, "Fill.slang (pass 'fill')");
+    REQUIRE(fill);
+    CHECK(fill->NameAt(0) == "u_Params");
+    CHECK(fill->NameAt(1) == "u_Out");
+    CHECK(fill->NameAt(7).empty());
+
+    const uint64_t logStart = LogBuffer::Get().LatestSeq();
+    for (int frame = 0; frame < 3; ++frame)
+        CHECK_FALSE(fill->Dispatch(1));
+    std::vector<LogEntry> entries;
+    LogBuffer::Get().ReadSince(logStart, entries);
+#ifndef ECHELON_DIST
+    REQUIRE(entries.size() == 1);
+    CHECK(entries[0].Message.find("pass 'fill'") != std::string::npos);
+    CHECK(entries[0].Message.find("'u_Out', 'u_Params'") != std::string::npos);
+#endif
+}
+
+// The base renderer binds a compute pass's inputs by number and refuses to run with any left over.
+TEST_CASE("Compute: the shipped pipelines bind everything their compute passes declare") {
+    const std::filesystem::path repo = ECHELON_REPO_DIR;
+    const auto device = CreateRef<FakeDevice>();
+    int passes = 0;
+    for (const char* file : { "Renderers/Ray/Templates/Pipelines/HDR.ehpipeline",
+                              "DefaultProject/Assets/Pipelines/Forward.ehpipeline" }) {
+        RenderPipelineImporter pipelines;
+        const auto pipeline = pipelines.Import(ImportContext(repo / file)).GetAs<RenderPipelineAsset>();
+        REQUIRE(pipeline);
+        for (const auto& pass : pipeline->GetDescription().Passes) {
+            if (pass.Type != PassType::Compute) continue;
+            auto path = repo / "Renderers/Ray/Shaders" / pass.Shader;
+            if (!std::filesystem::exists(path))
+                path = repo / "DefaultProject/Assets" / pass.Shader;
+            const auto shader = ComputeShader::Load(device, path);
+            REQUIRE(shader);
+            for (const auto& in : pass.Inputs) {
+                const auto name = shader->NameAt(in.Binding);
+                if (in.AsStorageImage)
+                    CHECK(shader->SetStorageTexture(name, CreateRef<FakeTexture>(TextureType::Texture2D)));
+                else
+                    CHECK(shader->SetTexture(name, CreateRef<FakeTexture>(TextureType::Texture2D), CreateRef<Sampler>()));
+            }
+            CHECK_MESSAGE(shader->Dispatch(1), shader->GetError());
+            ++passes;
+        }
+    }
+    CHECK(passes == 3);
 }
 
 TEST_CASE("Compute: a shader needing renderer inputs is refused") {
@@ -430,6 +489,7 @@ void computeMain(uint3 id : SV_DispatchThreadID) { u_Out[id.x] = uint(round(u_Vo
 
     std::vector<LogEntry> entries;
     LogBuffer::Get().ReadSince(logStart, entries);
+    // Info lines are driver chatter: NVIDIA notes every readback from video memory.
     for (const auto& entry : entries)
-        CHECK_MESSAGE(entry.Message.find("[OpenGL]") == std::string::npos, entry.Message);
+        CHECK_MESSAGE((entry.Level < LogLevel::Warn || entry.Message.find("[OpenGL]") == std::string::npos), entry.Message);
 }

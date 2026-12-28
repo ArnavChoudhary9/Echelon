@@ -5,7 +5,8 @@
 // project-shader example.
 //
 // Bindings match the .ehpipeline pass inputs: hdr = sampled (binding 0), bloom = storage
-// image (binding 1). ExecuteComputePass binds each at its authored YAML binding.
+// image (binding 1). The base renderer binds each at its authored YAML binding; a compute
+// pass must bind everything its shader declares.
 
 [[vk::binding(0, 0)]] Sampler2D                                u_Hdr;
 // Explicit image format — NVIDIA's imageStore requires a format-qualified image
