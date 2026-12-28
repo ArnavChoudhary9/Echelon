@@ -18,21 +18,24 @@ the magenta error shader (or the last good version on hot reload).
 
 ## Material shaders
 
-A material shader draws a mesh. Start it with `import Ray;`, which gives you
-the renderer's built-in inputs:
+A material shader draws a mesh, and belongs to one renderer. This page is
+about **Ray**, the default: start the shader with `import Ray;`, which gives you
+its built-in inputs. Another renderer on the base renderer has only the first
+five rows, through `import Base;` (see
+[Writing a Renderer](writing-a-renderer.md)).
 
 | Name | What it holds |
 | ---- | ------------- |
 | `VertexInput` | `Position`, `Normal`, `TexCoord` (the only vertex attributes; there are no tangents) |
 | `VertexOutput` | `ClipPos` (required), `WorldNrm`, `TexCoord`, `WorldPos` |
-| `g_Frame` | `View`, `Projection`, `ViewProjection`, `CameraPosition`, `TimeParams` (x = time, y = delta time) |
+| `g_Frame` | `View`, `Projection`, `ViewProjection`, `CameraPosition`, `TimeParams` (always zero for now) |
 | `g_Object` | `Model`, `NormalMatrix`, `ObjectId` |
 | `g_Lights` | `Ambient`, `Count.x`, and `Lights[16]` (`Position.w` = type, `Color.w` = intensity) |
 | `g_Shadows`, `g_ShadowDir`, `g_ShadowSpot`, `g_ShadowPoint` | Shadow maps + helpers `PcfShadow2D`, `PcfShadowCube` |
 | `g_IrradianceMap`, `g_PrefilterMap`, `g_BrdfLUT`, `g_Ibl` | Image-based lighting |
 
-The full definitions are in `Shaders/Ray.slang` next to the editor executable,
-and `Shaders/PBR.slang` is a complete real-world example.
+The full definitions are in `Renderers/Ray/Shaders/Ray.slang` and `Base.slang` next to
+the editor executable, and `PBR.slang` beside it is a complete real-world example.
 
 ### Your own parameters and textures
 
@@ -163,3 +166,9 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 `[[vk::image_format("...")]]` matching the resource's format (`rgba16f` for
 `RGBA16_FLOAT`, `rgba8` for `RGBA8_UNORM`, …). Without it, writes silently do
 nothing on some GPUs (notably NVIDIA).
+
+A compute pass runs only if **every resource its shader declares** is one of the
+pass's inputs, bound at the same number and as the same kind (`storage: true` for
+an `RWTexture`). Otherwise the pass is skipped, and the Console names what is
+missing, once. Passes can't supply constant or storage buffers, so a pass shader
+can't declare any, nor import `Ray` or `Base`, which declare theirs.

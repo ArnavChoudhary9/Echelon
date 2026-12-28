@@ -1,6 +1,6 @@
 # Echelon
 
-A modular C++ game engine with a plugin-based renderer. The graphics backend (Ray) is a separately compiled shared library loaded at runtime, so it can be swapped without rebuilding the engine.
+A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, Compute or your own) is a separately compiled shared library loaded at startup, so a project can change renderer without rebuilding the engine.
 
 ## Architecture
 
@@ -14,19 +14,19 @@ EchelonEditor  ──links──▶  Echelon (libEchelon.so / .dll / .dylib)
                            RayRenderer (engine GraphicsAPI → OpenGL)
 ```
 
-The engine core (`Echelon`) owns the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. Additional renderers can be loaded, unloaded, and hot-swapped at runtime; only the active renderer is GL-initialized at any time. After building, the post-build step copies the engine and the selected renderer next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
+The engine core (`Echelon`) owns the GPU device and the OpenGL backend + glad; renderer plugins link only against `Echelon`. The engine loads the default renderer at startup through a global `Renderer` singleton and exposes it to user code via `Renderer::Get()`. One renderer is used per run; it cannot be changed while the engine is running. After building, the post-build step copies the engine and the selected renderers next to the editor binary so they are found at launch without any `LD_LIBRARY_PATH` or `PATH` changes.
 
-### Selecting the default renderer
+### Selecting renderers
 
-`Ray` is the default. To build/ship a different renderer as the default (and omit Ray from the package), put it in a top-level folder named after it (with its own `premake5.lua` whose `targetname` equals the folder name, exporting `CreateRenderer`/`DestroyRenderer`), then generate with:
+`Ray` (the default), `Toon` and `Compute` are built by default. `--renderers` takes a comma-separated list of renderer folders to build and ship; the first is the runtime default. An entry is a folder name in `Renderers/` or a path to a folder outside the repo, whose `premake5.lua` calls `RendererProject("<folder name>")`:
 
 ```bash
 python3 scripts/setup.py            # fetch Slang once (build scripts do this for you)
-Vendor/premake5 gmake --renderer=MyRenderer
+Vendor/premake5 gmake --renderers=Ray,../MyRenderers/Mine
 make config=release
 ```
 
-The chosen name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`) and only that library is compiled and copied. If the renderer library is missing or incompatible at runtime, the engine logs an error and falls back to the last working renderer.
+The first name is baked in as the runtime default (`ECHELON_DEFAULT_RENDERER`), and only the listed libraries are compiled and copied. See [configurations.md](docs/guide/src/shipping/configurations.md#using-a-different-renderer) for writing one. If the renderer library is missing or incompatible at runtime, the engine logs an error and runs without one: the viewport stays empty and says why.
 
 ## Getting the source
 
@@ -127,21 +127,21 @@ bin/<config>-<os>-x86_64/
 ├── EchelonEditor/
 │   ├── EchelonEditor          (or .exe)
 │   ├── libEchelon.so          (or .dll / .dylib)       ← copied by post-build
-│   ├── libRay.so              (or Ray.dll / libRay.dylib) ← copied by post-build
 │   ├── libslang-*.so          (Slang runtime)          ← copied by post-build
-│   ├── Shaders/               renderer + editor .slang + PBR.ehmaterialtype
+│   ├── Renderers/Ray/         one folder per renderer in --renderers (also Toon/, Compute/)
+│   │   ├── libRay.so          (or Ray.dll / libRay.dylib)
+│   │   ├── Shaders/           renderer .slang + PBR.ehmaterialtype
+│   │   └── Templates/         render-pipeline presets
 │   ├── DefaultProject/        starter project (seeded only if absent)
 │   ├── EditorResources/       icons + fonts
 │   └── imgui.ini              default layout (seeded only if absent)
-├── Echelon/
-│   └── libEchelon.so
-└── Ray/                       (or <renderer> when built with --renderer=<name>)
-    └── libRay.so
+└── Echelon/
+    └── libEchelon.so
 ```
 
-The post-build copy ensures the editor finds the shared libraries, shaders, and Slang runtime
+The build copies ensure the editor finds the shared libraries, shaders, and Slang runtime
 without any environment variable changes. The copy logic lives in reusable helpers in
-`Dependencies.lua` (`SlangRuntimeCopy`, `CopyShaders`, `CopyGlob`), so it is not duplicated
+`Dependencies.lua` (`SlangRuntimeCopy`, `CopyGlob`, `UseRenderers`), so it is not duplicated
 per platform and picks up new files by glob.
 
 ## Documentation
@@ -164,7 +164,8 @@ Echelon/
 │   ├── Renderer/       RendererLoader (dlopen/LoadLibrary)
 │   └── Scene/
 ├── EchelonEditor/      Editor host application
-├── Ray/                Ray PBR renderer plugin (shared library)
+├── RendererBase/       Optional base a renderer can build on (static library)
+├── Renderers/          Renderer plugins: Ray/ is the default PBR one
 ├── Vendor/             Third-party libraries (submodules)
 │   ├── entt/  glad/  GLFW/  glm/  spdlog/  yaml/  …
 │   └── slang/          Slang SDK — fetched by scripts/setup.py (not committed)
@@ -174,7 +175,8 @@ Echelon/
 
 ## License
 
-See [LICENSE](LICENSE).
+Copyright (C) 2025 Arnav Choudhary. Echelon is free software under the GNU Affero General Public License,
+version 3: see [LICENSE](LICENSE). Third-party libraries in `Vendor/` keep their own licences.
 
 ## Tests
 

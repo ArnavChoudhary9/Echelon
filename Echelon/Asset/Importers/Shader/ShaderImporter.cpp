@@ -1,6 +1,6 @@
 #include "Asset/Importers/Shader/ShaderImporter.hpp"
 #include "Asset/Shader/ShaderAsset.hpp"
-#include "Renderer/RendererLoader.hpp"   // ExecutableDir() — engine shader include dir
+#include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Core/Log.hpp"
 
 #include <slang.h>
@@ -95,6 +95,29 @@ namespace Echelon {
         out.push_back(std::move(vi));
     }
 
+    // False for what cannot be bound: separate textures and samplers, typed and append
+    // buffers, and 1D, multisampled or cube-array textures.
+    static bool ClassifyResource(slang::TypeLayoutReflection* tl, ResourceKind& kind) {
+        if (tl->getKind() != slang::TypeReflection::Kind::Resource || tl->getBindingRangeCount() != 1)
+            return false;
+        slang::TypeReflection* type = tl->getType();
+        const auto binding = tl->getBindingRangeType(0);
+        if (binding == slang::BindingType::RawBuffer || binding == slang::BindingType::MutableRawBuffer) {
+            kind = ResourceKind::StorageBuffer;
+            const SlangResourceAccess access = type->getResourceAccess();
+            return access != SLANG_RESOURCE_ACCESS_APPEND && access != SLANG_RESOURCE_ACCESS_CONSUME;
+        }
+        if (binding == slang::BindingType::CombinedTextureSampler) kind = ResourceKind::SampledTexture;
+        else if (binding == slang::BindingType::MutableTexture)    kind = ResourceKind::StorageTexture;
+        else return false;
+
+        const SlangResourceShape shape = type->getResourceShape();
+        const auto base = static_cast<SlangResourceShape>(shape & SLANG_RESOURCE_BASE_SHAPE_MASK);
+        const bool isArray = (shape & SLANG_TEXTURE_ARRAY_FLAG) != 0;
+        return base != SLANG_TEXTURE_1D && !(shape & SLANG_TEXTURE_MULTISAMPLE_FLAG)
+            && !(base == SLANG_TEXTURE_CUBE && isArray);
+    }
+
     // ------------------------------------------------------------------
     // Reflection extraction
     // ------------------------------------------------------------------
@@ -116,6 +139,19 @@ namespace Echelon {
                       return a.Location < b.Location;
                   });
 
+        // Entry-point parameters other than varyings and system values (`uniform` ones).
+        for (unsigned e = 0; e < epCount; ++e) {
+            slang::EntryPointReflection* ep = layout->getEntryPointByIndex(e);
+            for (unsigned p = 0; p < ep->getParameterCount(); ++p) {
+                slang::VariableLayoutReflection* param = ep->getParameterByIndex(p);
+                const auto category = param->getCategory();
+                if (category != slang::ParameterCategory::None &&
+                    category != slang::ParameterCategory::VaryingInput &&
+                    category != slang::ParameterCategory::VaryingOutput)
+                    refl.Unbindable.push_back(param->getName() ? param->getName() : "");
+            }
+        }
+
         // Global parameters: constant buffers → UBOs; textures/samplers → samplers.
         const unsigned paramCount = layout->getParameterCount();
         for (unsigned i = 0; i < paramCount; ++i) {
@@ -124,6 +160,11 @@ namespace Echelon {
             const auto kind = tl->getKind();
 
             if (kind == slang::TypeReflection::Kind::ConstantBuffer) {
+                slang::TypeLayoutReflection* content = tl->getElementTypeLayout();
+                if (p->getCategory() == slang::ParameterCategory::PushConstantBuffer ||
+                    (content && content->getBindingRangeCount() > 0))   // resources inside the block
+                    refl.Unbindable.push_back(p->getName() ? p->getName() : "");
+
                 ReflectedUniformBuffer ub;
                 ub.Name      = p->getName() ? p->getName() : "";
                 ub.Binding   = p->getBindingIndex();
@@ -174,7 +215,13 @@ namespace Echelon {
                         }
                     }
                 }
+                if (!ClassifyResource(tl, s.Kind))
+                    refl.Unbindable.push_back(s.Name);
                 refl.Samplers.push_back(std::move(s));
+            }
+            else if (p->getCategory() != slang::ParameterCategory::SpecializationConstant) {
+                // Loose uniforms, ParameterBlock<>, resource arrays, structs holding resources.
+                refl.Unbindable.push_back(p->getName() ? p->getName() : "");
             }
         }
     }
@@ -196,10 +243,10 @@ namespace Echelon {
             target.profile = global->findProfile("spirv_1_5");
 
             // Search paths: the shader's own directory + the shader-include directory
-            // (<exe>/Shaders), where the renderer ships its shared modules (e.g. Ray.slang)
+            // (the selected renderer's Shaders/), where it ships its shared modules (e.g. Ray.slang)
             // — so any shader anywhere can `import` them (the shared constant system).
             const std::string dir       = ctx.GetPath().parent_path().string();
-            const std::string engineDir = (RendererLoader::ExecutableDir() / "Shaders").string();
+            const std::string engineDir = Renderer::Get().GetFile("Shaders").string();
 
             std::vector<const char*> searchPaths;
             if (!dir.empty())       searchPaths.push_back(dir.c_str());
@@ -236,7 +283,9 @@ namespace Echelon {
             ss << fin.rdbuf();
             const std::string source = ss.str();
 
-            const std::string moduleName = ctx.GetPath().stem().string();
+            // The full path, not the file name: a project's Base.slang must not clash with the
+            // renderer's module of that name when it imports it.
+            const std::string& moduleName = path;
 
             ComPtr<slang::IBlob> diagnostics;
             slang::IModule* module = session->loadModuleFromSourceString(
@@ -245,7 +294,8 @@ namespace Echelon {
                 ECHELON_LOG_WARN("[ShaderImporter] '{}': {}", path,
                                  static_cast<const char*>(diagnostics->getBufferPointer()));
             if (!module)
-                return ImportResult("Slang: failed to load module '" + path + "'");
+                return ImportResult("Slang: failed to load module '" + path + "': " +
+                    (diagnostics ? static_cast<const char*>(diagnostics->getBufferPointer()) : "unknown"));
 
             // Gather all [shader(...)] entry points defined in the module.
             const SlangInt32 epCount = module->getDefinedEntryPointCount();
@@ -294,7 +344,7 @@ namespace Echelon {
 
             // Build the ShaderDesc: one SPIR-V stage per entry point.
             ShaderDesc desc;
-            desc.DebugName = moduleName;
+            desc.DebugName = ctx.GetPath().stem().string();
             for (SlangInt32 i = 0; i < epCount; ++i) {
                 ComPtr<slang::IBlob> code, d;
                 if (SLANG_FAILED(program->getEntryPointCode(i, 0, code.writeRef(), d.writeRef())) || !code) {

@@ -1,0 +1,50 @@
+#pragma once
+
+/**
+ * @file RayConstants.hpp
+ * @brief CPU-side mirrors of the Ray renderer's shader ABI (Ray.slang).
+ *
+ * This ABI is renderer-owned: the Ray renderer defines these constant buffers
+ * and resolves them by name from reflection. Sizes must stay in sync with the
+ * std140 layout Slang reflects (Frame = 224 B, Object = 144 B).
+ */
+
+#include "RendererBase/ShaderConstants.hpp"   // frame, object, lights
+
+#include "glm/glm.hpp"
+
+
+namespace Echelon {
+
+    // ---- Shadow mapping: CPU mirror of Echelon.slang's g_Shadows (std140). ----
+    struct ShadowConstantsCPU {
+        glm::mat4 DirViewProj{ 1.0f };
+        glm::mat4 SpotViewProj{ 1.0f };
+        glm::vec4 DirParams{ -1.0f, 0.0015f, 0.02f, 1.0f };   // x=caster idx(-1=none), y=depth bias, z=normal bias, w=strength
+        glm::vec4 SpotParams{ -1.0f, 0.0015f, 0.02f, 1.0f };  // x=caster idx, y=depth bias, z=normal bias, w=strength
+        glm::vec4 PointPosIndex{ 0.0f, 0.0f, 0.0f, -1.0f };   // xyz=point light pos, w=caster idx(-1=none)
+        glm::vec4 PointParams{ 25.0f, 0.05f, 1.0f, 0.0f };    // x=far plane, y=depth bias, z=strength, w=reserved
+        glm::vec4 MapParams{ 0.0f };                          // x=dir texel, y=spot texel, z=point texel, w=reserved
+    };
+
+    // ---- Per-view shadow depth pass: CPU mirror of Echelon.slang's g_ShadowPass. ----
+    struct ShadowPassConstantsCPU {
+        glm::mat4 LightViewProj{ 1.0f };
+        glm::vec4 LightPosFar{ 0.0f, 0.0f, 0.0f, 25.0f };     // xyz=point light pos, w=far plane
+    };
+
+    // ---- Image-based lighting: CPU mirror of Echelon.slang's g_Ibl. ----
+    struct IblConstantsCPU {
+        glm::vec4 Params{ 4.0f, 1.0f, 0.0f, 0.0f };           // x=prefilter max mip, y=ambient intensity, z=enabled, w=reserved
+    };
+
+    // ---- IBL precompute: CPU mirror of IblCommon.slang's g_IblGen (renderer-internal). ----
+    struct IblGenParamsCPU {
+        glm::vec4 MaAxis{ 0.0f };   // cube face major axis
+        glm::vec4 ScVec{ 0.0f };    // cube face s-axis
+        glm::vec4 TcVec{ 0.0f };    // cube face t-axis
+        glm::vec4 Params{ 0.0f };   // x = roughness, y = mip count
+        glm::vec4 Sun{ 0.0f, 1.0f, 0.0f, 1.0f };   // xyz = toward sun, w = intensity
+    };
+
+} // namespace Echelon

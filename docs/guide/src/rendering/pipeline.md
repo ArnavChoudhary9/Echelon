@@ -6,12 +6,14 @@ How a frame is drawn is described by a text file in your project:
 Assets/Pipelines/Forward.ehpipeline
 ```
 
-The renderer loads **this exact path**. If the file is missing, it falls back
+Renderers on the base renderer, such as Ray and Toon, use it; the Compute
+renderer ignores it. The renderer loads **this exact path**. If the file is missing, it falls back
 to a built-in copy of the Basic preset (below).
 
 ## Pipeline presets
 
-The New Project dialog copies one of these into `Forward.ehpipeline`:
+The New Project dialog copies a preset of the chosen renderer into
+`Forward.ehpipeline`. Ray has these (Toon has None and Basic):
 
 | Preset | What you get |
 | ------ | ------------ |
@@ -19,13 +21,16 @@ The New Project dialog copies one of these into `Forward.ehpipeline`:
 | **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping. |
 | **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
 
-The presets are plain files in `Templates/Pipelines/` next to the editor
-executable (source: `Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
+The presets are plain files in `Renderers/<Name>/Templates/Pipelines/` next to
+the editor executable. Add your own `.ehpipeline`
 there and it appears in the dialog; its leading `#` comment lines become the
 description.
 
 A pipeline with **no passes** is valid and draws nothing (black). Only a
-*missing* file, or one that fails to parse or compile, falls back to Basic.
+*missing* file, or one that fails to parse or compile, falls back to Basic. So
+does one that names a shader file that doesn't exist, such as a pipeline written
+for another renderer; the console says which, and your file is left as it is. A
+shader that exists but doesn't compile is not replaced: its pass draws nothing.
 
 The Basic preset looks like this:
 
@@ -96,7 +101,7 @@ RenderPipeline:
 
 | Key      | Values | Meaning |
 | -------- | ------ | ------- |
-| `name`   | any unique identifier not starting with `editor_` | How passes refer to it |
+| `name`   | any unique identifier | How passes refer to it |
 | `format` | see below | Pixel format |
 | `size`   | `swapchain` (default) or `fixed` | Follow the viewport size, or use a fixed size |
 | `scale`  | number, default `1.0` | For `swapchain` size: fraction of the viewport (e.g. `0.5` = half resolution), up to `4` |
@@ -130,12 +135,14 @@ to the nearest limit, with a warning in the Console.
 
 ### Pass types
 
-- **graphics**: draws every mesh in the scene with its own material. If you
+- **graphics**: draws every mesh in the scene with its own material. The scene
+  is only drawn when one graphics pass is named `forward`. If you
   give it a `shader`, every mesh is drawn with **that** shader instead, which
   is useful for depth-only, normals or ID passes.
 - **fullscreen**: runs a shader once over the whole output, for post-processing.
 - **compute**: runs a compute shader. Mark the input it writes with
-  `storage: true`.
+  `storage: true`. Every resource the shader declares needs an input at its
+  binding number, or the pass is not run and the Console says which one is missing.
 
 ### Outputs (`color` / `depth`)
 
@@ -160,6 +167,10 @@ to the nearest limit, with a warning in the Console.
   To modify an image, read it and write a *new* resource (see the
   example below).
 - MSAA depth can't be read by later passes.
+- A later pass that adds to `$backbuffer` (`load: load`) and has an extra colour
+  output, or is the first one with depth, always draws with 1 sample. After an MSAA
+  pass, one with an extra colour output is not hidden behind earlier geometry either;
+  don't give it a depth output with `load: load`, there is nothing to load.
 - A compute pass's `groups` must cover the output. With `[numthreads(8, 8, 1)]`
   and a 640×360 target that's `[80, 45, 1]`. For `swapchain`-sized targets
   pick groups big enough for the largest window you expect, and make the
@@ -168,7 +179,7 @@ to the nearest limit, with a warning in the Console.
 ## Shader names in passes
 
 - A **bare name** such as `Bloom.slang` or `Tonemap.slang` refers to a shader
-  shipped with the renderer (in the `Shaders/` folder next to the executable).
+  shipped with the renderer (in its `Renderers/<Name>/Shaders/` folder).
 - A **path** such as `Shaders/BloomTint.slang` refers to a file in your
   project's `Assets/`. These hot-reload.
 

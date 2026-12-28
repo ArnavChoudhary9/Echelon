@@ -21,6 +21,7 @@ namespace Echelon {
         void        SetData(const void* data, uint64_t size, uint64_t offset = 0) override;
         uint64_t    GetSize() const override  { return m_Size; }
         BufferUsage GetUsage() const override { return m_Usage; }
+        bool        GetData(void* out, uint64_t size, uint64_t offset = 0) const override;
 
         /** @brief Get the raw OpenGL buffer object name. */
         GLuint GetHandle() const { return m_Handle; }
@@ -30,6 +31,7 @@ namespace Echelon {
 
     private:
         GLuint      m_Handle = 0;
+        bool        m_Mapped = false;
         GLenum      m_Target = GL_ARRAY_BUFFER;
         uint64_t    m_Size   = 0;
         BufferUsage m_Usage  = BufferUsage::VertexBuffer;

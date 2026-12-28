@@ -10,7 +10,7 @@ load, so scenes that store handles resolve without a path import first.
 
 `ResolveAssetFile` decides which files may be loaded or get a `.meta`: regular
 files with a known importer whose canonical path is inside `Assets/` or
-`<exe>/Shaders/`. Scenes may be anywhere in the project, because
+the selected renderer's `Shaders/`. Scenes may be anywhere in the project, because
 `Project::OpenScene` passes absolute `Scenes/` paths through `GetHandle`.
 The registry is keyed by canonical path.
 
@@ -20,7 +20,9 @@ the asset was moved and keeps it.
 
 Components store both a handle and a readable `*Source` path. On change they
 bump `Version` through `Invalidate()` and set `ResolveEpoch = UINT64_MAX` to
-force re-resolution.
+force re-resolution. `ResolveSceneAssets` (`Scene/SceneAssets.cpp`) runs before
+every render and fills `RuntimeMesh` / `RuntimeMaterial` for all entities, at most
+one attempt per reference and asset epoch. Renderers only read the result.
 
 ## Hot reload
 
@@ -28,7 +30,7 @@ The file watcher uses OS-native notifications (inotify / ReadDirectoryChangesW /
 FSEvents, with a polling fallback). `AssetManager::Update()` polls it each frame and
 calls `ReloadAsset`. Assets implement `ReloadFrom(fresh)` to absorb new data
 **in place**, so existing `Ref`s stay valid. The asset epoch increments, and
-`RayRenderer::EnsureUpToDate` clears its material cache when the epoch
+`BaseRenderer::EnsureUpToDate` clears its material cache when the epoch
 changes. All of this is behind `#ifndef ECHELON_DIST`.
 
 ## Texture colour space is guessed from the file name
@@ -68,10 +70,10 @@ registered, so it is ignored. Never save user files with a bare `std::ofstream`.
 ## New projects get a basic pipeline
 
 `Project::Create` writes `Assets/Pipelines/Forward.ehpipeline` (one forward
-pass + depth, identical to Ray's `DefaultForwardDesc()`) **only on create**.
-Deleting it is a supported opt-out: `RayRenderer::TryLoadPipelineAsset` checks
+pass + depth, identical to the base renderer's `DefaultForwardDesc()`) **only on create**.
+Deleting it is a supported opt-out: `BaseRenderer::TryLoadPipelineAsset` checks
 existence first and logs INFO, avoiding AssetManager's `Source not found`
-error. The path is Ray's convention (`m_PipelinePath`), duplicated in core:
+error. The path is the base renderer's convention (`m_PipelinePath`), duplicated in core:
 keep them in sync.
 
 ## Teardown order matters

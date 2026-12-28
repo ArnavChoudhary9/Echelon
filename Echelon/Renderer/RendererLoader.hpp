@@ -4,26 +4,29 @@
  * @file RendererLoader.hpp
  * @brief Runtime shared-library loader for a single renderer plugin.
  *
- * This is the low-level, per-library RAII wrapper. The engine-facing
- * Renderer service (RendererService.hpp) owns one RendererLoader per loaded
- * plugin and decides which one is active.
+ * This is the low-level, per-library RAII wrapper, used by the engine-facing
+ * Renderer service (RendererService.hpp).
  *
  * Best Practices:
- *  - The loader owns the library handle lifetime; Unload() releases it cleanly.
+ *  - The loader owns the renderer instance; Unload() destroys it. The library
+ *    itself stays mapped until the process exits: objects made by plugin code
+ *    (shared_ptr deleters, vtables) may outlive the instance.
+ *  - The loader never calls Init() or Shutdown(); whoever ran a successful
+ *    Init() calls Shutdown() before Unload().
  *  - All calls to the renderer go through Get() which returns a raw
  *    non-owning pointer — the loader manages the object's lifetime.
- *  - Fatal errors (missing library / missing exports) are logged through the
- *    engine logger and leave the renderer in a null state.
+ *  - A refused library (missing / missing exports / other interface version) leaves
+ *    the renderer in a null state; GetError() says why, and the caller reports it.
  *  - The loader is renderer-agnostic: it never assumes a particular plugin
- *    name. Use ResolveLibraryPath("<name>") to turn a base name into the
- *    platform library path (lib<name>.so / <name>.dll / lib<name>.dylib)
- *    next to the executable.
+ *    name. Installed renderers are the folders <exe>/Renderers/<name>/ that hold
+ *    the platform library (lib<name>.so / <name>.dll / lib<name>.dylib).
  */
 
 #include "Echelon/Core/Base.hpp"
 #include "Echelon/Renderer/RendererAPI.hpp"
 
 #include <string>
+#include <vector>
 #include <filesystem>
 
 namespace Echelon {
@@ -36,9 +39,11 @@ namespace Echelon {
      *     RendererLoader loader;
      *     if (loader.Load(RendererLoader::ResolveLibraryPath("Ray"))) {
      *         auto* api = loader.Get();
-     *         api->Init(hwnd, w, h);
+     *         if (api->Init(device)) {
+     *             // ... run ...
+     *             api->Shutdown();
+     *         }
      *     }
-     *     // ... at shutdown
      *     loader.Unload();
      * @endcode
      */
@@ -56,17 +61,20 @@ namespace Echelon {
         /**
          * @brief Load a renderer plugin.
          *
-         * Loads the shared library at @p dllPath, resolves
-         * CreateRenderer / DestroyRenderer, and instantiates the renderer.
+         * Loads the shared library at @p dllPath, checks that it was built for
+         * this engine's ECHELON_RENDERER_ABI_VERSION, and instantiates the renderer.
          * Use ResolveLibraryPath("<name>") to build a path from a base name.
          *
          * @param dllPath Absolute (or exe-relative) path of the renderer library.
-         * @return true if the renderer was loaded successfully.
+         * @return true if the renderer was loaded successfully; otherwise see GetError().
          */
         bool Load(const fs::path& dllPath);
 
+        /** @brief Why the last Load() returned false, without the path of the library. */
+        const std::string& GetError() const { return m_Error; }
+
         /**
-         * @brief Unload the renderer, destroying the instance and releasing the DLL.
+         * @brief Destroy the renderer instance. The library stays mapped.
          */
         void Unload();
 
@@ -104,22 +112,29 @@ namespace Echelon {
          */
         static fs::path ExecutableDir();
 
+        /** @brief <exe_dir>/Renderers, one folder per installed renderer. */
+        static fs::path RenderersDir();
+
+        /** @brief Names of the installed renderers, sorted. Scanned on every call. */
+        static std::vector<std::string> InstalledRenderers();
+
         /**
-         * @brief Turn a renderer base name into the platform library path next
-         *        to the executable, e.g. "Ray" ->
-         *        <exe_dir>/libRay.so | Ray.dll | libRay.dylib.
+         * @brief Turn a renderer base name into its platform library path, e.g. "Ray" ->
+         *        <exe_dir>/Renderers/Ray/libRay.so | Ray.dll | libRay.dylib.
+         *        The name is not checked: only pass one from InstalledRenderers().
          */
         static fs::path ResolveLibraryPath(const std::string& baseName);
 
     private:
+        using GetABIVersionFn   = uint32_t (*)();
         using CreateRendererFn  = RendererAPI* (*)();
         using DestroyRendererFn = void (*)(RendererAPI*);
 
-        void*                 m_DLLHandle = nullptr;
         RendererAPI*          m_Renderer  = nullptr;
         DestroyRendererFn     m_DestroyFn = nullptr;
         RendererInfo          m_Info;
         fs::path m_Path;
+        std::string           m_Error;
     };
 
 } // namespace Echelon

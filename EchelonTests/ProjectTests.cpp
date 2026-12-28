@@ -47,7 +47,7 @@ TEST_CASE("Project: Create makes the folders, project file, default scene and ba
     CHECK(project->GetCurrentScene());
     CHECK(project->GetCurrentScenePath() == root / "Scenes/Default.ehscene");
     // Without a template the seeded pipeline is the shipped Basic preset.
-    CHECK(ReadFile(root / kPipeline) == ReadFile(fs::path(ECHELON_REPO_DIR) / "Ray/Templates/Pipelines/Basic.ehpipeline"));
+    CHECK(ReadFile(root / kPipeline) == ReadFile(fs::path(ECHELON_REPO_DIR) / "Renderers/Ray/Templates/Pipelines/Basic.ehpipeline"));
 }
 
 TEST_CASE("Project: Create copies the given pipeline template") {
@@ -103,6 +103,40 @@ TEST_CASE("Project: Save and Load round trip") {
     CHECK_FALSE(fs::exists(dir.Path() / kPipeline));     // deleting the pipeline is a supported opt-out
 }
 
+TEST_CASE("Project: the renderer is stored in the project file and only SetRenderer changes it") {
+    TempDir dir;
+    ActiveProjectGuard guard;
+    REQUIRE(Project::Create(dir.Path(), "Game: 2", {}, "Ray"));   // a name that needs quoting
+    const auto file     = dir.Path() / "Game: 2.ehproj";
+    const auto original = ReadFile(file);
+
+    auto project = Project::Load(file);
+    REQUIRE(project);
+    CHECK(project->GetConfig().Renderer == "Ray");
+    REQUIRE(project->SetRenderer("Toon"));
+    CHECK(Project::Load(file)->GetConfig().Renderer == "Toon");
+    REQUIRE(project->SetRenderer("Ray"));
+    CHECK(ReadFile(file) == original);
+
+    // Unknown keys and an ignored start scene survive; opening writes nothing.
+    const std::string old = "Project:\n  Name: Game\n  StartScene: ../outside.txt\n  Extra: 1";
+    dir.Write("Game: 2.ehproj", old);
+    project = Project::Load(file);
+    REQUIRE(project);
+    CHECK(project->GetConfig().Renderer.empty());
+    CHECK(ReadFile(file) == old);
+    REQUIRE(project->SetRenderer("Toon"));
+    CHECK(ReadFile(file) == old + "\n  Renderer: Toon");
+
+    for (const std::string broken : { "Project: [unclosed", "plain text", "Other: 1" }) {
+        CAPTURE(broken);
+        dir.Write("Game: 2.ehproj", broken);
+        CHECK_FALSE(project->SetRenderer("Ray"));
+        CHECK(ReadFile(file) == broken);
+        CHECK(project->GetConfig().Renderer == "Toon");
+    }
+}
+
 TEST_CASE("Project: Load of a missing or malformed file fails and keeps the active project") {
     TempDir dir;
     ActiveProjectGuard guard;
@@ -124,7 +158,7 @@ TEST_CASE("Project: Load of a missing or malformed file fails and keeps the acti
 TEST_CASE("Project: NewScene, SaveSceneAs and OpenScene") {
     TempDir dir;
     ActiveProjectGuard guard;
-    AssetManager::Get().RegisterImporter(CreateRef<SceneImporter>());   // not Init(): no watcher, no renderer hook
+    AssetManager::Get().RegisterImporter(CreateRef<SceneImporter>());   // not Init(): no watcher
     auto project = Project::Create(dir.Path(), "Game");
     REQUIRE(project);
 

@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-// Build-time default renderer plugin. The premake `--renderer=Name` option
+// Build-time default renderer plugin. The premake `--renderers=LIST` option
 // bakes this define into the application; the fallback keeps the header
 // self-contained if it is unset.
 #ifndef ECHELON_DEFAULT_RENDERER
@@ -66,7 +66,7 @@ namespace Echelon {
 
         /**
          * Logical name / library base name of the renderer plugin the engine
-         * loads and activates at startup. Defaults to the build-time
+         * loads at startup when the project names none. Defaults to the build-time
          * ECHELON_DEFAULT_RENDERER; user code may override before construction.
          */
         std::string DefaultRenderer = ECHELON_DEFAULT_RENDERER;

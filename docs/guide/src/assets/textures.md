@@ -14,7 +14,7 @@ pixel, 16 for `.hdr`), for example 16384×8192, or 8192×4096 for `.hdr`.
 4. Set the **UseAlbedoMap** parameter to `1`.
 5. Click **Save Material**.
 
-Each texture slot of the PBR material has a matching *Use…Map* switch. The
+Each texture slot of Ray's PBR material has a matching *Use…Map* switch. The
 switch is what tells the shader to read the slot, so it must be `1`:
 
 | Slot           | Switch             | Contents |

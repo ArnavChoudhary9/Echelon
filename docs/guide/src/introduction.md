@@ -17,6 +17,7 @@ with your own shaders. You don't have to recompile anything to do this.
 | Import your own models and textures            | [Meshes](assets/meshes.md), [Textures](assets/textures.md) |
 | Add post-processing or a custom render pass    | [The Render Pipeline](rendering/pipeline.md) |
 | Write your own shaders                         | [Writing Shaders](rendering/shaders.md) |
+| Draw scenes your own way                       | [Writing a Renderer](rendering/writing-a-renderer.md) |
 | Write game code in C++                         | [Building Your Own Application](programming/application.md) |
 | Build an optimised, shippable binary           | [Build Configurations](shipping/configurations.md) |
 
@@ -30,7 +31,8 @@ with your own shaders. You don't have to recompile anything to do this.
   picks up the change. Shaders, materials, textures, meshes and pipelines all
   reload live.
 - **Swappable renderer.** Drawing is done by a renderer *plugin* (the default
-  is called **Ray**, a PBR renderer), loaded at runtime as a shared library.
+  is called **Ray**, a PBR renderer), loaded at startup as a shared library. You
+  can [write your own](rendering/writing-a-renderer.md).
 
 ## What Echelon does not have (yet)
 

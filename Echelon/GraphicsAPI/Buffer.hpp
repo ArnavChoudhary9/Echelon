@@ -107,6 +107,9 @@ namespace Echelon {
          * @return BufferUsage
          */
         virtual BufferUsage GetUsage() const = 0;
+
+        /** @brief Copy GPU contents into `out`, whatever the MemoryUsage. False if mapped, out of range or unsupported. */
+        virtual bool GetData(void* /*out*/, uint64_t /*size*/, uint64_t /*offset*/ = 0) const { return false; }
     };
 
 } // namespace Echelon

@@ -5,21 +5,48 @@
 include "Dependencies.lua"
 
 -- ------------------------------------------------------------
--- Default renderer selection
+-- Renderer selection
 -- ------------------------------------------------------------
--- The engine loads one renderer plugin by default. Which plugin is built,
--- shipped next to the editor, and auto-loaded at runtime is selected here.
--- Override on the command line, e.g.:
---     premake5 gmake2 --renderer=MyRenderer
--- A renderer must live in a top-level folder named after it, with its own
--- premake5.lua whose targetname == the folder name (see Ray/ for the template).
+-- One or more renderer plugins can be built and shipped next to the application.
+-- Pass a comma-separated list; the FIRST entry becomes the runtime default.
+-- Examples:
+--     premake5 gmake                                       → Ray, Toon and Compute; Ray default
+--     premake5 gmake --renderers=Ray,../MyRenderers/Mine   → both built, Ray default
+-- An entry is a folder holding a premake5.lua that calls RendererProject("<folder name>")
+-- (see Renderers/Ray/): the name of a folder in Renderers/, or a path to one anywhere.
 newoption {
-    trigger     = "renderer",
-    value       = "NAME",
-    description = "Default renderer plugin to build + ship (folder & output lib base name)",
-    default     = "Ray",
+    trigger     = "renderers",
+    value       = "LIST",
+    description = "Comma-separated renderer plugins (folder names or paths) to build + ship (first = runtime default)",
+    default     = "Ray,Toon,Compute",
 }
-defaultRenderer = _OPTIONS["renderer"] or "Ray"
+
+-- Parse into { name, dir } entries; dir is absolute.
+renderers = {}
+do
+    local seen = {}
+    for entry in _OPTIONS["renderers"]:gmatch("[^,]+") do
+        entry = entry:match("^%s*(.-)%s*$")
+        local dir  = path.getabsolute(entry)
+        local own  = path.join(_MAIN_SCRIPT_DIR, "Renderers/" .. entry)
+        if os.isfile(own .. "/premake5.lua") then dir = own end   -- a bare name is one of ours
+        local name = path.getname(dir)
+        if entry == "" or dir == _MAIN_SCRIPT_DIR or not os.isfile(dir .. "/premake5.lua") then
+            error("--renderers: '" .. entry .. "' is not a renderer: expected " .. dir ..
+                  "/premake5.lua calling RendererProject(\"" .. name .. "\")", 0)
+        end
+        if seen[name] then
+            error("--renderers: two entries are named '" .. name .. "'", 0)
+        end
+        seen[name] = true
+        table.insert(renderers, { name = name, dir = dir })
+    end
+    if #renderers == 0 then
+        error("--renderers: the list is empty", 0)
+    end
+end
+-- Convenience scalar: first entry is the runtime default.
+defaultRenderer = renderers[1].name
 
 -- ------------------------------------------------------------
 -- Graphics backend selection
@@ -79,13 +106,14 @@ outputdir = "%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 -- ---- Workspace-wide build settings ----
 -- Log entries record __FILE__. gmake compiles inside each project folder, so it would be
 -- "Scene/Scene.cpp" or "../Echelon/..."; rewrite it to repo-relative "Echelon/Scene/Scene.cpp".
--- The LAST matching map wins; the final one leaves absolute (system header) paths alone.
+-- The LAST matching map wins; "/=/" leaves absolute (system header) paths alone. The final one
+-- strips the way back to the repo root: "../", or longer for a renderer outside the repo.
 filter { "action:gmake*", "toolset:not msc*" }   -- GCC/Clang flag; MSVC rejects it
     buildoptions {
         "-fmacro-prefix-map==%{path.getrelative(wks.location, prj.location)}/",
         "-fmacro-prefix-map=./=%{path.getrelative(wks.location, prj.location)}/",
-        "-fmacro-prefix-map=../=",
         "-fmacro-prefix-map=/=/",
+        "-fmacro-prefix-map=%{path.getrelative(prj.location, wks.location)}/=",
     }
 
 filter "system:windows"
@@ -132,7 +160,8 @@ group "Engine"
 group ""
 
 group "Renderer"
-    include(defaultRenderer)   -- only the selected renderer plugin is built
+    include "RendererBase"   -- optional for a plugin: see UseRendererBase
+    for _, r in ipairs(renderers) do include(r.dir) end   -- only the selected plugins are built
 group ""
 
 group "App"
@@ -167,7 +196,21 @@ newaction {
         for _, config in ipairs { "Debug", "Release", "Dist" } do
             targets = table.join(targets, os.matchdirs("./bin/" .. config .. "-*/*"))
         end
+        -- Only the renderer folders this build installed: a dropped-in one is a user file.
+        local built = {}
         for _, dir in ipairs(targets) do
+            local n = path.getname(dir)
+            -- A renderer builds a shared library named after its folder; static vendor libs don't.
+            if n ~= "Echelon" and (os.isfile(dir .. "/lib" .. n .. ".so") or os.isfile(dir .. "/" .. n .. ".dll")
+                                   or os.isfile(dir .. "/lib" .. n .. ".dylib")) then
+                built[n] = true
+            end
+        end
+        for _, dir in ipairs(targets) do
+            for _, installed in ipairs(os.matchdirs(dir .. "/Renderers/*")) do
+                if built[path.getname(installed)] then os.rmdir(installed) end
+            end
+            if os.isdir(dir .. "/Renderers") then removeIfEmpty(dir .. "/Renderers") end
             for _, name in ipairs { path.getname(dir), "*.exe", "*.so", "*.so.*", "*.dylib", "*.dll",
                                     "*.a", "*.lib", "*.exp", "*.pdb", "*.ilk", "*.log", "profile_*.json" } do
                 for _, file in ipairs(os.matchfiles(dir .. "/" .. name)) do
@@ -183,7 +226,9 @@ newaction {
         if os.isdir("./bin") then removeIfEmpty("./bin") end
 
         -- Some vendored libraries ship their own Makefile, so check who wrote it.
-        for _, pattern in ipairs { "./Makefile", "./*/Makefile", "./Vendor/*/Makefile" } do
+        local makefiles = { "./Makefile", "./*/Makefile", "./Vendor/*/Makefile" }
+        for _, r in ipairs(renderers) do table.insert(makefiles, r.dir .. "/Makefile") end
+        for _, pattern in ipairs(makefiles) do
             for _, file in ipairs(os.matchfiles(pattern)) do
                 if io.readfile(file):find("autogenerated by Premake", 1, true) then
                     os.remove(file)

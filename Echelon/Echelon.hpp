@@ -30,6 +30,7 @@
 #include "ECS/Entity.hpp"
 #include "ECS/Components.hpp"
 #include "Scene/Scene.hpp"
+#include "Scene/SceneAssets.hpp"
 #include "Scene/SceneSerializer.hpp"
 #include "Scene/SceneGraph.hpp"
 #include "Project/Project.hpp"
@@ -42,6 +43,9 @@
 
 // --- Graphics Abstraction Layer ---
 #include "GraphicsAPI/GraphicsIncludes.hpp"
+
+// --- Compute (no renderer needed) ---
+#include "Compute/ComputeShader.hpp"
 
 // --- Platform Abstraction Layer ---
 #include "Platform/PlatformIncludes.hpp"

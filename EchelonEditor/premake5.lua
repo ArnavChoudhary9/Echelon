@@ -37,13 +37,10 @@ project "EchelonEditor"
         linkoptions { "-Wl,-rpath,@loader_path" }
     filter {}
 
-    defines
-    {
-        "YAML_CPP_STATIC_DEFINE",
-        -- Bake the build-time default renderer name into the application so
-        -- ApplicationConfig::DefaultRenderer picks it up (renderer-agnostic engine).
-        ("ECHELON_DEFAULT_RENDERER=\"" .. defaultRenderer .. "\""),
-    }
+    defines { "YAML_CPP_STATIC_DEFINE" }
+
+    -- The renderer plugins chosen with --renderers: build order, <exe>/Renderers/, runtime default.
+    UseRenderers("%{cfg.buildtarget.directory}")
 
     -- ============================================================
     -- Assemble the runtime directory next to the editor executable
@@ -57,18 +54,6 @@ project "EchelonEditor"
         -- Slang runtime libs beside the exe (libEchelon also carries its own copy).
         SlangRuntimeCopy("%{cfg.buildtarget.directory}")
 
-        -- Shaders → <exe>/Shaders: the selected renderer's shaders (Ray.slang ABI,
-        -- PBR + PBR.ehmaterialtype, Flat/Error fallbacks, shadow + IBL + Bloom/Tonemap)
-        -- and the editor-owned object-id (EntityID) shader.
-        CopyShaders("%{cfg.buildtarget.directory}",
-                    defaultRenderer .. "/Shaders",
-                    "EchelonEditor/Shaders")
-
-        -- Render-pipeline presets → <exe>/Templates/Pipelines (New Project lists whatever
-        -- *.ehpipeline ships here; they live in the renderer since they name its shaders).
-        CopyGlob(defaultRenderer .. "/Templates/Pipelines/*.ehpipeline",
-                 "%{cfg.buildtarget.directory}/Templates/Pipelines")
-
         -- Editor resources: icons + fonts (always refreshed to match the build).
         CopyGlob("EchelonEditor/Resources/Icons/*.png",
                  "%{cfg.buildtarget.directory}/EditorResources/Icons")
@@ -76,15 +61,13 @@ project "EchelonEditor"
                  "%{cfg.buildtarget.directory}/EditorResources/Fonts/opensans")
 
     -- ---- Per-OS: shared-library names + no-clobber seeds ----
-    -- Copy the engine + the selected renderer shared library (OS-specific prefix/
-    -- extension) beside the exe. Only the chosen renderer (`--renderer=<name>`) is
-    -- copied, keeping the package free of unused plugins. DefaultProject and imgui.ini
-    -- are seeded ONLY if absent, so a user's working-dir edits survive rebuilds (this
-    -- "copy if missing" needs a per-OS conditional command with no premake token).
+    -- Copy the engine shared library (OS-specific prefix/extension) beside the exe.
+    -- DefaultProject and imgui.ini are seeded ONLY if absent, so a user's working-dir
+    -- edits survive rebuilds (this "copy if missing" needs a per-OS conditional command
+    -- with no premake token).
     filter "system:windows"
         postbuildcommands {
             ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/Echelon/Echelon.dll %{cfg.buildtarget.directory}"),
-            ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/" .. defaultRenderer .. "/" .. defaultRenderer .. ".dll %{cfg.buildtarget.directory}"),
             ("IF NOT EXIST \"%{cfg.buildtarget.directory}/DefaultProject\" xcopy /E /I /Q /Y \"%{wks.location}/DefaultProject\" \"%{cfg.buildtarget.directory}/DefaultProject\""),
             ("IF NOT EXIST \"%{cfg.buildtarget.directory}\\imgui.ini\" copy /Y \"%{wks.location}\\EchelonEditor\\Resources\\imgui.ini\" \"%{cfg.buildtarget.directory}\\imgui.ini\""),
         }
@@ -92,7 +75,6 @@ project "EchelonEditor"
     filter "system:linux"
         postbuildcommands {
             ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/Echelon/libEchelon.so %{cfg.buildtarget.directory}"),
-            ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/" .. defaultRenderer .. "/lib" .. defaultRenderer .. ".so %{cfg.buildtarget.directory}"),
             ("test -d \"%{cfg.buildtarget.directory}/DefaultProject\" || cp -r \"%{wks.location}/DefaultProject\" \"%{cfg.buildtarget.directory}/DefaultProject\""),
             ("test -f \"%{cfg.buildtarget.directory}/imgui.ini\" || cp \"%{wks.location}/EchelonEditor/Resources/imgui.ini\" \"%{cfg.buildtarget.directory}/imgui.ini\""),
         }
@@ -100,7 +82,6 @@ project "EchelonEditor"
     filter "system:macosx"
         postbuildcommands {
             ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/Echelon/libEchelon.dylib %{cfg.buildtarget.directory}"),
-            ("{COPYFILE} %{wks.location}/bin/" .. outputdir .. "/" .. defaultRenderer .. "/lib" .. defaultRenderer .. ".dylib %{cfg.buildtarget.directory}"),
             ("test -d \"%{cfg.buildtarget.directory}/DefaultProject\" || cp -r \"%{wks.location}/DefaultProject\" \"%{cfg.buildtarget.directory}/DefaultProject\""),
             ("test -f \"%{cfg.buildtarget.directory}/imgui.ini\" || cp \"%{wks.location}/EchelonEditor/Resources/imgui.ini\" \"%{cfg.buildtarget.directory}/imgui.ini\""),
         }

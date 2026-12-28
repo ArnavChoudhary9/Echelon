@@ -10,12 +10,18 @@ editor opens at. On a smaller screen, maximize the editor window, drag
 the panel splitters, or delete `imgui.ini` next to the executable to reset the
 layout.
 
-### "Failed to load DLL" / renderer fails to load at startup
+### The viewport says "No renderer loaded"
 
-The renderer library next to the editor may be incomplete. This happens if
-`make -j` copies `libRay.so` while it's still being linked. Rebuild without
-`-j` (the build scripts do this), or copy
-`bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/` by hand.
+If it says the renderer is not installed, the project asks for one you don't have:
+pick another under **File → Renderer**.
+
+The renderer library in `Renderers/<Name>/` may be missing or out of date, for
+example after an interrupted build. The text below the message says why; so do the
+[Console](editor/console.md) and its `renderer` command. You can still edit and save
+your project. To get the picture back, run `make` again, or copy
+`bin/<config>/<Name>/lib<Name>.so` into `bin/<config>/EchelonEditor/Renderers/<Name>/` by hand, then
+restart the editor. Do the same if the editor crashes with a bus error right at startup: a library
+that was only half copied can't be refused, loading it already crashes.
 
 ### Everything is black on an NVIDIA GPU, but works on AMD/Intel
 
@@ -38,8 +44,8 @@ Location field, or open a project from a terminal with
 
 ### An object is magenta / pink
 
-Either it has **no material** (no Material component, or an empty one), or its
-material's shader failed to compile or couldn't be found. The log names
+Either it has **no material** (no Material component, or an empty one), its
+material was made for another renderer, or its material's shader failed to compile or couldn't be found. The log names
 the shader and the Slang error. Fix and save; it hot-reloads.
 
 ### An object is invisible or inside-out

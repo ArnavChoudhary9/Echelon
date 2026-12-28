@@ -90,11 +90,12 @@ namespace Echelon::Console {
             if (args.size() > 1 || (!args.empty() && args[0] != "on" && args[0] != "off"))
                 return false;
 
-            if (RendererAPI* renderer = ActiveRenderer()) {
-                // Through the service, so the choice survives a renderer swap.
+            // An active renderer also means that there is an application with a window.
+            if (ActiveRenderer()) {
+                Window& window = Application::Get().GetWindow();
                 if (!args.empty())
-                    Renderer::Get().SetVSync(args[0] == "on");
-                Info(renderer->IsVSync() ? "VSync: on" : "VSync: off");
+                    window.SetVSync(args[0] == "on");
+                Info(window.IsVSync() ? "VSync: on" : "VSync: off");
             }
             return true;
         }
@@ -103,10 +104,23 @@ namespace Echelon::Console {
             if (!args.empty())
                 return false;
 
-            if (const RendererAPI* renderer = ActiveRenderer()) {
+            if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
+                Warn("No renderer loaded. " + problem);
+            else if (const RendererAPI* renderer = ActiveRenderer()) {
                 const RendererInfo info = renderer->GetInfo();
                 Info(fmt::format("{} v{} by {}", info.Name, info.Version, info.Author));
             }
+
+            // Folder names, which need not match what a plugin calls itself.
+            const Renderer& service = Renderer::Get();
+            const bool running = service.GetActive() && service.GetProblem().empty();
+            std::string list;
+            for (const std::string& name : RendererLoader::InstalledRenderers()) {
+                list += (list.empty() ? "" : ", ") + name;
+                if (running && name == service.GetName())
+                    list += " (active)";
+            }
+            Info("Installed renderers: " + (list.empty() ? "none" : list));
             return true;
         }
 
@@ -128,8 +142,8 @@ namespace Echelon::Console {
                         "Shows or sets the lowest level that is recorded. Dropped lines are gone for good, "
                         "unlike the console panel's level filter, which only changes what is shown.",
                         SetLogLevel);
-        RegisterBuiltin("vsync [on|off]", "Shows or sets VSync on the active renderer.", VSync);
-        RegisterBuiltin("renderer", "Shows the active renderer's name, version and author.", ShowRenderer);
+        RegisterBuiltin("vsync [on|off]", "Shows or sets VSync.", VSync);
+        RegisterBuiltin("renderer", "Shows the active renderer (or why none is loaded) and lists the installed ones.", ShowRenderer);
         RegisterBuiltin("stats", "Shows the draw calls and duration of the last frame.", Stats);
     }
 
