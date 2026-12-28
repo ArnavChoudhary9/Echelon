@@ -175,7 +175,8 @@ Echelon/
 
 ## License
 
-See [LICENSE](LICENSE).
+Copyright (C) 2025 Arnav Choudhary. Echelon is free software under the GNU Affero General Public License,
+version 3: see [LICENSE](LICENSE). Third-party libraries in `Vendor/` keep their own licences.
 
 ## Tests
 

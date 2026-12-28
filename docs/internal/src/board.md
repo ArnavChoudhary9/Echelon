@@ -11,8 +11,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| ARCH-2 | P0 | S | **Renderer boundary:** built; waiting for the user's test and merge ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `RendererBase/`, `Renderers/`, premake |
-| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | ARCH-2 | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
+| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | — | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
 | CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
 | RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
@@ -145,7 +144,7 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 ## 🕸️ Dependency graph
 
 ```text
-ARCH-2 (your test + merge) ─► REL-1..4 ─► MAT-1, REL-5 ─► CI-1, REL-16, REL-6, REL-7, REL-11 ─► release
+REL-1..4 ─► MAT-1, REL-5 ─► CI-1, REL-16, REL-6, REL-7, REL-11 ─► next release
 
 After the release:  MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
                            │          ├─► RUN-3
@@ -180,22 +179,23 @@ lanes collide. Two or three lanes at most, since builds run one at a time.
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** all six phases are on `pre-dev`, waiting for the user's test and the merge into `dev`
+- *(nothing)*
 
 ## ✅ Done
 
-- **2026-12-28 ARCH-2 phases 4–6** (on `pre-dev`, not in `dev` yet):
+- **2026-12-28 v0.1.0 released** (`dev` and `main`), licence changed from MIT to AGPL-3.0. REL cards below are known issues in it
+- **2026-12-28 ARCH-2 phases 4–6** (in v0.1.0):
   - `RendererBase/` holds what renderers share; Ray keeps only PBR, shadows, IBL, bloom and tonemap
   - Renderers live in `Renderers/`: Ray, Toon (on the base) and Compute (compute shaders only)
   - Guide page "Writing a renderer"
 
-- **2026-12-28 ARCH-2 phase 3 and the compute helper** (on `pre-dev`, not in `dev` yet):
+- **2026-12-28 ARCH-2 phase 3 and the compute helper** (in v0.1.0):
   - Renderers install into `Renderers/<Name>/`; a project remembers its renderer; File > Renderer switches by restart
   - Materials belong to a renderer (`Renderer:` key); another renderer's draws pink and is left untouched
   - PBR left the engine
   - `ComputeShader`: compute without a renderer, with buffer readback
 
-- **2026-12-28 ARCH-2 phases 1 and 2** (on `pre-dev`, not in `dev` yet):
+- **2026-12-28 ARCH-2 phases 1 and 2** (in v0.1.0):
   - The engine owns the GPU device and the output picture; a renderer is four functions and never sees the window
   - One renderer per run, chosen at startup; plugins built for another interface version are refused
   - The editor runs without a renderer and says why in the viewport
