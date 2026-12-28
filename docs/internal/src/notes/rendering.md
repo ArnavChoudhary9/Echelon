@@ -123,6 +123,14 @@ batches back-to-front after opaque ones (`SortTransparent(cameraPos)`).
 UBO members that neither provides are zero, and a zero `BaseColor` or
 `Occlusion` renders black.
 
+## Material previews reuse `Render()`
+
+`BaseRenderer::RenderMaterialPreview` swaps in its own scene, a copy of the pass
+graph and its own `RenderGraph`, calls `Render()`, and swaps back. What `Pick()`,
+`GetStats()` and the light log read is restored after. `EnsureUpToDate()` runs before
+the swap, or a hot reload would rebuild the copy. `MaterialCache` is keyed by the
+material's address, so a preview material is forgotten right after its picture.
+
 ## Renderer libraries stay mapped
 
 `RendererLoader` never unmaps a plugin (`RTLD_NODELETE`; on Windows no

@@ -27,6 +27,31 @@ and sets `EditorContext::NoSceneCamera`, and the viewport panel draws black
 instead of the (stale) viewport texture. The editor no longer injects demo
 entities into camera-less scenes.
 
+## Themes
+
+`Theme.hpp` holds every colour and size the panels use; panels read `g_Theme` and
+have none of their own. A theme is one file in `Themes/` that registers itself, so
+deleting the file removes it. `EditorLayer::ApplyTheme` runs in `OnUpdate`: ImGui's
+style must not change while a frame is being built.
+
+- **Classic** is the original look, built on the style `ImGuiManager` sets. `Theme::Classic`
+  switches its old icons and row layout.
+- Sizes are for a 100 % display and scaled *half way* to the display's scale.
+- ImGui can't round docked panels or underline a tab, so `FinishDockedPanels` draws
+  that over the dock nodes at the end of the frame.
+- `EditorLookThemeTests` checks every theme's text contrast (4.5:1).
+
+## Content Browser previews
+
+- **Images** (`ImageThumbnails.hpp`) are decoded from the file on a worker thread, one at a
+  time, never through the `AssetManager`: that would upload the full-size texture and
+  write a `.meta` just from browsing.
+- **Materials** (`MaterialPreviews.hpp`) are drawn by `RendererAPI::RenderMaterialPreview`,
+  one per frame. The material itself stays out of the `AssetManager`; its template and
+  textures don't.
+- `PreviewCache` keeps failures as well, so a broken file is tried (and logged) once
+  until it changes.
+
 ## Project manager = relaunch, never hot-swap
 
 `ProjectManager.hpp` (New / Open / Open Recent) only *publishes*

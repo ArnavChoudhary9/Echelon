@@ -48,6 +48,9 @@ app runs. Only a missing GPU device ends the app.
 `Pick(x, y)` is optional: which entity does the last picture show at this pixel?
 It belongs to the renderer because a picture need not be made of straight rays.
 
+`RenderMaterialPreview(material, output)` is optional too: a lit sphere for the Content
+Browser. `BaseRenderer` implements it, so Ray and Toon have it.
+
 ## Data flow per frame
 
 ```text
