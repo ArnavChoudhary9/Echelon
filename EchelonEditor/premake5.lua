@@ -57,6 +57,8 @@ project "EchelonEditor"
         -- Editor resources: icons + fonts (always refreshed to match the build).
         CopyGlob("EchelonEditor/Resources/Icons/*.png",
                  "%{cfg.buildtarget.directory}/EditorResources/Icons")
+        CopyGlob("EchelonEditor/Resources/Icons/Flat/*.png",
+                 "%{cfg.buildtarget.directory}/EditorResources/Icons/Flat")
         CopyGlob("EchelonEditor/Resources/Fonts/opensans/*.ttf",
                  "%{cfg.buildtarget.directory}/EditorResources/Fonts/opensans")
 

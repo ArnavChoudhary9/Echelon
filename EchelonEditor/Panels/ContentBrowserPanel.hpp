@@ -208,7 +208,9 @@ private:
         const float iconOffX = (colW - iconSz) * 0.5f;
         ImGui::SetCursorPosX(startX + iconOffX);
 
-        const Ref<TextureAsset>& icon = isDir ? m_Ctx->DirIcon : m_Ctx->FileIcon;
+        const FileKind kind = isDir ? FileKind::Folder : FileKindOf(ext);
+        const Ref<TextureAsset>& icon = !m_Ctx->ClassicIcons ? m_Ctx->FileIcons[static_cast<size_t>(kind)]
+                                      : isDir ? m_Ctx->DirIcon : m_Ctx->FileIcon;
 
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
@@ -229,8 +231,11 @@ private:
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
 
-        // Overlay the file-type label at the bottom of the file icon (uses last-item rect).
-        if (!isDir) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("%s\n%s", name.c_str(), Info(kind).Label);
+
+        // The old file icon is the same for all: overlay the type at its bottom (uses last-item rect).
+        if (!isDir && m_Ctx->ClassicIcons) {
             const char* type = ExtLabel(ext);
             const ImVec2 tsz = ImGui::CalcTextSize(type);
             const ImVec2 rMin = ImGui::GetItemRectMin();

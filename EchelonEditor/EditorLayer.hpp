@@ -82,12 +82,16 @@ public:
         m_Ctx->EditorCamera.SetRotation(m_Ctx->EditorRot);
 
         // ---- Toolbar icons ----
-        LoadIconSet(m_Ctx->DarkIcons,  "dark");
-        LoadIconSet(m_Ctx->LightIcons, "light");
+        LoadIconSet(m_Ctx->DarkIcons,  "", "_dark");
+        LoadIconSet(m_Ctx->LightIcons, "", "_light");
 
         // ---- Content-browser icons ----
         m_Ctx->DirIcon  = LoadIcon("EditorResources/Icons/DirectoryIcon.png");
         m_Ctx->FileIcon = LoadIcon("EditorResources/Icons/FileIcon.png");
+
+        LoadIconSet(m_Ctx->FlatIcons, "Flat/", "");
+        for (size_t i = 0; i < kFileKinds.size(); ++i)
+            m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
 
         // ---- Bus subscriptions (RAII: auto-unsubscribe on destruction) ----
         m_CmdSub = OnMessage<EditorCommandEvent>([this](const EditorCommandEvent& e) {
@@ -671,6 +675,7 @@ private:
     // Load a PNG from disk and upload it to the GPU as a TextureAsset.
     static Ref<TextureAsset> LoadIcon(const char* path) {
         int w, h, ch;
+        stbi_set_flip_vertically_on_load(0);   // the texture importer leaves it on
         const std::string file = (RendererLoader::ExecutableDir() / path).string();
         unsigned char* data = stbi_load(file.c_str(), &w, &h, &ch, 4);
         if (!data) {
@@ -686,9 +691,9 @@ private:
         return asset;
     }
 
-    static void LoadIconSet(EditorIcons& icons, const char* suffix) {
+    static void LoadIconSet(EditorIcons& icons, const char* folder, const char* suffix) {
         auto p = [&](const char* name) {
-            return std::string("EditorResources/Icons/") + name + "_" + suffix + ".png";
+            return std::string("EditorResources/Icons/") + folder + name + suffix + ".png";
         };
         icons.Play    = LoadIcon(p("play")   .c_str());
         icons.Pause   = LoadIcon(p("pause")  .c_str());
