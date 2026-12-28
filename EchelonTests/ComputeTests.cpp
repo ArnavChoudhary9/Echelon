@@ -327,7 +327,8 @@ TEST_CASE("Compute: fill and read back on the GPU with the virtual renderer") {
     auto window = Window::Create();
     REQUIRE(window);
     REQUIRE(GraphicsAPI::Init());
-    Renderer::Get().Init(*window, "NoSuchRenderer");
+    Renderer::Get().Select("NoSuchRenderer");
+    Renderer::Get().Init(*window);
     REQUIRE(Renderer::Get().GetActive());
     CHECK(Renderer::Get().GetActive()->GetInfo().Name == "Virtual renderer");
 
