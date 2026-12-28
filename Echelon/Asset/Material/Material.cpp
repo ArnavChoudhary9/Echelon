@@ -14,28 +14,25 @@ namespace Echelon {
         return RendererName.empty() ? kLegacyRenderer : RendererName;
     }
 
-    std::string Material::SelectedRenderer() {
-        return Renderer::Get().GetFile("Shaders").parent_path().filename().string();
-    }
-
     bool Material::IsForSelectedRenderer() const {
-        const std::string selected = SelectedRenderer();
-        return selected.empty() || selected == GetOwner();   // no renderer installed: nothing draws anyway
+        if (RendererName == kUnreadableRenderer) return false;
+        const std::string& selected = Renderer::Get().GetName();
+        return selected.empty() || selected == GetOwner();   // empty: nothing was selected (no application)
     }
 
     Ref<MaterialTemplate> Material::GetTemplate() const {
         if (m_Template) return m_Template;
 
         auto& assets = AssetManager::Get();
-        // The Inspector asks every frame, and each failed lookup logs: try once per epoch.
-        if (m_FailedEpoch == assets.GetEpoch()) return nullptr;
         if (!TemplateHandle.IsNull())
             m_Template = assets.GetAssetAs<MaterialTemplate>(TemplateHandle);
         if (!m_Template && !TemplateSource.empty()) {
-            UUID h = assets.GetHandle(TemplateSource);
+            // Looked up on every call, so a file created later is found; the Inspector asks
+            // every frame, so a missing one is logged only once.
+            UUID h = assets.GetHandle(TemplateSource, !m_MissingReported);
+            m_MissingReported = h.IsNull();
             if (!h.IsNull()) m_Template = assets.GetAssetAs<MaterialTemplate>(h);
         }
-        if (!m_Template) m_FailedEpoch = assets.GetEpoch();
         return m_Template;
     }
 
@@ -60,7 +57,7 @@ namespace Echelon {
         if (RendererName != other->RendererName) ForeignLogged = false;
         RendererName   = other->RendererName;
         m_Template     = nullptr;   // re-resolved lazily against the new data
-        m_FailedEpoch  = UINT64_MAX;
+        m_MissingReported = false;
         ++Version;                  // force the renderer's per-instance cache to re-pack
     }
 

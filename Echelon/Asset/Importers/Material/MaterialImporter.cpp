@@ -54,7 +54,9 @@ namespace Echelon {
             auto mat = CreateRef<Material>();
             mat->TemplateSource = node["Template"].as<std::string>("");
             mat->Transparent    = node["Transparent"].as<bool>(false);
-            mat->RendererName   = node["Renderer"].as<std::string>("");
+            // An empty value or `~` is no value; as<std::string>() would call it "null".
+            if (const YAML::Node renderer = node["Renderer"]; renderer && !renderer.IsNull())
+                mat->RendererName = renderer.IsScalar() ? renderer.Scalar() : Material::kUnreadableRenderer;
 
             if (const YAML::Node params = node["Params"]) {
                 for (const auto& kv : params)
@@ -77,6 +79,11 @@ namespace Echelon {
 
     bool SaveMaterial(const Ref<Material>& material, const fs::path& path) {
         if (!material) return false;
+        if (material->RendererName == Material::kUnreadableRenderer) {
+            ECHELON_LOG_ERROR("[MaterialImporter] Not saving '{}': its Renderer value cannot be read and would be lost.",
+                              path.string());
+            return false;
+        }
 
         YAML::Emitter out;
         out << YAML::BeginMap;

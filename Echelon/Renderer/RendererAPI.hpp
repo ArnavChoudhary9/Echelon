@@ -148,7 +148,7 @@ namespace Echelon {
 
 // Raise this on ANY change to the interface above: the engine refuses plugins
 // built with another number instead of crashing in them.
-#define ECHELON_RENDERER_ABI_VERSION 4
+#define ECHELON_RENDERER_ABI_VERSION 5
 
 // Emits every symbol the engine looks up in a plugin. The class needs a default
 // constructor. The version function must exist only in plugins, never in the

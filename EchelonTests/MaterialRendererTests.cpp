@@ -154,3 +154,38 @@ TEST_CASE_FIXTURE(Fixture, "MaterialRenderer: a template that cannot be found is
     CHECK(CountLogs(before, "Source not found") == 1);
 }
 #endif
+
+TEST_CASE_FIXTURE(Fixture, "MaterialRenderer: a template created after the first lookup is found") {
+    Write("a.ehmaterial", "Material:\n  Template: Late.ehmaterialtype\n");
+    auto material = Manager.GetAssetAs<Material>(Manager.GetHandle("a.ehmaterial"));
+    REQUIRE(material);
+    CHECK_FALSE(material->GetTemplate());
+    Write("Late.ehmaterialtype", kTemplate + "late\n");
+    CHECK(material->GetTemplate());
+}
+
+TEST_CASE_FIXTURE(Fixture, "MaterialRenderer: the Renderer value that is empty, or cannot be read") {
+    auto load = [&](const std::string& name, const std::string& value) {
+        Write(name, "Material:\n  Renderer:" + value + "\n  Template: Look.ehmaterialtype\n");
+        return Manager.GetAssetAs<Material>(Manager.GetHandle(name));
+    };
+    CHECK(load("empty.ehmaterial", "")->GetOwner() == "Ray");
+    CHECK(load("tilde.ehmaterial", " ~")->GetOwner() == "Ray");
+    for (const char* value : { " [MaterialTestRenderer]", " {a: b}" }) {
+        const std::string name = std::string(1, value[1]) + ".ehmaterial";
+        auto material = load(name, value);
+        const auto file = Dir.Path() / "Project" / "Assets" / name;
+        const std::string before = Text(file);
+        CHECK_FALSE(material->IsForSelectedRenderer());
+        CHECK_FALSE(SaveMaterial(material, file));
+        CHECK(Text(file) == before);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "MaterialRenderer: another renderer's material stays withheld when the selected one is not installed") {
+    Write("a.ehmaterial", "Material:\n  Renderer: Other\n  Template: Look.ehmaterialtype\n");
+    auto material = Manager.GetAssetAs<Material>(Manager.GetHandle("a.ehmaterial"));
+    REQUIRE(material);
+    Renderer::Get().Select("MissingTestRenderer");
+    CHECK_FALSE(material->IsForSelectedRenderer());
+}

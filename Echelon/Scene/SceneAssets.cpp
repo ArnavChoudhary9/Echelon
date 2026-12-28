@@ -4,6 +4,7 @@
 #include "Asset/Material/Material.hpp"
 #include "Core/Log.hpp"
 #include "ECS/Components.hpp"
+#include "Renderer/RendererService.hpp"
 #include "Scene/Scene.hpp"
 
 #include <utility>
@@ -53,7 +54,7 @@ namespace Echelon {
                 mc.ForeignRenderer = material->GetOwner();
                 if (!material->ForeignLogged) {
                     ECHELON_LOG_WARN("[Material] '{}' belongs to renderer '{}', not '{}'; drawn pink.",
-                                     mc.MaterialSource, mc.ForeignRenderer, Material::SelectedRenderer());
+                                     mc.MaterialSource, mc.ForeignRenderer, Renderer::Get().GetName());
                     material->ForeignLogged = true;
                 }
                 material = nullptr;

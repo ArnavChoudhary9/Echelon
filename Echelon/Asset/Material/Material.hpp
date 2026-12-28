@@ -65,8 +65,8 @@ namespace Echelon {
         /** @brief False if it was made for another renderer than the selected one (then it is not handed to it). */
         bool IsForSelectedRenderer() const;
 
-        /** @brief Name of the selected renderer's folder; empty when it is not installed. */
-        static std::string SelectedRenderer();
+        /** @brief RendererName of a file whose `Renderer:` value is not text: nobody's, and never saved. */
+        static constexpr const char* kUnreadableRenderer = "<unreadable Renderer value>";
 
         /** @brief Resolve a parameter value: own value → template default → nullptr (unset). */
         const MaterialParam* Resolve(const std::string& name) const;
@@ -81,7 +81,7 @@ namespace Echelon {
 
     private:
         mutable Ref<MaterialTemplate> m_Template;   ///< lazily resolved template; pure data.
-        mutable uint64_t m_FailedEpoch = UINT64_MAX; ///< asset epoch of a failed lookup
+        mutable bool m_MissingReported = false;     ///< "template not found" was logged
     };
 
 } // namespace Echelon

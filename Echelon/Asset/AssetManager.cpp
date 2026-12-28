@@ -54,7 +54,7 @@ namespace Echelon {
         std::error_code ec;
         if (!fs::exists(file, ec)) return nullptr;
         auto material = MaterialImporter().Import(ImportContext(file)).GetAs<Material>();
-        if (material) material->RendererName = Material::SelectedRenderer();
+        if (material) material->RendererName = Renderer::Get().GetName();
         return material;
     }
 
@@ -82,7 +82,19 @@ namespace Echelon {
         RegisterPrimitive("Sphere", AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreateSphere(); });
 
         // Referenced by name from scenes; the selected renderer says what it looks like.
-        RegisterPrimitive("DefaultMaterial", AssetType::Material, []() -> Ref<Asset> { return LoadDefaultMaterial(); });
+        RegisterPrimitive("DefaultMaterial", AssetType::Material, [this]() -> Ref<Asset> {
+            // Every entity that names it asks again, and a broken file would be read and reported each time.
+            // So once per epoch: a repaired file is picked up after any reload.
+            if (m_DefaultFailedEpoch == m_Epoch) return nullptr;
+            auto material = LoadDefaultMaterial();
+            if (material) return material;
+            m_DefaultFailedEpoch = m_Epoch;
+            ECHELON_LOG_ERROR("[Asset] Renderer '{}' has no usable default material (Templates/DefaultMaterial.ehmaterial{}).",
+                                  Renderer::Get().GetName(),
+                                  Renderer::Get().GetFile("").empty() ? ", it is not installed"
+                                      : " in " + Renderer::Get().GetFile("").string());
+            return nullptr;
+        });
 
 #ifndef ECHELON_DIST
         m_Watcher.Start();
@@ -176,7 +188,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Resolution
     // ------------------------------------------------------------------
-    UUID AssetManager::GetHandle(const std::string& source) {
+    UUID AssetManager::GetHandle(const std::string& source, bool logMissing) {
         if (source.empty()) return UUID::Null();
 
         // 1) Built-in primitive by name?
@@ -205,8 +217,9 @@ namespace Echelon {
 
         const fs::path file = ResolveAssetFile(path);
         if (file.empty()) {
-            ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
-                              "'{}' (resolved: {})", source, path.string());
+            if (logMissing)
+                ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
+                                  "'{}' (resolved: {})", source, path.string());
             return UUID::Null();
         }
         return ImportAsset(file);
@@ -357,7 +370,8 @@ namespace Echelon {
         if (git != m_PrimitiveGenerators.end()) {
             asset = git->second ? git->second() : nullptr;
             if (!asset) {
-                ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
+                if (m_NullLogged.insert(handle).second)
+                    ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
                 return nullptr;
             }
         } else {
