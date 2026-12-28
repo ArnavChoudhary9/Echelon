@@ -13,7 +13,7 @@ project "EchelonTests"
 
     files { "**.hpp", "**.cpp" }
     includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }
-    UseDeps("doctest", "spdlog", "glm", "entt", "yaml", "uuid")
+    UseDeps("doctest", "spdlog", "glm", "entt", "yaml", "uuid", "stb")
     links { "RendererBase", "Echelon" }   -- the static library first: it needs the engine
 
     defines {

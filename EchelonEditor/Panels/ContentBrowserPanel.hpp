@@ -2,6 +2,7 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "ImageThumbnails.hpp"
 #include "PreviewCache.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
@@ -36,6 +37,7 @@ public:
 
 protected:
     void OnDraw() override {
+        m_Thumbnails.Update();
         m_Ctx->ContentBrowserDockId = ImGui::GetWindowDockID();
         DrawNavBar();
         ImGui::Separator();
@@ -300,6 +302,7 @@ private:
     Preview PreviewOf(const fs::directory_entry& entry, FileKind kind) {
         const FileStamp stamp = FileStamp::Of(entry);
         if (stamp == FileStamp{}) return {};
+        if (kind == FileKind::Image) return { m_Thumbnails.Get(entry.path(), stamp) };
 
         return {};
     }
@@ -382,4 +385,5 @@ private:
     fs::path              m_CurrentPath;
     std::vector<fs::path> m_BackStack;
     std::vector<fs::path> m_ForwardStack;
+    ImageThumbnails       m_Thumbnails;
 };
