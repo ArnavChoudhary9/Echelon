@@ -44,5 +44,8 @@
 // --- Graphics Abstraction Layer ---
 #include "GraphicsAPI/GraphicsIncludes.hpp"
 
+// --- Compute (no renderer needed) ---
+#include "Compute/ComputeShader.hpp"
+
 // --- Platform Abstraction Layer ---
 #include "Platform/PlatformIncludes.hpp"

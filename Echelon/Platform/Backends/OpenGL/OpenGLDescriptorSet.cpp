@@ -85,7 +85,7 @@ namespace Echelon {
 
             const GLenum internalFmt = OpenGLUtils::ToGLInternalFormat(glTex->GetFormat());
             glBindImageTexture(binding, glTex->GetHandle(), static_cast<GLint>(sb.mipLevel),
-                               GL_FALSE, 0, GL_READ_WRITE, internalFmt);
+                               glTex->GetGLTarget() != GL_TEXTURE_2D, 0, GL_READ_WRITE, internalFmt);   // all layers
         }
     }
 
