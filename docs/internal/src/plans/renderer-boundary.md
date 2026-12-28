@@ -296,10 +296,11 @@ that doesn't exist (usually another renderer's) is replaced by the built-in forw
 
 ## Phase 5: compute without a renderer
 
-*Progress (2026-12-28): the engine helper (`Compute/ComputeShader`, items 1–3) is merged. It refuses shaders it can't
-bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource arrays. Still open:
-moving the base's compute passes onto it was looked at in phase 4 and left (see there). A storage texture's format is not checked. GPU test:
-`ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"` (opens a window).*
+**Result (2026-12-28):** merged, "Done when" met and checked by a separate tester. `Compute/ComputeShader` refuses
+shaders it can't bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource
+arrays. A storage texture's format is not checked. GPU test: `ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"`
+(opens a window). **Deliberately not done:** the Ray part of item 1. The base's compute passes bind by number and
+may leave bindings empty; the helper binds by name and requires all, so working project passes could stop working.
 
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.
 

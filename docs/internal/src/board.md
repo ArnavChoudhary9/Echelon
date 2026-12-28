@@ -11,13 +11,13 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| ARCH-2 | P0 | L | **Renderer boundary,** in six phases ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `Ray/`, premake |
+| ARCH-2 | P0 | L | **Renderer boundary,** in six phases ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `RendererBase/`, `Renderers/`, premake |
 | MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | ARCH-2 | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
 | CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
 | RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
-| REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | MAT-1 | `Ray/` |
-| REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new top-level renderer folder |
+| REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | MAT-1 | `Renderers/Ray/`, `RendererBase/` |
+| REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | MAT-1 | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | SEC-1 | P2 | S–M | **Security:** the three cards below | — | see below |
 | CI-1 | P2 | S | *(suggested)* GitHub Actions: build and run `EchelonTests` on every push | — | `.github/` |
@@ -108,7 +108,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - CVars: a typed registry (`r.vsync 0`) usable from code and scripts, saved per project
 
 **Known limits (fix when they bite)**
-- A broken fullscreen or compute shader logs an error every frame (`RayRenderer.cpp`)
 - Linux: a folder renamed away and recreated is no longer watched
 - An entity with zero scale can't be reparented or unparented
 - An asset copied with `cp -p` while the editor is closed can take the original's handle
@@ -133,7 +132,7 @@ Easier after, but not blocked: REN-1 after TEST-1; RUN-2 after CON-1; REN-2 afte
 
 ## 🔀 Suggested parallel plan
 
-One lane owns each file at a time; `EditorLayer.hpp`, `InspectorPanel.hpp` and `RayRenderer.cpp` are where lanes collide. Two or three lanes at most, since builds run one at a time.
+One lane owns each file at a time; `EditorLayer.hpp`, `InspectorPanel.hpp`, `RayRenderer.cpp` and `BaseRenderer.cpp` are where lanes collide. Two or three lanes at most, since builds run one at a time.
 
 | Wave | Editor / gameplay lane | Rendering lane | Third lane |
 | ---- | ---------------------- | -------------- | ---------- |
