@@ -4,6 +4,7 @@
 #include "EditorContext.hpp"
 #include "ImageThumbnails.hpp"
 #include "PreviewCache.hpp"
+#include "MaterialPreviews.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Console/Console.hpp"
@@ -39,6 +40,7 @@ protected:
     void OnDraw() override {
         m_Thumbnails.Update();
         m_Ctx->ContentBrowserDockId = ImGui::GetWindowDockID();
+        m_MaterialPreviews.Update();
         DrawNavBar();
         ImGui::Separator();
         DrawBreadcrumb();
@@ -304,6 +306,7 @@ private:
         if (stamp == FileStamp{}) return {};
         if (kind == FileKind::Image) return { m_Thumbnails.Get(entry.path(), stamp) };
 
+        if (kind == FileKind::Material) return { m_MaterialPreviews.Get(entry.path(), stamp), true };
         return {};
     }
 
@@ -380,6 +383,7 @@ private:
         return "FILE";
     }
 
+    MaterialPreviews      m_MaterialPreviews;
     Ref<EditorContext>    m_Ctx;
     fs::path              m_RootPath;
     fs::path              m_CurrentPath;

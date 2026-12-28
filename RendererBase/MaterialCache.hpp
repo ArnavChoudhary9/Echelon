@@ -52,6 +52,9 @@ namespace Echelon {
         const MaterialGpu& GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                       const Ref<RenderPass>& scenePass, const ShaderInputs& inputs);
 
+        /** @brief Drop one instance's state. For a material that is about to be destroyed: the next one may get its address. */
+        void Forget(const Material* material) { m_Materials.erase(material); }
+
         /** @brief Drop all cached GPU state (asset epoch change / hot-reload). */
         void Clear();
 
