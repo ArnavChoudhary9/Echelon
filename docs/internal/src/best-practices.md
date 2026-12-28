@@ -12,7 +12,9 @@ This document outlines best practices for building and maintaining a **modular C
 
   ```text
   /Echelon        → Core engine code, built as a shared library (libEchelon.so)
-  /Ray            → Default renderer plugin (libRay.so), loaded at runtime
+  /RendererBase   → Optional static base library for renderer plugins
+  /Renderers      → Renderer plugins: Ray (default, PBR), Toon, Compute
+  /EchelonTests   → Headless tests (doctest)
   /EchelonEditor  → Editor application (the default startup project)
   /DefaultProject → Example project + test assets (scenes, meshes, images)
   /Vendor         → Third-party dependencies (GLFW, glad, glm, entt, slang, stb, …)

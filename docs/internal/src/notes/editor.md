@@ -49,9 +49,10 @@ watcher and the renderer's pipeline asset.
 
 - `ViewportPanel` asks `RendererAPI::Pick(x, y)`. `std::nullopt` (cannot tell) keeps
   the selection, `entt::null` (background) clears it. Entity 0 is valid.
-- Ray draws its id pass (R32_UINT + depth) **only when asked**, outside the pass graph,
+- `BaseRenderer` (so Ray and Toon) draws an id pass (R32_UINT + depth) **only when asked**, outside the pass graph,
   from the last frame's draw list and view. `EntityID.slang` writes
-  `g_Object.ObjectId.x + 1`, so the cleared `0` means "nothing".
+  `g_Object.ObjectId.x + 1`, so the cleared `0` means "nothing". The Compute
+  renderer instead reads back an id buffer its shader writes.
 - The call comes from `OnImGUIRender`, *after* `OnUpdate` rendered, so it matches
   the picture on screen. **Rows count from the bottom** (GL origin), ImGui's from the top.
 - Integer colour targets are cleared with `glClearBufferuiv`, not
@@ -106,7 +107,7 @@ typing in a panel. The mouse wheel moves the camera only while
 ## Debug console
 
 ```text
-spdlog loggers (ECHELON, RAY, app) → LogBuffer sink → ConsolePanel polls ReadSince
+spdlog loggers (ECHELON, renderer's tag, app) → LogBuffer sink → ConsolePanel polls ReadSince
 ConsolePanel input line → Console::Execute → command, else fallback
 command replies → Console::Print → LogBuffer::Push (source "Console", no spdlog)
 ```
@@ -155,7 +156,7 @@ calls `Reveal()`: it undoes any filter or search hiding the line and scrolls to 
 ### Dist
 
 `LogBuffer` and `Console` are **not** compiled out in Dist, but the
-`ECHELON_LOG_*` / `RAY_LOG_*` macros still are. Command replies still work, since
+`ECHELON_LOG_*` / `RENDERER_LOG_*` macros still are. Command replies still work, since
 they go through `Console::Print`; what's missing is the engine's and renderer's
 log lines. The application's own `Logger` isn't a macro, so its lines remain.
 
@@ -171,7 +172,7 @@ the New Project modal are shown inline **and** printed to the Console, without
 focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
 `log_level` and Dist can't hide them; they are not in `ECHELON.log`.
 
-### The `RAY` logger shares the core logger's sinks
+### The renderer's logger shares the core logger's sinks
 
 A renderer on the base logs through `RENDERER_LOG_*` (`RendererBase/RendererLog.hpp`), which makes it a separate
 source. The logger is created in `BaseRenderer::Init`, tagged with the renderer's name, and copies the core

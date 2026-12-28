@@ -3,18 +3,27 @@
 ```text
 EchelonEditor (exe) ──links──▶ libEchelon (engine core, shared lib)
      or your app                   │
-                                   │  Renderer service: dlopen / LoadLibrary (RTLD_LOCAL)
-                                   ▼
-                            libRay (renderer plugin) ──links──▶ libEchelon (+ RendererBase, static)
+                                   │  Renderer service: dlopen / LoadLibrary (RTLD_LOCAL), one per run
+                  ┌────────────────┼──────────────────────┐
+                  ▼                ▼                      ▼
+             libRay, libToon   libCompute        built-in VirtualRenderer
+             (+ RendererBase,  (RendererAPI      (when no plugin can be used)
+                static)         directly)
 ```
+
+Each plugin links libEchelon and installs into `<exe>/Renderers/<Name>/`
+(library, `Shaders/`, `Templates/`). How to write one is in the User Guide,
+*Writing a Renderer*.
 
 ## Who owns what
 
 | Module | Owns | Must NOT own |
 | ------ | ---- | ------------ |
-| **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, console commands, instrumentation; GraphicsAPI HAL + the GPU device + OpenGL backend + glad + GLFW; ECS/Scene/Project; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
+| **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, console commands, instrumentation; GraphicsAPI HAL + the GPU device + OpenGL backend + glad + GLFW; ECS/Scene/Project; `ComputeShader` (compute without a renderer); the `Renderer` service and virtual renderer; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
 | **RendererBase** (`RendererBase/`) | Optional static library a plugin builds on (`UseRendererBase()`): `BaseRenderer`, pass-graph **runtime** (`RenderPassGraph`), scene draw-list (`RenderGraph`), material→GPU cache (`MaterialCache`), fullscreen/compute passes, picking (`Shaders/EntityID.slang`), `Shaders/Base.slang` (frame, object, lights) + CPU mirror `ShaderConstants.hpp` | How anything is lit or post-processed |
 | **Ray** (`Renderers/Ray/`) | On the base: `Shaders/Ray.slang` (re-exports `Base`) + CPU mirror `ABI/RayConstants.hpp`; PBR, shadows, IBL, bloom/tonemap | Any Slang linkage, any GLFW/glad of its own |
+| **Toon** (`Renderers/Toon/`) | On the base, no overrides: one cel shader, its material type and presets | |
+| **Compute** (`Renderers/Compute/`) | `RendererAPI` directly: one ray-casting compute shader and `Pick`; ignores materials and pipelines | Anything from `RendererBase/` |
 | **EchelonEditor** (`EchelonEditor/`) | Panels, editor camera, play-mode scene copy, icons/layout resources | Anything a game would need at runtime |
 
 ## The renderer contract
@@ -46,7 +55,7 @@ Window::PollEvents → LayerStack OnEvent (top-down)
 GraphicsAPI::BeginFrame
 AssetManager::Update        (hot reload; compiled out in Dist)
 Layer::OnUpdate (bottom-up) → Renderer::Render → RendererAPI::Render(scene, view, output)
-                               └─ BaseRenderer: draw list → Ray's BeforePasses (shadows) → pass graph (forward → bloom → tonemap)
+                               └─ e.g. Ray: BaseRenderer draw list → BeforePasses (shadows) → pass graph (forward → bloom → tonemap)
 GraphicsAPI::DrawToWindow   (clears FBO 0, copies the output onto it; clear only in the editor)
 ImGui: all OnImGUIBegin → all OnImGUIRender → all OnImGUIEnd → EndFrame (draws on top, in FBO 0)
 GraphicsAPI::EndFrame → Window::SwapBuffers
@@ -58,6 +67,7 @@ GraphicsAPI::EndFrame → Window::SwapBuffers
 | -------- | ---- |
 | How does startup / shutdown order work? | `Echelon/Application/Application.cpp` |
 | How is a shader reflected into material params? | `Echelon/Asset/Importers/Shader/ShaderImporter.cpp` |
+| What must a renderer implement? | `Echelon/Renderer/RendererAPI.hpp`; loading: `RendererService.cpp`, `RendererLoader.cpp` |
 | How is the pass graph ordered and executed? | `RendererBase/RenderPassGraph.cpp` |
 | How does an entity find its mesh and material? | `Echelon/Scene/SceneAssets.cpp` |
 | How does a scene become draw calls? | `RendererBase/RenderGraph.cpp`, `RendererBase/BaseRenderer.cpp` `ExecuteDrawList` |

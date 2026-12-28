@@ -11,7 +11,7 @@ This creates a copy of the renderer's default template (PBR with Ray) that you c
 
 ```yaml
 MaterialTemplate:
-  Shader: Shaders/Toon.slang      # path under Assets/, or shader:PBR.slang for built-ins
+  Shader: Shaders/Toon.slang      # path under Assets/, or shader:PBR.slang for the renderer's own
   Cull: Back
   Winding: CCW
   DepthTest: true
@@ -55,6 +55,9 @@ Material:
 
 Changes to the template or the shader hot-reload into every material that
 uses them.
+
+Under a renderer other than Ray, a material also needs a `Renderer: <name>`
+line, or it is drawn pink.
 
 ## Tips
 

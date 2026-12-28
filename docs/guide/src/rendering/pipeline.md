@@ -6,7 +6,8 @@ How a frame is drawn is described by a text file in your project:
 Assets/Pipelines/Forward.ehpipeline
 ```
 
-The renderer loads **this exact path**. If the file is missing, it falls back
+Renderers on the base renderer, such as Ray and Toon, use it; the Compute
+renderer ignores it. The renderer loads **this exact path**. If the file is missing, it falls back
 to a built-in copy of the Basic preset (below).
 
 ## Pipeline presets
@@ -134,7 +135,8 @@ to the nearest limit, with a warning in the Console.
 
 ### Pass types
 
-- **graphics**: draws every mesh in the scene with its own material. If you
+- **graphics**: draws every mesh in the scene with its own material. The scene
+  is only drawn when one graphics pass is named `forward`. If you
   give it a `shader`, every mesh is drawn with **that** shader instead, which
   is useful for depth-only, normals or ID passes.
 - **fullscreen**: runs a shader once over the whole output, for post-processing.

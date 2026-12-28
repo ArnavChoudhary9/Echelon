@@ -61,7 +61,7 @@ Without a Material component (or with an empty one), a mesh is drawn in solid
 | Shadow Bias   | all          | Raise it if you see shadow "acne" stripes; lower it if shadows detach from objects. Point lights typically need ~0.05 |
 | Enabled       | all          | Turn the light off without removing it |
 
-**Limits:** up to **16 lights** per scene. Shadows are rendered for at most
+**Limits:** up to **16 lights** per scene. With the Ray renderer, shadows are rendered for at most
 **one light of each type**: the first directional, the first spot and the first
 point light that have *Casts Shadows* ticked. Directional lights ignore
 position; point lights ignore rotation.

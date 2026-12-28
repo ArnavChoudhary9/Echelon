@@ -70,10 +70,10 @@ tested, or with `load: load` it is tested against undefined depth.
 ## Slang doesn't strip unused system bindings
 
 Every shader that does `import Ray` reflects *all* system UBOs and samplers
-(~6 each), even `Flat.slang`. This is harmless: `IsSystemUniformName` /
-`IsSystemSamplerName` exclude them from the material block, and
-`BindSystemConstants` binds them globally. Don't "optimise" by assuming
-unused system blocks vanish.
+(~6 each), even ones it never reads. This is harmless: what a renderer registers
+in `ShaderInputs` (`m_Inputs`) is excluded from the material block, and
+`BindSystemConstants` binds it by name. Don't "optimise" by assuming unused
+system blocks vanish.
 
 ## Fullscreen inputs bind at the *authored* binding
 
