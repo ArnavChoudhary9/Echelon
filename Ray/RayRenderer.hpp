@@ -20,6 +20,8 @@
 #include "Render/RenderGraph.hpp"
 #include "Render/RenderPassGraph.hpp"
 #include "Material/RayMaterialCache.hpp"
+#include "ShaderInputs.hpp"
+#include "Echelon/ECS/Components.hpp"
 #include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/Framebuffer.hpp"
@@ -27,6 +29,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace Echelon {
 
@@ -180,16 +183,16 @@ namespace Echelon {
         // Per-object id written into g_Object.ObjectId for the current draw (generic per-object metadata).
         uint32_t         m_CurrentObjectId = 0;
 
-        /// One shadow caster per light type, recorded by UploadLights (index into g_Lights).
-        struct ShadowCasterInfo {
-            int       Index = -1;
-            glm::vec3 Position{ 0.0f };
-            glm::vec3 Direction{ 0.0f, -1.0f, 0.0f };
-            float     Range    = 10.0f;
-            float     CosOuter = 0.8f;
-            float     Bias     = 0.0015f;
+        /// The lights gathered into g_Lights, in the same order, with their world placement.
+        struct SceneLight {
+            LightComponent Light;
+            glm::vec3      Position;
+            glm::vec3      Direction;
         };
-        ShadowCasterInfo m_DirCaster, m_SpotCaster, m_PointCaster;
+        std::vector<SceneLight> m_SceneLights;
+
+        /// What the system set binds by name; material parameters are everything else.
+        ShaderInputs m_Inputs;
 
         // One system descriptor set per shader — g_Frame/g_Object bindings are
         // assigned per-shader, so a shared set would leave stale bindings that could

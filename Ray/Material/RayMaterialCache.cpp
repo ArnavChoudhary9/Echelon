@@ -105,7 +105,7 @@ namespace Echelon {
 
     const RayMaterialCache::MaterialGpu&
     RayMaterialCache::GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
-                                 const Ref<RenderPass>& scenePass) {
+                                 const Ref<RenderPass>& scenePass, const ShaderInputs& inputs) {
         InstanceEntry& e = m_Materials[mat.get()];   // default-constructs on first use
 
         Ref<MaterialTemplate> tmpl   = mat->GetTemplate();
@@ -143,7 +143,7 @@ namespace Echelon {
                 if (it == m->Textures.end()) return nullptr;   // → white fallback
                 return ResolveMaterialTexture(samplerName, it->second);
             };
-            e.Gpu.Base = BuildMaterialResources(device, shader->GetReflection(),
+            e.Gpu.Base = BuildMaterialResources(device, shader->GetReflection(), inputs,
                                                 m_WhiteTexture, m_DefaultSampler, resolver);
             PackMaterialResources(e.Gpu.Base,
                 [m](const std::string& name) { return m->Resolve(name); });

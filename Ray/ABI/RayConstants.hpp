@@ -14,7 +14,6 @@
 #include "glm/glm.hpp"
 
 #include <cstdint>
-#include <string>
 
 namespace Echelon {
 
@@ -94,23 +93,6 @@ namespace Echelon {
             if (s.Name == name) { outBinding = s.Binding; return true; }
         }
         return false;
-    }
-
-    // ---- Single source of truth for the engine's system resources (the fixed ABI). ----
-    // These are resolved by name from reflection: the renderer binds them on the system
-    // descriptor set, and the material system EXCLUDES them (so they are never mistaken
-    // for material params / textures). Adding a system CB or sampler = one entry here.
-
-    /** @brief True for an engine-provided system constant buffer (not a material param block). */
-    inline bool IsSystemUniformName(const std::string& n) {
-        return n == "g_Frame" || n == "g_Object" || n == "g_Lights"
-            || n == "g_Shadows" || n == "g_ShadowPass" || n == "g_Ibl";
-    }
-
-    /** @brief True for an engine-provided system sampler (shadow maps + IBL), not a material texture. */
-    inline bool IsSystemSamplerName(const std::string& n) {
-        return n == "g_ShadowDir" || n == "g_ShadowSpot" || n == "g_ShadowPoint"
-            || n == "g_IrradianceMap" || n == "g_PrefilterMap" || n == "g_BrdfLUT";
     }
 
 } // namespace Echelon

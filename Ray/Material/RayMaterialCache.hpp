@@ -50,7 +50,7 @@ namespace Echelon {
          *        Safe to call every rebuild (O(1) hit when nothing changed).
          */
         const MaterialGpu& GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
-                                      const Ref<RenderPass>& scenePass);
+                                      const Ref<RenderPass>& scenePass, const ShaderInputs& inputs);
 
         /** @brief Drop all cached GPU state (asset epoch change / hot-reload). */
         void Clear();

@@ -143,9 +143,10 @@ namespace Echelon {
         m_RenderGraph      = {};
         m_PassGraph        = {};
         m_PipelineResolved = false;
-        m_DirCaster = {}; m_SpotCaster = {}; m_PointCaster = {};
 
         m_SystemSets.clear();
+        m_Inputs = {};
+        m_SceneLights.clear();
         m_MaterialCache.Clear();
         m_FullscreenSets.clear();
         m_FullscreenPipelines.clear();
@@ -336,6 +337,24 @@ namespace Echelon {
         CreatePickResources();
         PrecomputeIBL();
 
+        m_Inputs.Buffers = {
+            { "g_Frame",      m_FrameUBO      },
+            { "g_Object",     m_ObjectUBO     },
+            { "g_Lights",     m_LightUBO      },
+            { "g_Shadows",    m_ShadowUBO     },
+            { "g_ShadowPass", m_ShadowPassUBO },
+            { "g_Ibl",        m_IblUBO        },
+        };
+        // Shadow maps are read with the nearest/clamp sampler, IBL maps linear/mip.
+        m_Inputs.Textures = {
+            { "g_ShadowDir",     { m_ShadowDirMap,   m_ShadowSampler } },
+            { "g_ShadowSpot",    { m_ShadowSpotMap,  m_ShadowSampler } },
+            { "g_ShadowPoint",   { m_ShadowPointMap, m_ShadowSampler } },
+            { "g_IrradianceMap", { m_IrradianceMap,  m_LinearSampler } },
+            { "g_PrefilterMap",  { m_PrefilterMap,   m_LinearSampler } },
+            { "g_BrdfLUT",       { m_BrdfLUT,        m_LinearSampler } },
+        };
+
         m_LastAssetEpoch = AssetManager::Get().GetEpoch();
     }
 
@@ -515,6 +534,24 @@ namespace Echelon {
     void RayRenderer::RenderShadowMaps() {
         ShadowConstantsCPU sc;   // defaults: all caster indices = -1 (no shadows)
 
+        // One caster per light type: the first CastsShadows light of each. Index is into g_Lights.
+        struct Caster {
+            int       Index = -1;
+            glm::vec3 Position{ 0.0f };
+            glm::vec3 Direction{ 0.0f, -1.0f, 0.0f };
+            float     Range    = 10.0f;
+            float     CosOuter = 0.8f;
+            float     Bias     = 0.0015f;
+        } dirCaster, spotCaster, pointCaster;
+        for (size_t i = 0; i < m_SceneLights.size(); ++i) {
+            const auto& [light, pos, dir] = m_SceneLights[i];
+            if (!light.CastsShadows) continue;
+            Caster& caster = light.Type == LightType::Directional ? dirCaster
+                           : light.Type == LightType::Spot        ? spotCaster : pointCaster;
+            if (caster.Index < 0)
+                caster = { static_cast<int>(i), pos, dir, light.Range, light.CosOuter(), light.ShadowBias };
+        }
+
         // Scene bounds (from the draw list) → fit the directional ortho frustum.
         glm::vec3 bmin(1e9f), bmax(-1e9f);
         bool hasGeo = false;
@@ -544,8 +581,8 @@ namespace Echelon {
         Viewport vp; vp.X = 0.0f; vp.Y = 0.0f; vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
 
         // ---- Directional (orthographic) ----
-        if (m_DirCaster.Index >= 0 && m_ShadowDirFB && m_ShadowDepthPipeline) {
-            const glm::vec3 dir = glm::normalize(m_DirCaster.Direction);
+        if (dirCaster.Index >= 0 && m_ShadowDirFB && m_ShadowDepthPipeline) {
+            const glm::vec3 dir = glm::normalize(dirCaster.Direction);
             const glm::vec3 up  = (glm::abs(dir.y) > 0.99f) ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0);
             const glm::vec3 eye = center - dir * (radius * 2.0f + 1.0f);
             const glm::mat4 view = glm::lookAt(eye, center, up);
@@ -553,7 +590,7 @@ namespace Echelon {
             const glm::mat4 proj = glm::ortho(-ext, ext, -ext, ext, 0.05f, radius * 4.0f + 2.0f);
             const glm::mat4 lvp  = proj * view;
             sc.DirViewProj = lvp;
-            sc.DirParams   = glm::vec4(static_cast<float>(m_DirCaster.Index), m_DirCaster.Bias, normalBias, 1.0f);
+            sc.DirParams   = glm::vec4(static_cast<float>(dirCaster.Index), dirCaster.Bias, normalBias, 1.0f);
 
             setPass(lvp, glm::vec3(0.0f), 1.0f);
             vp.Width = vp.Height = static_cast<float>(m_ShadowRes);
@@ -564,18 +601,18 @@ namespace Echelon {
         }
 
         // ---- Spot (perspective) ----
-        if (m_SpotCaster.Index >= 0 && m_ShadowSpotFB && m_ShadowDepthPipeline) {
-            const glm::vec3 pos = m_SpotCaster.Position;
-            const glm::vec3 dir = glm::normalize(m_SpotCaster.Direction);
+        if (spotCaster.Index >= 0 && m_ShadowSpotFB && m_ShadowDepthPipeline) {
+            const glm::vec3 pos = spotCaster.Position;
+            const glm::vec3 dir = glm::normalize(spotCaster.Direction);
             const glm::vec3 up  = (glm::abs(dir.y) > 0.99f) ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0);
-            const float outerHalf = glm::acos(glm::clamp(m_SpotCaster.CosOuter, -1.0f, 1.0f));
+            const float outerHalf = glm::acos(glm::clamp(spotCaster.CosOuter, -1.0f, 1.0f));
             const float fov  = glm::min(glm::radians(179.0f), 2.0f * outerHalf * 1.1f);
-            const float farp = glm::max(m_SpotCaster.Range, 1.0f);
+            const float farp = glm::max(spotCaster.Range, 1.0f);
             const glm::mat4 view = glm::lookAt(pos, pos + dir, up);
             const glm::mat4 proj = glm::perspective(fov, 1.0f, 0.05f, farp);
             const glm::mat4 lvp  = proj * view;
             sc.SpotViewProj = lvp;
-            sc.SpotParams   = glm::vec4(static_cast<float>(m_SpotCaster.Index), m_SpotCaster.Bias, normalBias, 1.0f);
+            sc.SpotParams   = glm::vec4(static_cast<float>(spotCaster.Index), spotCaster.Bias, normalBias, 1.0f);
 
             setPass(lvp, glm::vec3(0.0f), 1.0f);
             vp.Width = vp.Height = static_cast<float>(m_ShadowRes);
@@ -586,14 +623,14 @@ namespace Echelon {
         }
 
         // ---- Point (depth cubemap, 6 faces) ----
-        if (m_PointCaster.Index >= 0 && m_ShadowCubePipeline) {
-            const glm::vec3 pos  = m_PointCaster.Position;
-            const float     farp = glm::max(m_PointCaster.Range, 1.0f);
+        if (pointCaster.Index >= 0 && m_ShadowCubePipeline) {
+            const glm::vec3 pos  = pointCaster.Position;
+            const float     farp = glm::max(pointCaster.Range, 1.0f);
             const glm::mat4 proj = glm::perspective(glm::radians(90.0f), 1.0f, 0.05f, farp);
             const glm::vec3 dirs[6] = { { 1,0,0 }, { -1,0,0 }, { 0,1,0 }, { 0,-1,0 }, { 0,0,1 }, { 0,0,-1 } };
             const glm::vec3 ups[6]  = { { 0,-1,0 }, { 0,-1,0 }, { 0,0,1 }, { 0,0,-1 }, { 0,-1,0 }, { 0,-1,0 } };
-            sc.PointPosIndex = glm::vec4(pos, static_cast<float>(m_PointCaster.Index));
-            sc.PointParams   = glm::vec4(farp, glm::max(m_PointCaster.Bias, 0.05f), 1.0f, 0.0f);
+            sc.PointPosIndex = glm::vec4(pos, static_cast<float>(pointCaster.Index));
+            sc.PointParams   = glm::vec4(farp, glm::max(pointCaster.Bias, 0.05f), 1.0f, 0.0f);
 
             vp.Width = vp.Height = static_cast<float>(m_PointShadowRes);
             for (uint32_t f = 0; f < 6; ++f) {
@@ -686,9 +723,8 @@ namespace Echelon {
             { { 0, 0, 1, 0 }, {  1, 0,  0, 0 }, { 0, -1,  0, 0 } }, // +Z
             { { 0, 0, -1, 0 }, { -1, 0, 0, 0 }, { 0, -1,  0, 0 } }, // -Z
         };
-        glm::vec3 sunDir = (m_DirCaster.Index >= 0)
-            ? glm::normalize(-m_DirCaster.Direction)
-            : glm::normalize(glm::vec3(0.3f, 0.8f, 0.4f));
+        // IBL is built once, before any scene is seen, so the sky's sun is fixed.
+        const glm::vec3 sunDir = glm::normalize(glm::vec3(0.3f, 0.8f, 0.4f));
 
         auto bindGen = [&](const Ref<Pipeline>& pipe, const Ref<Texture>& env) {
             const ShaderReflection& refl = pipe->GetShader()->GetReflection();
@@ -947,36 +983,15 @@ namespace Echelon {
             const ShaderReflection& refl = shader->GetReflection();
             auto set = m_Device->AllocateDescriptorSet(m_SystemLayout);
 
-            // System UBOs — resolved by name and bound only where the shader references
-            // them (Slang strips unused ones, so FindUBOBinding fails → skipped).
-            const std::pair<const char*, Ref<Buffer>> sysUBOs[] = {
-                { "g_Frame",      m_FrameUBO      },
-                { "g_Object",     m_ObjectUBO     },
-                { "g_Lights",     m_LightUBO      },
-                { "g_Shadows",    m_ShadowUBO     },
-                { "g_ShadowPass", m_ShadowPassUBO },
-                { "g_Ibl",        m_IblUBO        },
-            };
+            // Resolved by name and bound only where the shader references them (Slang
+            // strips unused ones, so the lookup fails → skipped).
             uint32_t binding = 0;
-            for (const auto& [name, buf] : sysUBOs)
-                if (buf && FindUBOBinding(refl, name, binding))
+            for (const auto& [name, buf] : m_Inputs.Buffers)
+                if (buf && FindUBOBinding(refl, name.c_str(), binding))
                     set->SetBuffer(binding, buf);
-
-            // System samplers — shadow maps (nearest/clamp) + IBL maps (linear/mip),
-            // bound at the reflected binding. Null until the shadow/IBL systems create
-            // them (Phases 5/6); a PBR shader guards its samples until then.
-            const Ref<Sampler> shadowSampler = m_ShadowSampler ? m_ShadowSampler : m_LinearSampler;
-            const std::tuple<const char*, Ref<Texture>, Ref<Sampler>> sysTextures[] = {
-                { "g_ShadowDir",     m_ShadowDirMap,   shadowSampler   },
-                { "g_ShadowSpot",    m_ShadowSpotMap,  shadowSampler   },
-                { "g_ShadowPoint",   m_ShadowPointMap, shadowSampler   },
-                { "g_IrradianceMap", m_IrradianceMap,  m_LinearSampler },
-                { "g_PrefilterMap",  m_PrefilterMap,   m_LinearSampler },
-                { "g_BrdfLUT",       m_BrdfLUT,        m_LinearSampler },
-            };
-            for (const auto& [name, tex, samp] : sysTextures)
-                if (tex && FindSamplerBinding(refl, name, binding))
-                    set->SetTexture(binding, tex, samp);
+            for (const auto& [name, input] : m_Inputs.Textures)
+                if (input.Image && FindSamplerBinding(refl, name.c_str(), binding))
+                    set->SetTexture(binding, input.Image, input.Filter);
 
             set->Update();
             it = m_SystemSets.emplace(shader.get(), set).first;
@@ -1008,7 +1023,7 @@ namespace Echelon {
         EnsureUpToDate();
 
         if (const Ref<RenderPass> scenePass = GetScenePass()) {
-            m_RenderGraph.Update(scene, m_Device, m_MaterialCache, GetErrorPipeline(), scenePass);
+            m_RenderGraph.Update(scene, m_Device, m_MaterialCache, m_Inputs, GetErrorPipeline(), scenePass);
 
             // Render this frame's shadow maps (dir/spot/point) into renderer-owned targets
             // before the main graph, and upload g_Shadows. Runs outside the pass graph since
@@ -1017,7 +1032,7 @@ namespace Echelon {
         } else {
             // No "forward" pass (e.g. an empty pipeline): empty draw list, no material
             // pipelines or shadows; invalidate so a later forward pass rebuilds the list.
-            m_RenderGraph.Update(nullptr, m_Device, m_MaterialCache, nullptr, nullptr);
+            m_RenderGraph.Update(nullptr, m_Device, m_MaterialCache, m_Inputs, nullptr, nullptr);
             m_RenderGraph.Invalidate();
         }
 
@@ -1039,8 +1054,7 @@ namespace Echelon {
         LightConstantsCPU lc;
         lc.Ambient = glm::vec4(0.03f, 0.03f, 0.03f, 1.0f);
 
-        // Reset shadow casters each scene; the first CastsShadows light of each type wins.
-        m_DirCaster = {}; m_SpotCaster = {}; m_PointCaster = {};
+        m_SceneLights.clear();
 
         if (auto registry = scene->GetEntityRegistry().lock()) {
             int count = 0;
@@ -1079,18 +1093,7 @@ namespace Echelon {
                 g.Color      = glm::vec4(light.Color, light.Intensity);
                 g.SpotParams = glm::vec4(light.CosInner(), light.CosOuter(), 0.0f, 0.0f);
 
-                // Record one shadow caster per light type (index into this g_Lights array).
-                if (light.CastsShadows) {
-                    if (light.Type == LightType::Directional && m_DirCaster.Index < 0) {
-                        m_DirCaster.Index = count; m_DirCaster.Direction = dir; m_DirCaster.Bias = light.ShadowBias;
-                    } else if (light.Type == LightType::Spot && m_SpotCaster.Index < 0) {
-                        m_SpotCaster.Index = count; m_SpotCaster.Position = pos; m_SpotCaster.Direction = dir;
-                        m_SpotCaster.Range = light.Range; m_SpotCaster.CosOuter = light.CosOuter(); m_SpotCaster.Bias = light.ShadowBias;
-                    } else if (light.Type == LightType::Point && m_PointCaster.Index < 0) {
-                        m_PointCaster.Index = count; m_PointCaster.Position = pos;
-                        m_PointCaster.Range = light.Range; m_PointCaster.Bias = light.ShadowBias;
-                    }
-                }
+                m_SceneLights.push_back({ light, pos, dir });
                 ++count;
             }
             lc.Count.x = count;
