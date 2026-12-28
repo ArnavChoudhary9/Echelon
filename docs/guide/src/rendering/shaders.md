@@ -31,8 +31,8 @@ the renderer's built-in inputs:
 | `g_Shadows`, `g_ShadowDir`, `g_ShadowSpot`, `g_ShadowPoint` | Shadow maps + helpers `PcfShadow2D`, `PcfShadowCube` |
 | `g_IrradianceMap`, `g_PrefilterMap`, `g_BrdfLUT`, `g_Ibl` | Image-based lighting |
 
-The full definitions are in `Renderers/Ray/Shaders/Ray.slang` next to the editor
-executable, and `PBR.slang` beside it is a complete real-world example.
+The full definitions are in `Renderers/Ray/Shaders/Ray.slang` and `Base.slang` next to
+the editor executable, and `PBR.slang` beside it is a complete real-world example.
 
 ### Your own parameters and textures
 

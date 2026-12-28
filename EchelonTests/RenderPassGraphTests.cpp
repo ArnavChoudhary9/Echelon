@@ -5,8 +5,8 @@
 #include "Echelon/GraphicsAPI/RenderPass.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
-#include "Render/RenderGraph.hpp"
-#include "Render/RenderPassGraph.hpp"
+#include "RendererBase/RenderGraph.hpp"
+#include "RendererBase/RenderPassGraph.hpp"
 
 #include <cmath>
 #include <limits>

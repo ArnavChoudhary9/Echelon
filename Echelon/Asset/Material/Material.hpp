@@ -16,7 +16,7 @@
  *
  * The Material carries NO GPU objects: turning this data into a GPU pipeline +
  * descriptor set is the renderer's job (it alone knows the shader ABI and the
- * scene pass). See Ray/Material/RayMaterialCache. A `Transparent` flag selects the
+ * scene pass). See RendererBase/MaterialCache. A `Transparent` flag selects the
  * renderer's blended pipeline variant of the template; `Version` lets edits
  * invalidate the renderer's cache and force a live re-pack.
  */

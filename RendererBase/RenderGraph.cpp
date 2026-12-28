@@ -7,7 +7,7 @@
 #include "Asset/AssetManager.hpp"
 #include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Material/Material.hpp"
-#include "Material/RayMaterialCache.hpp"   // renderer-owned material→GPU translation
+#include "MaterialCache.hpp"   // renderer-owned material→GPU translation
 #include "Core/Log.hpp"
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -93,7 +93,8 @@ namespace Echelon {
 
     void RenderGraph::Update(const Ref<Scene>& scene,
                               const Ref<Device>& device,
-                              RayMaterialCache& cache,
+                              MaterialCache& cache,
+                              const ShaderInputs& inputs,
                               const Ref<Pipeline>& errorPipeline,
                               const Ref<RenderPass>& scenePass) {
         m_WasRebuilt = false;
@@ -111,7 +112,7 @@ namespace Echelon {
             return; // Nothing changed — O(1) early-out
         }
 
-        Rebuild(scene, device, cache, errorPipeline, scenePass);
+        Rebuild(scene, device, cache, inputs, errorPipeline, scenePass);
 
         m_LastSceneVersion = currentVersion;
         m_IsDirty    = false;
@@ -124,7 +125,8 @@ namespace Echelon {
 
     void RenderGraph::Rebuild(const Ref<Scene>& scene,
                                const Ref<Device>& device,
-                               RayMaterialCache& cache,
+                               MaterialCache& cache,
+                               const ShaderInputs& inputs,
                                const Ref<Pipeline>& errorPipeline,
                                const Ref<RenderPass>& scenePass) {
         m_PipelineGroups.clear();
@@ -185,7 +187,7 @@ namespace Echelon {
             cmd.PipelineRef = errorPipeline;
             const auto* matc = registry->try_get<MaterialComponent>(entity);
             if (matc && matc->RuntimeMaterial) {
-                const auto& gpu = cache.GetOrBuild(matc->RuntimeMaterial, device, scenePass);
+                const auto& gpu = cache.GetOrBuild(matc->RuntimeMaterial, device, scenePass, inputs);
                 cmd.PipelineRef = gpu.PipelineRef ? gpu.PipelineRef : errorPipeline;
                 cmd.MaterialSet = gpu.Base.Set;
                 cmd.Transparent = matc->RuntimeMaterial->Transparent && gpu.PipelineRef;

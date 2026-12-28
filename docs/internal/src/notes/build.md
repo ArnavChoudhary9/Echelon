@@ -32,6 +32,9 @@ first is the runtime default). Two helpers in `Dependencies.lua` use it:
 
 - `RendererProject(name)` is a plugin's whole `premake5.lua`. The folder may be
   outside the repo: only its `Makefile` is written there, output goes to our `bin/`.
+- `UseRendererBase()`, after `RendererProject`, builds the plugin on `RendererBase/`
+  (static, one copy per plugin). `UseRenderers` then installs `RendererBase/Shaders/`
+  into that renderer's `Shaders/`; the renderer's own file of the same name wins.
 - `UseRenderers(destDir)` is what an application calls. It **depends on** every
   plugin, installs each into `<destDir>/Renderers/<Name>/` and defines `ECHELON_DEFAULT_RENDERER`. Without
   the dependency, `make -j` could copy `libRay.so` while Ray was still linking: a

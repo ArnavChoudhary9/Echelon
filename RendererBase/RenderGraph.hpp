@@ -43,7 +43,8 @@ namespace Echelon {
     class RenderPass;
     class DescriptorSet;
     class Device;
-    class RayMaterialCache;   // renderer-owned material→GPU cache (Ray/Material/)
+    class MaterialCache;   // renderer-owned material→GPU cache (MaterialCache.hpp)
+    struct ShaderInputs;
 
     // ================================================================
     // A single draw command (one entity, fully resolved)
@@ -158,7 +159,8 @@ namespace Echelon {
          */
         void Update(const Ref<Scene>& scene,
                     const Ref<Device>& device,
-                    RayMaterialCache& cache,
+                    MaterialCache& cache,
+                    const ShaderInputs& inputs,
                     const Ref<Pipeline>& errorPipeline,
                     const Ref<RenderPass>& scenePass);
 
@@ -185,7 +187,8 @@ namespace Echelon {
     private:
         void Rebuild(const Ref<Scene>& scene,
                      const Ref<Device>& device,
-                     RayMaterialCache& cache,
+                     MaterialCache& cache,
+                     const ShaderInputs& inputs,
                      const Ref<Pipeline>& errorPipeline,
                      const Ref<RenderPass>& scenePass);
         void SortAndBatch(std::vector<DrawCommand>& opaque);

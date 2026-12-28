@@ -136,7 +136,7 @@ function RendererProject(name)
 
         files { "**.h", "**.hpp", "**.cpp" }
 
-        -- "." lets the plugin's own headers be included by subfolder (Render/RenderGraph.hpp).
+        -- "." lets the plugin's own headers be included by subfolder (ABI/RayConstants.hpp).
         includedirs { "%{wks.location}", "%{wks.location}/Echelon", "." }
         UseDeps("glm", "spdlog", "yaml", "entt", "uuid")   -- used by the engine's headers
 
@@ -152,6 +152,16 @@ function RendererProject(name)
             buildoptions { "-fno-gnu-unique" }
 
         filter {}
+end
+
+-- Plugins that called UseRendererBase(), by name.
+local usesRendererBase = {}
+
+-- Call after RendererProject to build the plugin on RendererBase/: links the library, and
+-- UseRenderers installs the base shaders (`import Base;`) into the renderer's Shaders/.
+function UseRendererBase()
+    usesRendererBase[path.getname(_SCRIPT_DIR)] = true
+    links { "RendererBase" }
 end
 
 -- Copy one file before each build of the project: unlike a postbuild step, that also runs when
@@ -171,15 +181,17 @@ local function InstallFile(system, src, dest, replace)
 end
 
 -- InstallFile for every file matching `pattern` (repo-root-relative or absolute).
-local function InstallGlob(pattern, destDir)
+local function InstallGlob(pattern, destDir, skipIfIn)
     prebuildcommands { "{MKDIR} " .. destDir }
     for _, f in ipairs(os.matchfiles(path.join(_MAIN_SCRIPT_DIR, pattern))) do
         local src = path.getrelative(_MAIN_SCRIPT_DIR, f)
         -- getrelative returns an absolute path when the two share no parent folder.
         if not path.isabsolute(src) then src = "%{wks.location}/" .. src end
         local dest = destDir .. "/" .. path.getname(f)
-        InstallFile("not windows", src, dest)
-        InstallFile("windows", src, dest)
+        if not (skipIfIn and os.isfile(skipIfIn .. "/" .. path.getname(f))) then
+            InstallFile("not windows", src, dest)
+            InstallFile("windows", src, dest)
+        end
     end
 end
 
@@ -194,6 +206,9 @@ function UseRenderers(destDir)
         local dest = destDir .. "/Renderers/" .. r.name
 
         InstallGlob(r.dir .. "/Shaders/*.slang", dest .. "/Shaders")
+        if usesRendererBase[r.name] then   -- a renderer's own file of the same name wins
+            InstallGlob("RendererBase/Shaders/*.slang", dest .. "/Shaders", r.dir .. "/Shaders")
+        end
         InstallGlob(r.dir .. "/Shaders/*.ehmaterialtype", dest .. "/Shaders")
         InstallGlob(r.dir .. "/Templates/*.ehmaterial", dest .. "/Templates")
         InstallGlob(r.dir .. "/Templates/Pipelines/*.ehpipeline", dest .. "/Templates/Pipelines")

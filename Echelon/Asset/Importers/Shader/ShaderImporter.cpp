@@ -283,7 +283,9 @@ namespace Echelon {
             ss << fin.rdbuf();
             const std::string source = ss.str();
 
-            const std::string moduleName = ctx.GetPath().stem().string();
+            // The full path, not the file name: a project's Base.slang must not clash with the
+            // renderer's module of that name when it imports it.
+            const std::string& moduleName = path;
 
             ComPtr<slang::IBlob> diagnostics;
             slang::IModule* module = session->loadModuleFromSourceString(
@@ -342,7 +344,7 @@ namespace Echelon {
 
             // Build the ShaderDesc: one SPIR-V stage per entry point.
             ShaderDesc desc;
-            desc.DebugName = moduleName;
+            desc.DebugName = ctx.GetPath().stem().string();
             for (SlangInt32 i = 0; i < epCount; ++i) {
                 ComPtr<slang::IBlob> code, d;
                 if (SLANG_FAILED(program->getEntryPointCode(i, 0, code.writeRef(), d.writeRef())) || !code) {

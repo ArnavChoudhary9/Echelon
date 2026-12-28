@@ -6,7 +6,7 @@
  *
  * The asset is pure CPU-side data (a RenderPipelineDesc) — it owns no GPU objects.
  * A renderer compiles the description into a runtime RenderPassGraph
- * (Echelon/Renderer/RenderPassGraph.hpp). Because it flows through the normal
+ * (RendererBase/RenderPassGraph.hpp). Because it flows through the normal
  * AssetManager pipeline, projects can ship custom `.ehpipeline` files and edits
  * hot-reload for free (ReloadFrom updates the description in place + bumps the
  * asset epoch, which the renderer observes to recompile).

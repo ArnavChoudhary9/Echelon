@@ -1,21 +1,20 @@
 #pragma once
 
 /**
- * @file RayMaterialResources.hpp
+ * @file MaterialResources.hpp
  * @brief Renderer-owned helpers to build & pack a material's reflection-driven
- *        GPU resources (parameter UBO + descriptor set). Used by the Ray material
+ *        GPU resources (parameter UBO + descriptor set). Used by the material
  *        cache to realise both a material's base set and its per-entity override set.
  *
- * The "material block" is the first reflected uniform buffer that is NOT part of
- * Ray's shader ABI (g_Frame / g_Object / …). Its members are the material's
- * editable parameters; reflected samplers are material textures. Which resources
- * are "system" is decided by Ray's ABI (RayConstants.hpp) — so the split lives
- * with the renderer, not the engine core.
+ * The "material block" is the first reflected uniform buffer the renderer does not
+ * supply itself (ShaderInputs). Its members are the material's editable parameters;
+ * the other reflected samplers are material textures. So the split lives with the
+ * renderer, not the engine core.
  */
 
 #include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/ShaderReflection.hpp"
-#include "ABI/RayConstants.hpp"   // IsSystemUniformName / IsSystemSamplerName (Ray ABI policy)
+#include "ShaderInputs.hpp"
 #include "Echelon/Asset/Material/MaterialParam.hpp"
 
 #include <functional>
@@ -25,16 +24,6 @@
 #include <algorithm>
 
 namespace Echelon {
-
-    /** @brief True for the engine-provided system constant buffers (not material params). */
-    inline bool IsSystemUBO(const std::string& name) { return IsSystemUniformName(name); }
-
-    /**
-     * @brief True for the engine-provided system samplers (shadow maps + IBL), which the
-     *        renderer binds by name on the system descriptor set. They must NOT be treated
-     *        as material textures, or the material set would clobber the system bindings.
-     */
-    inline bool IsSystemSampler(const std::string& name) { return IsSystemSamplerName(name); }
 
     /** @brief GPU resources realizing a material's parameters for one shader. */
     struct MaterialGpuResources {
@@ -47,15 +36,16 @@ namespace Echelon {
     /**
      * @brief Locate the material parameter block in a reflection.
      *
-     * Prefers the conventional name `g_Material` (the ABI's material UBO — see Ray.slang),
+     * Prefers the conventional name `g_Material` (the ABI's material UBO),
      * so discovery is deterministic even if a shader declares several non-system UBOs.
      * Falls back to the first non-system UBO for shaders that predate the convention.
      */
-    inline const ReflectedUniformBuffer* FindMaterialBlock(const ShaderReflection& refl) {
+    inline const ReflectedUniformBuffer* FindMaterialBlock(const ShaderReflection& refl,
+                                                           const ShaderInputs& inputs) {
         for (const auto& ub : refl.UniformBuffers)
             if (ub.Name == "g_Material") return &ub;
         for (const auto& ub : refl.UniformBuffers)
-            if (!IsSystemUBO(ub.Name)) return &ub;
+            if (!inputs.Buffers.count(ub.Name)) return &ub;
         return nullptr;
     }
 
@@ -79,13 +69,14 @@ namespace Echelon {
      */
     inline MaterialGpuResources BuildMaterialResources(const Ref<Device>& device,
                                                        const ShaderReflection& refl,
+                                                       const ShaderInputs& inputs,
                                                        const Ref<Texture>& fallbackTexture,
                                                        const Ref<Sampler>& fallbackSampler,
                                                        const TextureResolver& textureResolver = {}) {
         MaterialGpuResources res;
         if (!device) return res;
 
-        res.Block = FindMaterialBlock(refl);
+        res.Block = FindMaterialBlock(refl, inputs);
 
         // Nothing material-specific to bind (e.g. the Flat shader): no resources.
         if (!res.Block && refl.Samplers.empty())
@@ -98,7 +89,7 @@ namespace Echelon {
                 { res.Block->Binding, DescriptorType::UniformBuffer, 1, ShaderStage::Fragment });
         }
         for (const auto& s : refl.Samplers) {
-            if (IsSystemSampler(s.Name)) continue;   // bound by the renderer's system set, not the material
+            if (inputs.Textures.count(s.Name)) continue;   // bound by the renderer's system set, not the material
             layoutDesc.Bindings.push_back(
                 { s.Binding, DescriptorType::CombinedImageSampler, 1, ShaderStage::Fragment });
         }
@@ -116,7 +107,7 @@ namespace Echelon {
             res.Set->SetBuffer(res.Block->Binding, res.ParamUBO);
         }
         for (const auto& s : refl.Samplers) {
-            if (IsSystemSampler(s.Name)) continue;   // bound by the renderer's system set, not the material
+            if (inputs.Textures.count(s.Name)) continue;   // bound by the renderer's system set, not the material
             Ref<Texture> tex = textureResolver ? textureResolver(s.Name) : nullptr;
             if (!tex) tex = fallbackTexture;
             if (tex && fallbackSampler)

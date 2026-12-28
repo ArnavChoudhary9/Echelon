@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phase 3 done** and the engine part of phase 5 merged; phase 4 is next. Board cards: ARCH-1, ARCH-2.*
+*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phases 3 and 4 done** and the engine part of phase 5 merged; phase 6 is next. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -274,11 +274,24 @@ compared by screenshot.
 
 **Done when** Ray looks the same and the base has no PBR, shadow or IBL code.
 
+**Result (2026-12-28):** `RendererBase/` holds `BaseRenderer`; a plugin opts in with `UseRendererBase()`.
+A subclass registers its shader inputs in `m_Inputs` and may override `CreateResources`,
+`ReleaseResources` (then call `Shutdown()` in its destructor), `RebuildPipelines` and `BeforePasses`.
+Baselines pixel-identical.
+
+The base's compute passes stay off `ComputeShader`: passes bind by the pipeline's binding numbers and
+run whatever is left unbound, while the helper binds by name and refuses a shader with anything unbound
+or uniforms it can't bind, so a project compute pass that runs today could stop running.
+
+A pipeline naming a missing or broken shader: that pass draws nothing and the error is logged once (again
+after an asset reload). Creating or fixing the file picks it up. If it was the pass writing the picture,
+the viewport is black.
+
 ## Phase 5: compute without a renderer
 
 *Progress (2026-12-28): the engine helper (`Compute/ComputeShader`, items 1–3) is merged. It refuses shaders it can't
 bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource arrays. Still open:
-moving Ray's compute passes onto it (after phase 4). A storage texture's format is not checked. GPU test:
+moving the base's compute passes onto it was looked at in phase 4 and left (see there). A storage texture's format is not checked. GPU test:
 `ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"` (opens a window).*
 
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.

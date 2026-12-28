@@ -1,8 +1,8 @@
 // Error.slang — the "something is wrong" shader. Renders solid magenta so a
 // missing/failed material or shader is immediately obvious in the viewport.
-// Renderer-owned; the engine uses the compiled pipeline via GetErrorPipeline().
+// BaseRenderer draws with it when a material's pipeline can't be built.
 
-import Ray;
+import Base;
 
 [shader("vertex")]
 VertexOutput vertexMain(VertexInput vin)
