@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phases 3 and 4 done** and the engine part of phase 5 merged; phase 6 is next. Board cards: ARCH-1, ARCH-2.*
+*Status: **all six phases done** on `pre-dev` (2026-12-28), waiting for the user's test. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -314,6 +314,11 @@ Limit: OpenGL gets its context from the window, so this needs a window even with
 virtual renderer active.
 
 ## Phase 6: two sample renderers and the guide
+
+**Result (2026-12-28):** merged; a separate tester passed Toon, Compute, the guide and the end goal as a whole
+(Ray → Toon → Compute → Ray leaves the picture and the project files unchanged apart from the `Renderer:` line).
+`Renderers/Toon` is on the base, `Renderers/Compute` implements the interface directly; both are built by default.
+When a project's pipeline names a shader file the renderer lacks, the base draws with its built-in forward pass.
 
 1. **Toon** on the base, and a **compute-only** renderer without it. They prove the boundary
    and are the folders to copy.

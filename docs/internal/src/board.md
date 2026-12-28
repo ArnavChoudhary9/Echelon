@@ -79,6 +79,10 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Fullscreen and compute passes get no `g_Frame`, `g_Lights` or renderer inputs; `BeforePasses` can't see the camera or output size
 - Descriptor sets are cached, so a replaced pass input keeps the old one until a reload (found by reading)
 - `TimeParams` is always zero
+- The Compute renderer's `Trace.slang` does not hot reload
+- `premake5 clean` leaves the Makefile of a renderer that is no longer in `--renderers`
+- A renderer with no default material (Compute) logs errors when a scene names `DefaultMaterial`
+- Stale comments in `BaseRenderer.cpp` (`import Echelon`, vertex-buffer-less fullscreen pass)
 
 **PERF-1: large scenes (P3)**
 - 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
@@ -153,9 +157,14 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phases 1–5 are on `pre-dev`, waiting for the user's test. In progress: phase 6, the Toon and compute-only renderers and the guide page
+- **ARCH-2 renderer boundary:** all six phases are on `pre-dev`, waiting for the user's test and the merge into `dev`
 
 ## ✅ Done
+
+- **2026-12-28 ARCH-2 phases 4–6** (on `pre-dev`, not in `dev` yet):
+  - `RendererBase/` holds what renderers share; Ray keeps only PBR, shadows, IBL, bloom and tonemap
+  - Renderers live in `Renderers/`: Ray, Toon (on the base) and Compute (compute shaders only)
+  - Guide page "Writing a renderer"
 
 - **2026-12-28 ARCH-2 phase 3 and the compute helper** (on `pre-dev`, not in `dev` yet):
   - Renderers install into `Renderers/<Name>/`; a project remembers its renderer; File > Renderer switches by restart
