@@ -10,7 +10,7 @@ include "Dependencies.lua"
 -- One or more renderer plugins can be built and shipped next to the application.
 -- Pass a comma-separated list; the FIRST entry becomes the runtime default.
 -- Examples:
---     premake5 gmake                                       → Ray and Toon, Ray default
+--     premake5 gmake                                       → Ray, Toon and Compute; Ray default
 --     premake5 gmake --renderers=Ray,../MyRenderers/Mine   → both built, Ray default
 -- An entry is a folder holding a premake5.lua that calls RendererProject("<folder name>")
 -- (see Renderers/Ray/): the name of a folder in Renderers/, or a path to one anywhere.
@@ -18,7 +18,7 @@ newoption {
     trigger     = "renderers",
     value       = "LIST",
     description = "Comma-separated renderer plugins (folder names or paths) to build + ship (first = runtime default)",
-    default     = "Ray,Toon",
+    default     = "Ray,Toon,Compute",
 }
 
 -- Parse into { name, dir } entries; dir is absolute.
