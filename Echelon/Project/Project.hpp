@@ -35,6 +35,7 @@ namespace Echelon {
         fs::path ResourcesDirectory;                  // <Root>/Resources/
         fs::path BuildsDirectory;                      // <Root>/Builds/
         fs::path StartScene;                           // Relative path to the start scene
+        std::string Renderer;                          // As stored (untrusted); empty = the build's default
     };
 
     /**
@@ -82,7 +83,8 @@ namespace Echelon {
          *         (the active project is then unchanged).
          */
         static Ref<Project> Create(const fs::path& projectDir, const std::string& name = "Untitled",
-                                   const fs::path& pipelineTemplate = {});
+                                   const fs::path& pipelineTemplate = {},
+                                   const std::string& renderer = {});
 
         /**
          * @brief Load an existing project from a .ehproj file.
@@ -117,6 +119,14 @@ namespace Echelon {
         const fs::path& GetAssetsDirectory()    const { return m_Config.AssetsDirectory; }
         const fs::path& GetResourcesDirectory() const { return m_Config.ResourcesDirectory; }
         const fs::path& GetBuildsDirectory()    const { return m_Config.BuildsDirectory; }
+
+        /**
+         * @brief Store @p name as the project's renderer. The project file keeps its other keys (not
+         *        its comments) and is left alone if it can't be read or written.
+         *
+         * @return true on success, false on failure.
+         */
+        bool SetRenderer(const std::string& name);
 
         /**
          * @brief Get the full path to the .ehproj file (the one the project was loaded from).

@@ -106,6 +106,9 @@ public:
         m_ProjectSwitchSub = OnMessage<ProjectSwitchRequestedEvent>([this](const ProjectSwitchRequestedEvent& e) {
             m_PendingProjectSwitch = e.Project;
         });
+        m_RendererSwitchSub = OnMessage<RendererSwitchRequestedEvent>([this](const RendererSwitchRequestedEvent& e) {
+            m_PendingRenderer = e.Renderer;
+        });
 
         // ---- Project manager (File > New / Open / Open Recent) ----
         if (auto project = Application::Get().GetProject())
@@ -138,6 +141,7 @@ public:
         m_SceneLoadSub.Reset();
         m_MeshSpawnSub.Reset();
         m_ProjectSwitchSub.Reset();
+        m_RendererSwitchSub.Reset();
         m_Ctx = nullptr;
     }
 
@@ -286,13 +290,18 @@ public:
         // One prompt at a time: two modals close each other every frame and neither shows.
         if (m_ExitRequested) {
             // Exiting supersedes whatever else was about to replace the scene.
-            if (m_PendingProjectSwitch || m_PendingSceneLoad) m_SaveError.clear();
+            if (m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad) m_SaveError.clear();
             m_PendingProjectSwitch.reset();
+            m_PendingRenderer.reset();
             m_PendingSceneLoad.reset();
             DrawExitModal();
         } else if (m_PendingProjectSwitch) {
+            m_PendingRenderer.reset();
             m_PendingSceneLoad.reset();
             DrawSwitchProjectModal();
+        } else if (m_PendingRenderer) {
+            m_PendingSceneLoad.reset();
+            DrawSwitchRendererModal();
         } else if (m_PendingSceneLoad) {
             DrawSceneLoadModal();
         }
@@ -377,6 +386,26 @@ private:
         m_PendingProjectSwitch.reset();
     }
 
+    // Stores the renderer in the project, then restarts: a run has one renderer.
+    void DrawSwitchRendererModal() {
+        const Choice choice = DrawSavePrompt("Switch Renderer?",
+            "Use renderer '" + *m_PendingRenderer + "' for this project?\n"
+            "The editor restarts. Save changes to the scene first?",
+            "Save & Restart", "Restart without Saving");
+        if (choice == Choice::None) return;
+        auto project = Application::Get().GetProject();
+        if (choice == Choice::Proceed && project) {
+            if (project->SetRenderer(*m_PendingRenderer))
+                Application::Get().RequestRelaunch({ project->GetProjectFilePath().string() });
+            else {
+                Console::Print(LogLevel::Error, "The renderer was not changed. Couldn't update " +
+                                                project->GetProjectFilePath().string());
+                PublishEvent(ShowConsoleEvent{});
+            }
+        }
+        m_PendingRenderer.reset();
+    }
+
     // Edits are not tracked, so this asks every time, like the exit and switch prompts.
     void DrawSceneLoadModal() {
         const Choice choice = DrawSavePrompt("Open Scene?",
@@ -388,7 +417,7 @@ private:
     }
 
     bool PromptPending() const {
-        return m_ExitRequested || m_PendingProjectSwitch || m_PendingSceneLoad;
+        return m_ExitRequested || m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad;
     }
 
     // ------------------------------------------------------------------
@@ -685,11 +714,13 @@ private:
     ScopedSubscription m_SceneLoadSub;
     ScopedSubscription m_MeshSpawnSub;
     ScopedSubscription m_ProjectSwitchSub;
+    ScopedSubscription m_RendererSwitchSub;
 
     // File > New / Open / Open Recent; a chosen project lands in m_PendingProjectSwitch.
     ProjectManager          m_ProjectManager;
     std::optional<fs::path> m_PendingProjectSwitch;
     std::optional<std::string> m_PendingSceneLoad;   // dropped scene awaiting the prompt
+    std::optional<std::string> m_PendingRenderer;    // picked in File > Renderer, awaiting the prompt
 
     // Input accumulation (OnEvent → OnUpdate).
     float m_LastMouseX  = 0.0f;

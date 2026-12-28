@@ -295,7 +295,7 @@ TEST_CASE_FIXTURE(ConsoleFixture, "Console: built-ins given bad arguments print 
 
 TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer commands say so when no renderer is active") {
     Console::RegisterBuiltins();
-    for (const std::string line : { "vsync", "vsync off", "renderer", "stats" }) {
+    for (const std::string line : { "vsync", "vsync off", "stats" }) {
         CAPTURE(line);
         Start = LogBuffer::Get().LatestSeq();
         CHECK(Console::Execute(line) == ExecResult::Ok);
@@ -317,7 +317,9 @@ TEST_CASE_FIXTURE(ConsoleFixture, "Console: renderer says that none is loaded, a
     Renderer::Get().Shutdown();
 
     const auto entries = Entries();
-    REQUIRE(entries.size() == 1);
+    REQUIRE(entries.size() == 2);
     CHECK(entries[0].Level == LogLevel::Warn);
     CHECK(entries[0].Message == "No renderer loaded. " + problem);
+    CHECK(entries[1].Message.starts_with("Installed renderers: "));
+    CHECK(entries[1].Message.find("(active)") == std::string::npos);
 }

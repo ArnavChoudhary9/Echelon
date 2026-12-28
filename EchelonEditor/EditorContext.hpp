@@ -65,6 +65,12 @@ struct ProjectSwitchRequestedEvent {
     fs::path Project;
 };
 
+// Emitted by the File > Renderer menu. The EditorLayer asks to save the scene, stores the
+// name in the project and relaunches the editor.
+struct RendererSwitchRequestedEvent {
+    std::string Renderer;
+};
+
 // Bring the Console tab to the front (published when an action the user started fails).
 struct ShowConsoleEvent {};
 

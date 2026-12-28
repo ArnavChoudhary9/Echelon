@@ -110,6 +110,17 @@ namespace Echelon::Console {
                 const RendererInfo info = renderer->GetInfo();
                 Info(fmt::format("{} v{} by {}", info.Name, info.Version, info.Author));
             }
+
+            // Folder names, which need not match what a plugin calls itself.
+            const Renderer& service = Renderer::Get();
+            const bool running = service.GetActive() && service.GetProblem().empty();
+            std::string list;
+            for (const std::string& name : RendererLoader::InstalledRenderers()) {
+                list += (list.empty() ? "" : ", ") + name;
+                if (running && name == service.GetName())
+                    list += " (active)";
+            }
+            Info("Installed renderers: " + (list.empty() ? "none" : list));
             return true;
         }
 
@@ -132,7 +143,7 @@ namespace Echelon::Console {
                         "unlike the console panel's level filter, which only changes what is shown.",
                         SetLogLevel);
         RegisterBuiltin("vsync [on|off]", "Shows or sets VSync.", VSync);
-        RegisterBuiltin("renderer", "Shows the renderer's name, version and author, or why none is loaded.", ShowRenderer);
+        RegisterBuiltin("renderer", "Shows the active renderer (or why none is loaded) and lists the installed ones.", ShowRenderer);
         RegisterBuiltin("stats", "Shows the draw calls and duration of the last frame.", Stats);
     }
 

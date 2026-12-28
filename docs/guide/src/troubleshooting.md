@@ -12,6 +12,9 @@ layout.
 
 ### The viewport says "No renderer loaded"
 
+If it says the renderer is not installed, the project asks for one you don't have:
+pick another under **File → Renderer**.
+
 The renderer library in `Renderers/<Name>/` may be missing or out of date, for
 example after an interrupted build. The text below the message says why; so do the
 [Console](editor/console.md) and its `renderer` command. You can still edit and save

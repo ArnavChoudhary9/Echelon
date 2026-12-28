@@ -30,14 +30,22 @@ exact path (see [The Render Pipeline](../rendering/pipeline.md)).
 Project:
   Name: MyGame
   StartScene: Default.ehscene
+  Renderer: Ray
 ```
 
 | Key          | Meaning |
 | ------------ | ------- |
 | `Name`       | Display name of the project |
 | `StartScene` | Scene opened at startup, **relative to `Scenes/`** (default `Default.ehscene`). It must be inside the project folder; a symlink there may lead to a `.ehscene` file elsewhere. Anything else is ignored with an error. |
+| `Renderer`   | Renderer the project uses: a folder name in `Renderers/`. Without it, the build's default. A name that isn't installed opens the project without a picture, with an error. |
 
 To change which scene opens first, edit `StartScene`.
+
+### Changing the renderer
+
+**File → Renderer** lists the installed renderers; the current one is ticked.
+Picking another asks whether to save your scene, stores the choice in the
+`.ehproj` and **restarts the editor**.
 
 ## Creating a project
 
@@ -47,6 +55,7 @@ To change which scene opens first, edit `StartScene`.
 | -------- | ------- |
 | Name     | The project's name. A folder with this name is created inside *Location*. |
 | Location | The parent folder. **Browse…** opens your system's folder picker, or type the path. |
+| Renderer | The installed renderer the project uses. |
 | Pipeline | The starting render pipeline: **None**, **Basic** (default) or **HDR**. See [Pipeline presets](../rendering/pipeline.md#pipeline-presets). |
 
 The line under the fields shows the folder that will be created, or why it
