@@ -38,6 +38,7 @@ namespace Echelon {
     class AssetImporter; // fwd
     class Mesh;          // fwd
     class Device;        // fwd
+    class Material;      // fwd
 
     class AssetManager {
     public:
@@ -87,12 +88,20 @@ namespace Echelon {
 
         /**
          * @brief Resolve a source string to a handle.
-         * @param source A built-in primitive name (e.g. "Cube"), "shader:<name>", or a
+         * @param source A built-in primitive name (e.g. "Cube"), "shader:<name>", the bare name of a
+         *               material template in the renderer's Shaders/, or a
          *               path relative to the active project's Assets directory (or absolute).
          *               Files must pass ResolveAssetFile().
          * @return A handle, or UUID::Null() if it cannot be resolved (logged).
          */
         UUID GetHandle(const std::string& source);
+
+        /**
+         * @brief A new copy of the selected renderer's default material
+         *        (Templates/DefaultMaterial.ehmaterial), marked as that renderer's.
+         *        Null if there is no renderer or it ships no default. "DefaultMaterial" names one.
+         */
+        static Ref<Material> LoadDefaultMaterial();
 
         /**
          * @brief Get (loading + GPU-uploading on first use) the asset for a handle.

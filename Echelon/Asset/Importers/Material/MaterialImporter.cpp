@@ -54,6 +54,7 @@ namespace Echelon {
             auto mat = CreateRef<Material>();
             mat->TemplateSource = node["Template"].as<std::string>("");
             mat->Transparent    = node["Transparent"].as<bool>(false);
+            mat->RendererName   = node["Renderer"].as<std::string>("");
 
             if (const YAML::Node params = node["Params"]) {
                 for (const auto& kv : params)
@@ -80,6 +81,8 @@ namespace Echelon {
         YAML::Emitter out;
         out << YAML::BeginMap;
         out << YAML::Key << "Material" << YAML::Value << YAML::BeginMap;
+        if (!material->RendererName.empty())   // an older file stays without the key
+            out << YAML::Key << "Renderer" << YAML::Value << material->RendererName;
         out << YAML::Key << "Template" << YAML::Value << material->TemplateSource;
         if (material->Transparent)
             out << YAML::Key << "Transparent" << YAML::Value << true;

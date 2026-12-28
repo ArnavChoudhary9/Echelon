@@ -1,6 +1,8 @@
 #include "Scene/SceneAssets.hpp"
 
 #include "Asset/AssetManager.hpp"
+#include "Asset/Material/Material.hpp"
+#include "Core/Log.hpp"
 #include "ECS/Components.hpp"
 #include "Scene/Scene.hpp"
 
@@ -38,12 +40,24 @@ namespace Echelon {
         for (auto&& [entity, mc] : registry->view<MaterialComponent>().each()) {
             if (mc.MaterialHandle.IsNull() && mc.MaterialSource.empty()) {
                 mc.RuntimeMaterial = nullptr;   // or a cleared reference would keep its old material
+                mc.ForeignRenderer.clear();
                 mc.ResolveEpoch    = UINT64_MAX;   // so setting a reference again is tried at once
                 continue;
             }
             if (mc.ResolveEpoch == epoch) continue;
             mc.ResolveEpoch = epoch;
             auto material = Resolve<Material>(mc.MaterialHandle, mc.MaterialSource);
+            mc.ForeignRenderer.clear();
+            // Another renderer's material is withheld, so it draws pink and nothing can edit or save it.
+            if (material && !material->IsForSelectedRenderer()) {
+                mc.ForeignRenderer = material->GetOwner();
+                if (!material->ForeignLogged) {
+                    ECHELON_LOG_WARN("[Material] '{}' belongs to renderer '{}', not '{}'; drawn pink.",
+                                     mc.MaterialSource, mc.ForeignRenderer, Material::SelectedRenderer());
+                    material->ForeignLogged = true;
+                }
+                material = nullptr;
+            }
             if (material != mc.RuntimeMaterial) mc.Invalidate();
             mc.RuntimeMaterial = std::move(material);
         }

@@ -48,6 +48,7 @@ Entities:
 
 ```yaml
 Material:
+  Renderer: Ray                    # whose material this is; left out means Ray
   Template: PBR.ehmaterialtype
   Transparent: false
   Params:

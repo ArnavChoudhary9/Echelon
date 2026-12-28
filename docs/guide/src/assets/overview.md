@@ -21,7 +21,8 @@ Wherever a field asks for an asset, you can give it one of these:
   `Meshes/Monkey.obj`. This is what you'll use almost always.
 - **A built-in name.** Built-ins exist without any file in your project:
   - meshes `Cube`, `Plane`, `Sphere`
-  - material template `PBR.ehmaterialtype`
+  - material `DefaultMaterial`, the renderer's default material
+  - material templates shipped with the renderer, such as `PBR.ehmaterialtype`
   - shaders shipped with the renderer, such as `PBR.slang`, `Bloom.slang` and
     `Tonemap.slang` (used by bare name in pipelines)
 

@@ -5,7 +5,7 @@ system. It names the shader, sets render state, and declares the parameters and
 texture slots (with defaults) that materials built on it can set.
 
 The quickest start: in the Content Browser click **+ New → Material Template**.
-This creates a copy of the built-in PBR template that you can edit.
+This creates a copy of the renderer's default template (PBR with Ray) that you can edit.
 
 ## Format
 
