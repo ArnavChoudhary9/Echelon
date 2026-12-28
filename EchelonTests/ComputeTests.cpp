@@ -222,7 +222,7 @@ TEST_CASE("Compute: files that cannot be run are refused at load") {
     // The hint is only for imports; other errors carry the compiler's own message.
     CHECK_FALSE(ComputeShader::Load(device, dir.Write("Typo.slang", "void main() { nothing; }"), &error));
     CHECK(error.find("nothing") != std::string::npos);
-    CHECK(error.find("renderer") == std::string::npos);
+    CHECK(error.find("renderer must be installed") == std::string::npos);   // the temp path may say "renderer"
 
     const auto graphics = dir.Write("Graphics.slang", R"(
 [shader("fragment")]
