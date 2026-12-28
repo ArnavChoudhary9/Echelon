@@ -47,8 +47,8 @@ shipping.
 
 ## Using a different renderer
 
-A renderer is a shared library in a folder named after it, either at the top
-level of the repo or anywhere else. `Ray/` is the reference to copy. It needs:
+A renderer is a shared library in a folder named after it, either in the repo's
+`Renderers/` folder or anywhere else. `Renderers/Ray/` is the reference to copy. It needs:
 
 - a `premake5.lua` with one line, `RendererProject("MyRenderer")`. The name must
   match the folder;

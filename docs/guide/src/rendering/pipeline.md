@@ -20,7 +20,7 @@ The New Project dialog copies one of these into `Forward.ehpipeline`:
 | **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
 
 The presets are plain files in `Renderers/Ray/Templates/Pipelines/` next to the
-editor executable (source: `Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
+editor executable (source: `Renderers/Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
 there and it appears in the dialog; its leading `#` comment lines become the
 description.
 

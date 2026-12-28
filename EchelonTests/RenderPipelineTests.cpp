@@ -13,7 +13,7 @@ namespace {
     // Straight to the importer: AssetManager would write .meta files next to the shipped presets.
     ImportResult Import(const fs::path& file) { return RenderPipelineImporter().Import(ImportContext(file)); }
 
-    const fs::path kPresets = fs::path(ECHELON_REPO_DIR) / "Ray/Templates/Pipelines";
+    const fs::path kPresets = fs::path(ECHELON_REPO_DIR) / "Renderers/Ray/Templates/Pipelines";
 
     RenderPipelineDesc ImportPreset(const char* name) {
         auto result = Import(kPresets / name);

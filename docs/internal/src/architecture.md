@@ -14,7 +14,7 @@ EchelonEditor (exe) ──links──▶ libEchelon (engine core, shared lib)
 | ------ | ---- | ------------ |
 | **Echelon** (`Echelon/`) | App loop, layers, events, EventBus, logging, console commands, instrumentation; GraphicsAPI HAL + the GPU device + OpenGL backend + glad + GLFW; ECS/Scene/Project; AssetManager + all importers; assets as **pure data** (`ShaderAsset`, `Material`, `Mesh`, `Texture`); the **schema** of the pass graph (`RenderPipelineDesc`, `.ehpipeline` importer); Dear ImGui (core + GLFW/GL3 backends); Slang (only `ShaderImporter.cpp` includes `<slang.h>`) | Shader ABI, pass-graph runtime, material→GPU translation |
 | **RendererBase** (`RendererBase/`) | Optional static library a plugin builds on (`UseRendererBase()`): `BaseRenderer`, pass-graph **runtime** (`RenderPassGraph`), scene draw-list (`RenderGraph`), material→GPU cache (`MaterialCache`), fullscreen/compute passes, picking (`Shaders/EntityID.slang`), `Shaders/Base.slang` (frame, object, lights) + CPU mirror `ShaderConstants.hpp` | How anything is lit or post-processed |
-| **Ray** (`Ray/`) | On the base: `Shaders/Ray.slang` (re-exports `Base`) + CPU mirror `ABI/RayConstants.hpp`; PBR, shadows, IBL, bloom/tonemap | Any Slang linkage, any GLFW/glad of its own |
+| **Ray** (`Renderers/Ray/`) | On the base: `Shaders/Ray.slang` (re-exports `Base`) + CPU mirror `ABI/RayConstants.hpp`; PBR, shadows, IBL, bloom/tonemap | Any Slang linkage, any GLFW/glad of its own |
 | **EchelonEditor** (`EchelonEditor/`) | Panels, editor camera, play-mode scene copy, icons/layout resources | Anything a game would need at runtime |
 
 ## The renderer contract

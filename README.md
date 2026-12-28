@@ -137,8 +137,8 @@ bin/<config>-<os>-x86_64/
 │   └── imgui.ini              default layout (seeded only if absent)
 ├── Echelon/
 │   └── libEchelon.so
-└── Ray/                       (one folder per renderer in --renderers)
-    └── libRay.so
+└── EchelonEditor/Renderers/   one folder per renderer in --renderers
+    └── Ray/                   libRay.so, Shaders/, Templates/
 ```
 
 The build copies ensure the editor finds the shared libraries, shaders, and Slang runtime
@@ -166,7 +166,8 @@ Echelon/
 │   ├── Renderer/       RendererLoader (dlopen/LoadLibrary)
 │   └── Scene/
 ├── EchelonEditor/      Editor host application
-├── Ray/                Ray PBR renderer plugin (shared library)
+├── RendererBase/       Optional base a renderer can build on (static library)
+├── Renderers/          Renderer plugins: Ray/ is the default PBR one
 ├── Vendor/             Third-party libraries (submodules)
 │   ├── entt/  glad/  GLFW/  glm/  spdlog/  yaml/  …
 │   └── slang/          Slang SDK — fetched by scripts/setup.py (not committed)

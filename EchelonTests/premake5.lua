@@ -18,7 +18,7 @@ project "EchelonTests"
 
     defines {
         "YAML_CPP_STATIC_DEFINE",
-        -- Lets tests read files shipped in the repo (e.g. Ray/Templates) from any working directory.
+        -- Lets tests read files shipped in the repo (e.g. Renderers/Ray/Templates) from any working directory.
         ("ECHELON_REPO_DIR=\"" .. _MAIN_SCRIPT_DIR .. "\""),
     }
 

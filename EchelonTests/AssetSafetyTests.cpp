@@ -460,7 +460,7 @@ TEST_CASE("AssetSafety: valid pipeline numbers and defaults are unchanged") {
     CHECK(CountLogs(before, "is out of range") == 0);
 
     for (const char* name : { "Basic", "HDR", "None" }) {
-        const fs::path file = fs::path(ECHELON_REPO_DIR) / "Ray/Templates/Pipelines" / (std::string(name) + ".ehpipeline");
+        const fs::path file = fs::path(ECHELON_REPO_DIR) / "Renderers/Ray/Templates/Pipelines" / (std::string(name) + ".ehpipeline");
         CHECK(RenderPipelineImporter().Import(ImportContext(file)).IsSuccess());
     }
     CHECK(CountLogs(before, "is out of range") == 0);

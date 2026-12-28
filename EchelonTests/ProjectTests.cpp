@@ -47,7 +47,7 @@ TEST_CASE("Project: Create makes the folders, project file, default scene and ba
     CHECK(project->GetCurrentScene());
     CHECK(project->GetCurrentScenePath() == root / "Scenes/Default.ehscene");
     // Without a template the seeded pipeline is the shipped Basic preset.
-    CHECK(ReadFile(root / kPipeline) == ReadFile(fs::path(ECHELON_REPO_DIR) / "Ray/Templates/Pipelines/Basic.ehpipeline"));
+    CHECK(ReadFile(root / kPipeline) == ReadFile(fs::path(ECHELON_REPO_DIR) / "Renderers/Ray/Templates/Pipelines/Basic.ehpipeline"));
 }
 
 TEST_CASE("Project: Create copies the given pipeline template") {

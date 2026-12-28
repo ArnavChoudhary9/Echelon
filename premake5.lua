@@ -13,7 +13,7 @@ include "Dependencies.lua"
 --     premake5 gmake                                       → Ray only
 --     premake5 gmake --renderers=Ray,../MyRenderers/Toon   → both built, Ray default
 -- An entry is a folder holding a premake5.lua that calls RendererProject("<folder name>")
--- (see Ray/): a name for a top-level folder of this repo, or a path to one anywhere.
+-- (see Renderers/Ray/): the name of a folder in Renderers/, or a path to one anywhere.
 newoption {
     trigger     = "renderers",
     value       = "LIST",
@@ -28,6 +28,8 @@ do
     for entry in _OPTIONS["renderers"]:gmatch("[^,]+") do
         entry = entry:match("^%s*(.-)%s*$")
         local dir  = path.getabsolute(entry)
+        local own  = path.join(_MAIN_SCRIPT_DIR, "Renderers/" .. entry)
+        if os.isfile(own .. "/premake5.lua") then dir = own end   -- a bare name is one of ours
         local name = path.getname(dir)
         if entry == "" or dir == _MAIN_SCRIPT_DIR or not os.isfile(dir .. "/premake5.lua") then
             error("--renderers: '" .. entry .. "' is not a renderer: expected " .. dir ..
