@@ -267,6 +267,11 @@ compared by screenshot.
 
 ## Phase 5: compute without a renderer
 
+*Progress (2026-12-28): the engine helper (`Compute/ComputeShader`, items 1–3) is merged. It refuses shaders it can't
+bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource arrays. Still open:
+moving Ray's compute passes onto it (after phase 4). A storage texture's format is not checked. GPU test:
+`ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"` (opens a window).*
+
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.
 
 1. An engine helper: load a `.slang` compute shader, bind buffers and textures, dispatch, read back.
