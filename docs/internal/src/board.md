@@ -11,7 +11,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| ARCH-2 | P0 | L | **Renderer boundary,** in six phases ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `RendererBase/`, `Renderers/`, premake |
+| ARCH-2 | P0 | S | **Renderer boundary:** built; waiting for the user's test and merge ([plan](plans/renderer-boundary.md)) | — | `Echelon/Renderer/`, `Echelon/Asset/`, `RendererBase/`, `Renderers/`, premake |
 | MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | ARCH-2 | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
 | CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
@@ -20,7 +20,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | MAT-1 | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | SEC-1 | P2 | S–M | **Security:** the three cards below | — | see below |
-| CI-1 | P2 | S | *(suggested)* GitHub Actions: build and run `EchelonTests` on every push | — | `.github/` |
+| CI-1 | P1 | S | *(suggested)* GitHub Actions: build and run `EchelonTests` on every push | — | `.github/` |
 | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
 | EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
 | RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
@@ -30,7 +30,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ## 🚦 Release hardening (source-only, Linux-only)
 
-From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to REL-7 and MAT-1 come before the release.
+From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to REL-7, REL-16 and MAT-1 come before the release.
 
 | ID | P | Size | Card | Main files |
 | -- | - | ---- | ---- | ---------- |
@@ -41,6 +41,7 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 | REL-5 | P0 | M | A broken project shader is recompiled per object on every draw-list rebuild | `MaterialCache.cpp`, `AssetManager.cpp` |
 | REL-6 | P0 | S | Third-party notices and font licence; record where `1.jpg` and the icons come from | repo root |
 | REL-7 | P0 | S | README and guide: Linux only, OpenGL 4.6, run steps, drop macOS | `README.md`, `docs/guide/` |
+| REL-16 | P0 | S | Build from a fresh clone using only the README; an interrupted Slang setup counts as installed | `scripts/`, `README.md` |
 | REL-8 | P1 | S | Basic pipeline shows un-gamma'd PBR | `PBR.slang`, `Basic.ehpipeline` |
 | REL-9 | P1 | S | Ctrl+S overwrites a scene changed on disk | `Project.cpp` |
 | REL-10 | P1 | S | Profile trace written every frame in Release; VSync off, no frame cap | `premake5.lua`, `EditorLayer.hpp` |
@@ -49,6 +50,7 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 | REL-13 | P1 | M | Directional shadow bounds assume unit-sized meshes | `RayRenderer.cpp` |
 | REL-14 | P2 | S | `.fbx`/`.gltf` offered but unsupported; dropped model is pink; New Project defaults into `bin/` | `ContentBrowserPanel.hpp`, `EditorLayer.hpp`, `ProjectManager.hpp` |
 | REL-15 | P2 | S | Cube-map seams; normal map without UVs; alpha makes the viewport see-through | `RayRenderer.cpp`, `PBR.slang` |
+| REL-17 | P3 | M | Smaller audit findings: [renderer](reviews/audit-renderer.md) 10, 12–18, 20; [editor](reviews/audit-editor.md) 18 (packaging), 20 (untested code) | — |
 
 ## 🐞 Bugs, security and polish
 
@@ -71,6 +73,7 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 - Two open editors overwrite each other's command history (`ConsoleHistory.hpp`)
 
 **EDIT-3: editor polish (P3)**
+- Save Scene As in the menu (`Project::SaveSceneAs` already exists)
 - New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
 - Startup project hub when launched without a project
 - `imgui.ini`, logs and `./DefaultProject` resolve against the current folder
@@ -97,7 +100,11 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 - An outside renderer path containing a space fails to compile (`-fmacro-prefix-map` is unquoted)
 - Compute: a storage texture's format is not checked against the shader
 - Editing only an imported module (`Ray.slang`, `Base.slang`) does not reload the shaders that import it
-- Fullscreen and compute passes get no `g_Frame`, `g_Lights` or renderer inputs; `BeforePasses` can't see the camera or output size
+- Fullscreen passes get no `g_Frame`, `g_Lights` or renderer inputs (compute passes that import `Base`/`Ray` are now refused); `BeforePasses` can't see the camera or output size
+- A refused compute pass is logged again after any asset save; the guide says "once"
+- An `RWTexture` input without `storage: true` gets an error that doesn't suggest the flag
+- A pipeline input at a binding the shader doesn't declare is silently ignored
+- `ComputeShader` doesn't log a failure again after it has recovered once
 - Descriptor sets are cached, so a replaced pass input keeps the old one until a reload (found by reading)
 - `TimeParams` is always zero
 - The Compute renderer's `Trace.slang` does not hot reload
@@ -138,32 +145,28 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 ## 🕸️ Dependency graph
 
 ```text
-ARCH-2 ─┬─► MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
-        │          │          ├─► RUN-3
-        │          │          └─► RUN-4
-        │          ├─► EDIT-1 ──► EDIT-2
-        │          └─► REN-1
-        ├─► REN-2
-        └─► GFX-1
+ARCH-2 (your test + merge) ─► REL-1..4 ─► MAT-1, REL-5 ─► CI-1, REL-16, REL-6, REL-7, REL-11 ─► release
 
-No dependencies: CON-1 (► CON-2), SEC-1, CI-1, TEST-1, and the other P3 groups
+After the release:  MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
+                           │          ├─► RUN-3
+                           │          └─► RUN-4
+                           ├─► EDIT-1 ──► EDIT-2
+                           └─► REN-1
+                    REN-2, GFX-1, CON-1 (► CON-2), TEST-1: no blockers
 ```
-
-Easier after, but not blocked: REN-1 after TEST-1; RUN-2 after CON-1; REN-2 after REN-1.
 
 ## 🔀 Suggested parallel plan
 
-One lane owns each file at a time; `EditorLayer.hpp`, `InspectorPanel.hpp`, `RayRenderer.cpp` and `BaseRenderer.cpp` are where lanes collide. Two or three lanes at most, since builds run one at a time.
+One lane owns each file at a time; `EditorLayer.hpp`, `Application.cpp`, `AssetManager.cpp` and `premake5.lua` are where
+lanes collide. Two or three lanes at most, since builds run one at a time.
 
-| Wave | Editor / gameplay lane | Rendering lane | Third lane |
-| ---- | ---------------------- | -------------- | ---------- |
-| 1 | — | ARCH-2 | CON-1 |
-| 2 | MAT-1 | — | CI-1, TEST-1, SEC-1 |
-| 3 | RUN-1 | REN-1 | — |
-| 4 | RUN-2 | REN-2 | SEC-1 leftovers |
-| 5 | EDIT-1 | — | — |
-
-SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it clashes with neither main lane. RUN-2 and EDIT-1 both edit `InspectorPanel.hpp`, hence separate waves.
+| Wave | Engine lane | Editor lane | Release lane |
+| ---- | ----------- | ----------- | ------------ |
+| 1 | REL-1, REL-3 | REL-4 | REL-6, REL-7 |
+| 2 | REL-2 | MAT-1 | CI-1, REL-16 |
+| 3 | REL-5 | REL-9 | REL-11 |
+| 4 | REL-8, REL-12 | REL-14 | REL-10 |
+| 5 | REL-13, REL-15 | — | tag the release |
 
 ## ❓ Needs a decision
 

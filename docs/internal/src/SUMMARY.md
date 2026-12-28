@@ -21,3 +21,5 @@
 - [Assets, Scenes & Projects](notes/assets-scenes.md)
 - [Build & Linking](notes/build.md)
 - [Release review (2026-12-28)](reviews/release-2026-12-28.md)
+  - [Audit: renderer side](reviews/audit-renderer.md)
+  - [Audit: editor and release readiness](reviews/audit-editor.md)
