@@ -42,7 +42,7 @@ first is the runtime default). Two helpers in `Dependencies.lua` use it:
 
 Things to know:
 
-- Builds made before 2026-12-27 need `make -C Ray config=<cfg> clean` once, or Ray's
+- Builds made before 2026-12-27 need `make -C Renderers/Ray config=<cfg> clean` once, or Ray's
   objects keep the old compiler flags.
 - Renderer folders are filled by the application's **pre-build** commands, which
   run on every `make`, so editing only a plugin or a shader updates them. Each file

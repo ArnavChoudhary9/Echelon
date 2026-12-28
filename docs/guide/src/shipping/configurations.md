@@ -48,16 +48,7 @@ shipping.
 ## Using a different renderer
 
 A renderer is a shared library in a folder named after it, either in the repo's
-`Renderers/` folder or anywhere else. Three to copy: `Renderers/Toon/` (small, on
-`RendererBase/`), `Renderers/Ray/` (the full PBR one) and `Renderers/Compute/`
-(compute shaders only, no base; it ignores materials and has no default material,
-so *New Material* is refused under it). A renderer needs:
-
-- a `premake5.lua` calling `RendererProject("MyRenderer")`, plus
-  `UseRendererBase()` if it is built on the base renderer. The name must match
-  the folder;
-- the line `ECHELON_EXPORT_RENDERER(MyRendererClass)` in one `.cpp` file, which
-  exports the functions the engine loads the plugin through.
+`Renderers/` folder or anywhere else.
 
 ```bash
 Vendor/premake5 gmake --renderers=MyRenderer,Ray          # a folder in the repo
@@ -65,14 +56,9 @@ Vendor/premake5 gmake --renderers=Ray,../Renderers/Mine   # a folder outside it
 make config=release
 ```
 
-Every listed renderer is compiled and installed into its own folder next to the
-application, `Renderers/<Name>/`, holding its library, `Shaders/` and
-`Templates/`. The first one is loaded at startup. A folder of that shape dropped
-into `Renderers/` counts as installed. After editing only a renderer's code or
-shaders, `make` updates the installed copy. A renderer can't be changed while the
-application runs.
-If it fails to load, the engine logs an error and runs without one: nothing is
-drawn, and the editor's Viewport shows the reason.
+Every listed renderer is compiled and installed into `Renderers/<Name>/` next to
+the application. The first one is loaded when a project names none. See
+[Writing a Renderer](../rendering/writing-a-renderer.md).
 
 ## Refreshing the Slang SDK
 

@@ -17,6 +17,9 @@ spot light to a moving object.
 
 Field details are in the [Components Reference](../editor/components.md#light).
 
+Lights are part of the scene, but what they do with it is the renderer's
+business. The rest of this page describes **Ray**, the default renderer.
+
 ## Shadows
 
 Shadows are on by default (**Casts Shadows**). The renderer draws one shadow
@@ -44,7 +47,7 @@ background is the clear colour of the first pass in your
 
 ## Exposure, bloom and tone mapping
 
-Lighting is computed in HDR (values above 1 are allowed). The default pipeline
+Lighting is computed in HDR (values above 1 are allowed). The **HDR** preset
 then:
 
 1. extracts pixels brighter than ~1.0 into a **bloom** glow,
@@ -56,5 +59,5 @@ any of these steps, see [The Render Pipeline](pipeline.md).
 
 ## Anti-aliasing
 
-The default pipeline uses **4× MSAA** on the main scene pass (`samples: 4`).
+The **HDR** preset uses **4× MSAA** on the main scene pass (`samples: 4`).
 Lower it to `1` for speed or raise it for smoother edges.

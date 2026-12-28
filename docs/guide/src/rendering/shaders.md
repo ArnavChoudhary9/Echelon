@@ -18,14 +18,17 @@ the magenta error shader (or the last good version on hot reload).
 
 ## Material shaders
 
-A material shader draws a mesh. Start it with `import Ray;`, which gives you
-the renderer's built-in inputs:
+A material shader draws a mesh, and belongs to one renderer. This page is
+about **Ray**, the default: start the shader with `import Ray;`, which gives you
+its built-in inputs. Another renderer on the base renderer has only the first
+five rows, through `import Base;` (see
+[Writing a Renderer](writing-a-renderer.md)).
 
 | Name | What it holds |
 | ---- | ------------- |
 | `VertexInput` | `Position`, `Normal`, `TexCoord` (the only vertex attributes; there are no tangents) |
 | `VertexOutput` | `ClipPos` (required), `WorldNrm`, `TexCoord`, `WorldPos` |
-| `g_Frame` | `View`, `Projection`, `ViewProjection`, `CameraPosition`, `TimeParams` (x = time, y = delta time) |
+| `g_Frame` | `View`, `Projection`, `ViewProjection`, `CameraPosition`, `TimeParams` (always zero for now) |
 | `g_Object` | `Model`, `NormalMatrix`, `ObjectId` |
 | `g_Lights` | `Ambient`, `Count.x`, and `Lights[16]` (`Position.w` = type, `Color.w` = intensity) |
 | `g_Shadows`, `g_ShadowDir`, `g_ShadowSpot`, `g_ShadowPoint` | Shadow maps + helpers `PcfShadow2D`, `PcfShadowCube` |

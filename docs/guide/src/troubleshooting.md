@@ -19,7 +19,7 @@ The renderer library in `Renderers/<Name>/` may be missing or out of date, for
 example after an interrupted build. The text below the message says why; so do the
 [Console](editor/console.md) and its `renderer` command. You can still edit and save
 your project. To get the picture back, run `make` again, or copy
-`bin/<config>/Ray/libRay.so` into `bin/<config>/EchelonEditor/Renderers/Ray/` by hand, then
+`bin/<config>/<Name>/lib<Name>.so` into `bin/<config>/EchelonEditor/Renderers/<Name>/` by hand, then
 restart the editor. Do the same if the editor crashes with a bus error right at startup: a library
 that was only half copied can't be refused, loading it already crashes.
 
@@ -44,8 +44,8 @@ Location field, or open a project from a terminal with
 
 ### An object is magenta / pink
 
-Either it has **no material** (no Material component, or an empty one), or its
-material's shader failed to compile or couldn't be found. The log names
+Either it has **no material** (no Material component, or an empty one), its
+material was made for another renderer, or its material's shader failed to compile or couldn't be found. The log names
 the shader and the Slang error. Fix and save; it hot-reloads.
 
 ### An object is invisible or inside-out
