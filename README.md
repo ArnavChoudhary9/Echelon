@@ -1,6 +1,6 @@
 # Echelon
 
-A modular C++ game engine with a plugin-based renderer. The graphics backend (Ray) is a separately compiled shared library loaded at runtime, so it can be swapped without rebuilding the engine.
+A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, Compute or your own) is a separately compiled shared library loaded at startup, so a project can change renderer without rebuilding the engine.
 
 ## Architecture
 

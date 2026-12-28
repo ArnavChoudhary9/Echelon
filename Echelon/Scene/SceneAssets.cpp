@@ -53,7 +53,7 @@ namespace Echelon {
             if (material && !material->IsForSelectedRenderer()) {
                 mc.ForeignRenderer = material->GetOwner();
                 if (!material->ForeignLogged) {
-                    ECHELON_LOG_WARN("[Material] '{}' belongs to renderer '{}', not '{}'; drawn pink.",
+                    ECHELON_LOG_WARN("[Material] '{}' belongs to renderer '{}', not '{}', which does not use it.",
                                      mc.MaterialSource, mc.ForeignRenderer, Renderer::Get().GetName());
                     material->ForeignLogged = true;
                 }

@@ -169,7 +169,7 @@ private:
             if (c.ForeignRenderer.empty())
                 ImGui::TextDisabled(c.RuntimeMaterial ? "resolved" : "unresolved (default pipeline)");
             else
-                ImGui::TextDisabled("made for renderer '%s' (drawn pink)", c.ForeignRenderer.c_str());
+                ImGui::TextDisabled("made for renderer '%s' (not used by this one)", c.ForeignRenderer.c_str());
 
             Echelon::Ref<Echelon::Material> mat = c.RuntimeMaterial;
             if (!mat) return;
