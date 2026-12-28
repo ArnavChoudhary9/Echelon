@@ -22,16 +22,20 @@ namespace Echelon {
         }
     }
 
-    Ref<ComputeShader> ComputeShader::Load(const Ref<Device>& device, const std::filesystem::path& path,
-                                           std::string* error)
-    {
-        const auto fail = [&](const std::string& reason) -> Ref<ComputeShader> {
-            const std::string message = "Compute shader '" + path.string() + "': " + reason;
+    namespace {
+        Ref<ComputeShader> Refuse(const std::string& name, const std::string& reason, std::string* error) {
+            const std::string message = "Compute shader '" + name + "': " + reason;
             ECHELON_LOG_ERROR("{}", message);
             if (error)
                 *error = message;
             return nullptr;
-        };
+        }
+    }
+
+    Ref<ComputeShader> ComputeShader::Load(const Ref<Device>& device, const std::filesystem::path& path,
+                                           std::string* error)
+    {
+        const auto fail = [&](const std::string& reason) { return Refuse(path.string(), reason, error); };
 
         if (!device)
             return fail("there is no graphics device");
@@ -43,11 +47,22 @@ namespace Echelon {
             return fail(result.GetMessage() + (result.GetMessage().find("cannot open file") == std::string::npos
                 ? "" : " If it imports a renderer's module, that renderer must be installed."));
 
-        const ShaderDesc& desc = asset->GetDesc();
+        return Create(device, *asset, path.filename().string(), error);
+    }
+
+    Ref<ComputeShader> ComputeShader::Create(const Ref<Device>& device, ShaderAsset& asset,
+                                             const std::string& name, std::string* error)
+    {
+        const auto fail = [&](const std::string& reason) { return Refuse(name, reason, error); };
+
+        if (!device)
+            return fail("there is no graphics device");
+
+        const ShaderDesc& desc = asset.GetDesc();
         if (desc.Stages.size() != 1 || desc.Stages[0].Stage != ShaderStage::Compute)
             return fail("needs exactly one entry point, a [shader(\"compute\")] one");
 
-        // Refused before the GPU sees it: a driver may abort the process on some of these.
+        // Refused before Load hands it to the GPU: a driver may abort the process on some of these.
         if (!desc.Reflection.Unbindable.empty()) {
             std::string names;
             for (const auto& name : desc.Reflection.Unbindable)
@@ -72,14 +87,15 @@ namespace Echelon {
             return fail("two resources share a binding number or a name (b0 and u0 are both binding 0); "
                         "give each its own [[vk::binding(n)]]");
 
+        asset.UploadGPU(*device);   // does nothing for an asset the AssetManager already uploaded
         ComputePipelineDesc pipeline;
-        pipeline.ComputeShader = device->CreateShader(desc);
+        pipeline.ComputeShader = asset.GetGpuShader();
         pipeline.DebugName     = desc.DebugName;
         if (!pipeline.ComputeShader)
             return fail("the GPU rejected it; the log says why");
 
         shader->m_Device   = device;
-        shader->m_Name     = path.filename().string();
+        shader->m_Name     = name;
         shader->m_Pipeline = device->CreateComputePipeline(pipeline);
         // shortcut: empty layout, which OpenGL ignores; a Vulkan back end needs the real bindings.
         shader->m_Set = device->AllocateDescriptorSet(device->CreateDescriptorSetLayout({}));
@@ -89,8 +105,17 @@ namespace Echelon {
     bool ComputeShader::Fail(const std::string& message)
     {
         m_Error = "Compute shader '" + m_Name + "': " + message;
-        ECHELON_LOG_ERROR("{}", m_Error);
+        if (m_Logged.insert(m_Error).second)
+            ECHELON_LOG_ERROR("{}", m_Error);
         return false;
+    }
+
+    std::string ComputeShader::NameAt(uint32_t binding) const
+    {
+        for (const auto& [name, slot] : m_Slots)
+            if (slot.Binding == binding)
+                return name;
+        return {};
     }
 
     ComputeShader::Slot* ComputeShader::Find(const std::string& name)

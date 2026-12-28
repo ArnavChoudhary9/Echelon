@@ -17,6 +17,13 @@ Sky, IrradianceConv, Prefilter, BrdfLUT) and any project fullscreen shader.
 NVIDIA. **Rule:** storage images carry `[[vk::image_format("rgba16f")]]`
 matching the resource. Tonemap also NaN-guards its bloom sample.
 
+## NVIDIA: a new texture holds old video memory
+
+Mesa hands out zeroed textures; NVIDIA does not. A compute pass that is not run
+never writes its image, so later passes showed whatever was in that memory
+before (a previous bloom, after a hot reload). `OpenGLTexture` clears every
+texture with `Storage` usage when it creates it.
+
 ## How these were diagnosed
 
 `apitrace trace` on the NVIDIA GPU (`__NV_PRIME_RENDER_OFFLOAD=1
@@ -73,7 +80,8 @@ Every shader that does `import Ray` reflects *all* system UBOs and samplers
 (~6 each), even ones it never reads. This is harmless: what a renderer registers
 in `ShaderInputs` (`m_Inputs`) is excluded from the material block, and
 `BindSystemConstants` binds it by name. Don't "optimise" by assuming unused
-system blocks vanish.
+system blocks vanish. A compute pass gets none of them, so one that does
+`import Ray` is refused.
 
 ## Fullscreen inputs bind at the *authored* binding
 

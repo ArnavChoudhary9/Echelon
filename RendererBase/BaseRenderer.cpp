@@ -147,7 +147,7 @@ namespace Echelon {
         m_MaterialCache.Clear();
         m_FullscreenSets.clear();
         m_FullscreenPipelines.clear();
-        m_ComputePipelines.clear();
+        m_ComputeShaders.clear();
         m_OverridePipelines.clear();
         m_FullscreenShaders.clear();
         m_FailedShaders.clear();
@@ -331,7 +331,7 @@ namespace Echelon {
         pd.ShaderProgram = shader->GetGpuShader();
         pd.Topology      = PrimitiveTopology::TriangleList;
         pd.Pass          = pass;
-        pd.Layout        = StandardVertex::FromReflection(shader->GetReflection());   // empty (SV_VertexID)
+        pd.Layout        = StandardVertex::FromReflection(shader->GetReflection());   // the fullscreen triangle's POSITION
         pd.Depth.DepthTestEnable  = false;
         pd.Depth.DepthWriteEnable = false;
         pd.Raster.Cull            = CullMode::None;
@@ -461,7 +461,7 @@ namespace Echelon {
         m_SystemSets.clear();
         m_MaterialCache.Clear();                                     // material pipelines/sets rebuilt lazily
         m_FullscreenPipelines.clear();                               // rebuilt lazily
-        m_ComputePipelines.clear();
+        m_ComputeShaders.clear();
         m_OverridePipelines.clear();                                 // rebuilt lazily against new passes
         if (m_PipelineAsset) RecompilePassGraph();
         else                 TryLoadPipelineAsset();                // the file was broken at startup; it may be fixed now
@@ -501,7 +501,7 @@ namespace Echelon {
         // The input sets hold the old passes' textures.
         m_FullscreenSets.clear();
         m_FullscreenPipelines.clear();
-        m_ComputePipelines.clear();
+        m_ComputeShaders.clear();
         m_OverridePipelines.clear();
 
         const std::string previous = std::exchange(m_MissingShader, {});
@@ -767,7 +767,7 @@ namespace Echelon {
 
     // ------------------------------------------------------------------
     // Fullscreen / post-process pass — sample the declared input attachments and
-    // draw a single fullscreen triangle (no vertex buffer; the VS uses SV_VertexID).
+    // draw a single fullscreen triangle from m_FullscreenVBO.
     // ------------------------------------------------------------------
 
     Ref<Pipeline> BaseRenderer::GetFullscreenPipeline(const std::string& passName,
@@ -795,7 +795,7 @@ namespace Echelon {
         pd.ShaderProgram = shaderAsset->GetGpuShader();
         pd.Topology      = PrimitiveTopology::TriangleList;
         pd.Pass          = m_PassGraph.GetRenderPass(passName);
-        // Fullscreen shaders declare no vertex inputs → empty layout (SV_VertexID drives the VS).
+        // Fullscreen shaders take POSITION: NVIDIA draws nothing from SV_VertexID and an empty layout.
         pd.Layout        = StandardVertex::FromReflection(shaderAsset->GetReflection());
         pd.Depth.DepthTestEnable  = false;   // always overwrite the target
         pd.Depth.DepthWriteEnable = false;
@@ -816,8 +816,7 @@ namespace Echelon {
 
         // Bind each resolved input at its AUTHORED sampler binding (parallel to
         // ctx.InputTextures). Do NOT pair positionally with reflected sampler order —
-        // Slang may reorder samplers by binding, which would misroute textures. This
-        // mirrors the compute path.
+        // Slang may reorder samplers by binding, which would misroute textures.
         if (!pass.Inputs.empty() && !ctx.InputTextures.empty()) {
             Ref<DescriptorSet>& set = m_FullscreenSets[pass.Name];
             if (!set) set = m_Device->AllocateDescriptorSet(m_FullscreenLayout);
@@ -836,16 +835,13 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Compute pass — bind a compute pipeline + its declared resources and dispatch.
-    // Storage-image inputs (AsStorageImage) bind at their authored binding; sampled
-    // inputs bind at the shader's reflected sampler binding. Group counts come from
-    // the pass declaration (default 1 on any unset axis).
+    // Compute pass — each input binds at its authored binding number. Everything the
+    // shader declares must be bound, or ComputeShader refuses to run it and says why.
     // ------------------------------------------------------------------
 
-    Ref<ComputePipeline> BaseRenderer::GetComputePipeline(const std::string& passName,
-                                                         const std::string& shaderName) {
-        if (auto it = m_ComputePipelines.find(passName);
-            it != m_ComputePipelines.end() && it->second)
+    Ref<ComputeShader> BaseRenderer::GetComputeShader(const std::string& passName,
+                                                     const std::string& shaderName) {
+        if (auto it = m_ComputeShaders.find(passName); it != m_ComputeShaders.end())
             return it->second;
 
         if (shaderName.empty()) {
@@ -860,44 +856,33 @@ namespace Echelon {
             shaderAsset = LoadShaderAsset(shaderName);
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
-        if (!shaderAsset || !shaderAsset->GetGpuShader()) return nullptr;
+        if (!shaderAsset) return nullptr;   // a missing file is looked for again
 
-        ComputePipelineDesc cd;
-        cd.ComputeShader = shaderAsset->GetGpuShader();
-        cd.DebugName     = "Renderer_Compute_" + passName;
-
-        auto pipe = m_Device->CreateComputePipeline(cd);
-        m_ComputePipelines[passName] = pipe;
-        return pipe;
+        // A refusal is cached too, so it is logged once; a reload clears the cache.
+        return m_ComputeShaders[passName] = ComputeShader::Create(
+            m_Device, *shaderAsset, shaderName + " (pass '" + passName + "')");
     }
 
     void BaseRenderer::ExecuteComputePass(CommandBuffer& cmd, const PassContext& ctx) {
         const PassDesc& pass = *ctx.Pass;
 
-        Ref<ComputePipeline> pipe = GetComputePipeline(pass.Name, pass.Shader);
-        if (!pipe) return;
-        cmd.BindComputePipeline(pipe);
+        const Ref<ComputeShader> shader = GetComputeShader(pass.Name, pass.Shader);
+        if (!shader) return;
 
-        if (!pass.Inputs.empty() && !ctx.InputTextures.empty()) {
-            Ref<DescriptorSet>& set = m_FullscreenSets["compute:" + pass.Name];
-            if (!set) set = m_Device->AllocateDescriptorSet(m_FullscreenLayout);
-
-            const size_t n = std::min(pass.Inputs.size(), ctx.InputTextures.size());
-            for (size_t i = 0; i < n; ++i) {
-                const PassInput& in = pass.Inputs[i];
-                if (!ctx.InputTextures[i]) continue;
-                if (in.AsStorageImage)
-                    set->SetStorageTexture(in.Binding, ctx.InputTextures[i]);
-                else
-                    set->SetTexture(in.Binding, ctx.InputTextures[i], m_LinearSampler);
-            }
-            set->Update();
-            cmd.BindDescriptorSet(set, 0);
+        for (size_t i = 0; i < pass.Inputs.size(); ++i) {
+            const PassInput& in = pass.Inputs[i];
+            const std::string name = shader->NameAt(in.Binding);
+            if (name.empty()) continue;   // the shader has no use for it
+            // A null texture is passed on: skipping it would leave last frame's bound.
+            const Ref<Texture> texture = i < ctx.InputTextures.size() ? ctx.InputTextures[i] : nullptr;
+            const bool bound = in.AsStorageImage ? shader->SetStorageTexture(name, texture)
+                                                 : shader->SetTexture(name, texture, m_LinearSampler);
+            if (!bound) return;
         }
 
-        cmd.Dispatch(std::max(1u, pass.GroupCountX),
-                     std::max(1u, pass.GroupCountY),
-                     std::max(1u, pass.GroupCountZ));
+        shader->Dispatch(cmd, std::max(1u, pass.GroupCountX),
+                              std::max(1u, pass.GroupCountY),
+                              std::max(1u, pass.GroupCountZ));
     }
 
     void BaseRenderer::DrawMesh(const Ref<Buffer>& vertexBuffer, const Ref<Buffer>& indexBuffer,

@@ -166,3 +166,9 @@ void computeMain(uint3 tid : SV_DispatchThreadID)
 `[[vk::image_format("...")]]` matching the resource's format (`rgba16f` for
 `RGBA16_FLOAT`, `rgba8` for `RGBA8_UNORM`, …). Without it, writes silently do
 nothing on some GPUs (notably NVIDIA).
+
+A compute pass runs only if **every resource its shader declares** is one of the
+pass's inputs, bound at the same number and as the same kind (`storage: true` for
+an `RWTexture`). Otherwise the pass is skipped, and the Console names what is
+missing, once. Passes can't supply constant or storage buffers, so a pass shader
+can't declare any, nor import `Ray` or `Base`, which declare theirs.

@@ -262,8 +262,7 @@ renderer and back leaves the picture and the project files unchanged.
 **Result (2026-12-28):** merged; baselines pixel-identical, a separate tester wrote a toon renderer on the base in 49
 lines with no workarounds. A plugin opts in with `UseRendererBase()`; overridable steps are `CreateResources`,
 `ReleaseResources`, `RebuildPipelines` and `BeforePasses`. Renderers now live in `Renderers/<Name>/` (user,
-2026-12-28: the repo may ship several). Ray's compute passes stay on their own path: they bind by number and may
-leave bindings empty, `ComputeShader` binds by name and requires all.
+2026-12-28: the repo may ship several). Compute passes moved onto `ComputeShader` afterwards (see phase 5).
 
 **Goal:** writing an everyday renderer means writing only what is different.
 
@@ -285,9 +284,9 @@ A subclass registers its shader inputs in `m_Inputs` and may override `CreateRes
 `ReleaseResources` (then call `Shutdown()` in its destructor), `RebuildPipelines` and `BeforePasses`.
 Baselines pixel-identical.
 
-The base's compute passes stay off `ComputeShader`: passes bind by the pipeline's binding numbers and
-run whatever is left unbound, while the helper binds by name and refuses a shader with anything unbound
-or uniforms it can't bind, so a project compute pass that runs today could stop running.
+The base's compute passes run through `ComputeShader` (2026-12-28, user: there are no real projects yet, so
+no compatibility to keep). Everything the shader declares must be a pass input; otherwise the pass is not run
+and the missing names are logged once.
 
 A pipeline naming a broken shader: that pass draws nothing and the error is logged once (again
 after an asset reload), so the viewport is black if it wrote the picture. A pipeline naming a shader file
@@ -299,8 +298,9 @@ that doesn't exist (usually another renderer's) is replaced by the built-in forw
 **Result (2026-12-28):** merged, "Done when" met and checked by a separate tester. `Compute/ComputeShader` refuses
 shaders it can't bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource
 arrays. A storage texture's format is not checked. GPU test: `ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"`
-(opens a window). **Deliberately not done:** the Ray part of item 1. The base's compute passes bind by number and
-may leave bindings empty; the helper binds by name and requires all, so working project passes could stop working.
+(opens a window).
+The base's compute passes use the helper too (added 2026-12-28): one compute path. Passes still name inputs by
+binding number, which the helper maps to names (`NameAt`).
 
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.
 

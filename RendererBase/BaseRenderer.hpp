@@ -17,6 +17,7 @@
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/Framebuffer.hpp"
 #include "Echelon/Asset/Shader/ShaderAsset.hpp"
+#include "Echelon/Compute/ComputeShader.hpp"
 
 #include <string>
 #include <unordered_map>
@@ -130,11 +131,11 @@ namespace Echelon {
         /** @brief Get/build+cache the post pipeline for a fullscreen pass (compatible with its RenderPass). */
         Ref<Pipeline> GetFullscreenPipeline(const std::string& passName, const std::string& shaderName);
 
-        /** @brief Default handler for Compute passes: bind compute pipeline + resources, dispatch. */
+        /** @brief Default handler for Compute passes: bind the declared inputs and dispatch. */
         void ExecuteComputePass(CommandBuffer& cmd, const PassContext& ctx);
 
-        /** @brief Get/build+cache the compute pipeline for a compute pass. */
-        Ref<ComputePipeline> GetComputePipeline(const std::string& passName, const std::string& shaderName);
+        /** @brief Get/build+cache the compute shader of a compute pass; null if it can't be run. */
+        Ref<ComputeShader> GetComputeShader(const std::string& passName, const std::string& shaderName);
 
         /** @brief Create the object-id pass, shader and pipeline used by Pick(). */
         void CreatePickResources();
@@ -199,8 +200,8 @@ namespace Echelon {
         std::unordered_map<std::string, bool>               m_FailedShaders;       ///< already logged; true: file missing, keep looking
         std::unordered_map<std::string, Ref<ShaderAsset>>   m_FullscreenShaders;   ///< by shader name (fullscreen + compute)
         std::unordered_map<std::string, Ref<Pipeline>>      m_FullscreenPipelines; ///< by pass name
-        std::unordered_map<std::string, Ref<DescriptorSet>> m_FullscreenSets;      ///< by pass name (fullscreen + compute)
-        std::unordered_map<std::string, Ref<ComputePipeline>> m_ComputePipelines;  ///< by pass name
+        std::unordered_map<std::string, Ref<DescriptorSet>> m_FullscreenSets;      ///< by pass name
+        std::unordered_map<std::string, Ref<ComputeShader>> m_ComputeShaders;      ///< by pass name; null: refused
     };
 
 } // namespace Echelon

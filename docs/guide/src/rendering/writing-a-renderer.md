@@ -320,7 +320,11 @@ either kind or in an application without one:
 - `SetBuffer`, `SetTexture` and `SetStorageTexture` bind by the name used in the
   shader, and return `false` if the name or kind doesn't fit (`GetError()`).
 - `Dispatch(x, y, z)` takes a number of thread groups. It does nothing, and
-  returns `false`, while any declared resource is unbound.
+  returns `false`, while any declared resource is unbound. Each failure is
+  logged once, however often it repeats.
+- `Create(device, asset, name)` does the same for a `ShaderAsset` you already
+  have, and `NameAt(binding)` gives the name declared at a binding number. The
+  base renderer runs its compute passes this way.
 - Read results back with `Buffer::GetData`.
 
 The shader may declare top-level `ConstantBuffer`s, structured or byte-address
@@ -375,7 +379,7 @@ the Viewport says why.
 ## Known limits
 
 - Fullscreen and compute pipeline passes don't get `g_Frame`, `g_Lights` or your
-  shader inputs.
+  shader inputs. A compute pass whose shader declares them is not run.
 - `BeforePasses` can't see the camera or the output size.
 - `g_Frame.TimeParams` is always zero.
 - The base draws the scene only when the pipeline has a pass named `forward`.
