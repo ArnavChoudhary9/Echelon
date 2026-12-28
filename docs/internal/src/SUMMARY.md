@@ -20,3 +20,4 @@
 - [Editor](notes/editor.md)
 - [Assets, Scenes & Projects](notes/assets-scenes.md)
 - [Build & Linking](notes/build.md)
+- [Release review (2026-12-28)](reviews/release-2026-12-28.md)

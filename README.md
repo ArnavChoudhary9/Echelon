@@ -128,17 +128,15 @@ bin/<config>-<os>-x86_64/
 │   ├── EchelonEditor          (or .exe)
 │   ├── libEchelon.so          (or .dll / .dylib)       ← copied by post-build
 │   ├── libslang-*.so          (Slang runtime)          ← copied by post-build
-│   ├── Renderers/Ray/         one folder per renderer in --renderers
+│   ├── Renderers/Ray/         one folder per renderer in --renderers (also Toon/, Compute/)
 │   │   ├── libRay.so          (or Ray.dll / libRay.dylib)
 │   │   ├── Shaders/           renderer .slang + PBR.ehmaterialtype
 │   │   └── Templates/         render-pipeline presets
 │   ├── DefaultProject/        starter project (seeded only if absent)
 │   ├── EditorResources/       icons + fonts
 │   └── imgui.ini              default layout (seeded only if absent)
-├── Echelon/
-│   └── libEchelon.so
-└── EchelonEditor/Renderers/   one folder per renderer in --renderers
-    └── Ray/                   libRay.so, Shaders/, Templates/
+└── Echelon/
+    └── libEchelon.so
 ```
 
 The build copies ensure the editor finds the shared libraries, shaders, and Slang runtime

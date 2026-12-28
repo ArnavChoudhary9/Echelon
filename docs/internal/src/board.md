@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-27: the renderer boundary now comes first.*
+*Last reviewed: 2026-12-28: release hardening comes next.*
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -27,6 +27,28 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
 | GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-2 | `Platform/Backends/` |
 | SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
+
+## 🚦 Release hardening (source-only, Linux-only)
+
+From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to REL-7 and MAT-1 come before the release.
+
+| ID | P | Size | Card | Main files |
+| -- | - | ---- | ---- | ---------- |
+| REL-1 | P0 | S | Check for OpenGL 4.6 and say so instead of crashing | `GLFWWindow.cpp`, `OpenGLGraphicsAPI.cpp` |
+| REL-2 | P0 | S | Don't lose work on a crash: catch around `Run()`, `NDEBUG` in Release, `RendererLoader::ExecutableDir` throwing after a rebuild | `EntryPoint.cpp`, `premake5.lua`, `RendererLoader.cpp` |
+| REL-3 | P0 | S | Entry-point `uniform` in a project compute shader aborts the editor on AMD (upload happens before the helper can refuse) | `AssetManager.cpp`, `ComputeShader.cpp` |
+| REL-4 | P0 | S | Trailing slash on a new project path; `--help` creates a project | `Project.cpp`, `Application.cpp` |
+| REL-5 | P0 | M | A broken project shader is recompiled per object on every draw-list rebuild | `MaterialCache.cpp`, `AssetManager.cpp` |
+| REL-6 | P0 | S | Third-party notices and font licence; record where `1.jpg` and the icons come from | repo root |
+| REL-7 | P0 | S | README and guide: Linux only, OpenGL 4.6, run steps, drop macOS | `README.md`, `docs/guide/` |
+| REL-8 | P1 | S | Basic pipeline shows un-gamma'd PBR | `PBR.slang`, `Basic.ehpipeline` |
+| REL-9 | P1 | S | Ctrl+S overwrites a scene changed on disk | `Project.cpp` |
+| REL-10 | P1 | S | Profile trace written every frame in Release; VSync off, no frame cap | `premake5.lua`, `EditorLayer.hpp` |
+| REL-11 | P1 | S | Version number, and `Version:` in saved files | engine, importers |
+| REL-12 | P1 | S | Unknown `format:`/`type:` in a pipeline is silently replaced; incomplete framebuffer not reported | `RenderPipelineImporter.cpp`, `OpenGLFramebuffer.cpp` |
+| REL-13 | P1 | M | Directional shadow bounds assume unit-sized meshes | `RayRenderer.cpp` |
+| REL-14 | P2 | S | `.fbx`/`.gltf` offered but unsupported; dropped model is pink; New Project defaults into `bin/` | `ContentBrowserPanel.hpp`, `EditorLayer.hpp`, `ProjectManager.hpp` |
+| REL-15 | P2 | S | Cube-map seams; normal map without UVs; alpha makes the viewport see-through | `RayRenderer.cpp`, `PBR.slang` |
 
 ## 🐞 Bugs, security and polish
 
