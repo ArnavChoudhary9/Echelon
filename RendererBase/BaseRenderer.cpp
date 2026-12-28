@@ -169,7 +169,7 @@ namespace Echelon {
         m_Device            = nullptr;
         m_Initialized       = false;
 
-        RENDERER_LOG_INFO("{} shut down", GetInfo().Name);
+        RENDERER_LOG_INFO("Renderer shut down");   // no virtual calls: ~BaseRenderer runs this
         SHUTDOWN_RENDERER_LOGGER();
     }
 

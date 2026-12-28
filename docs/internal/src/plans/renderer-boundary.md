@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phase 3 done** and the engine part of phase 5 merged; phase 4 is next. Board cards: ARCH-1, ARCH-2.*
+*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phases 3 and 4 done** and the engine part of phase 5 merged; phase 6 is next. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
