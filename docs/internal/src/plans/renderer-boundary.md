@@ -283,8 +283,9 @@ The base's compute passes stay off `ComputeShader`: passes bind by the pipeline'
 run whatever is left unbound, while the helper binds by name and refuses a shader with anything unbound
 or uniforms it can't bind, so a project compute pass that runs today could stop running.
 
-A pipeline naming a shader the renderer lacks: the pass draws nothing, the lookup is retried and errors
-are logged every frame, and a skipped final pass leaves no picture (black).
+A pipeline naming a missing or broken shader: that pass draws nothing and the error is logged once (again
+after an asset reload). Creating or fixing the file picks it up. If it was the pass writing the picture,
+the viewport is black.
 
 ## Phase 5: compute without a renderer
 

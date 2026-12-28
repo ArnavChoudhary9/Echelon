@@ -192,6 +192,7 @@ namespace Echelon {
         std::string              m_PipelinePath = "Pipelines/Forward.ehpipeline"; ///< project-relative
 
         // ---- Fullscreen / post-process passes ----
+        std::unordered_map<std::string, bool>               m_FailedShaders;       ///< already logged; true: file missing, keep looking
         std::unordered_map<std::string, Ref<ShaderAsset>>   m_FullscreenShaders;   ///< by shader name (fullscreen + compute)
         std::unordered_map<std::string, Ref<Pipeline>>      m_FullscreenPipelines; ///< by pass name
         std::unordered_map<std::string, Ref<DescriptorSet>> m_FullscreenSets;      ///< by pass name (fullscreen + compute)

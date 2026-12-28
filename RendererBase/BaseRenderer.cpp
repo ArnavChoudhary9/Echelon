@@ -148,6 +148,7 @@ namespace Echelon {
         m_ComputePipelines.clear();
         m_OverridePipelines.clear();
         m_FullscreenShaders.clear();
+        m_FailedShaders.clear();
         m_FullscreenLayout  = nullptr;
         m_LinearSampler     = nullptr;
         m_FullscreenVBO     = nullptr;
@@ -187,22 +188,29 @@ namespace Echelon {
         //    resolved against the active project's Assets dir (custom project shaders).
         // The ShaderImporter already puts that folder on Slang's search path, so a
         // project shader can still `import Echelon`.
+        // Passes ask every frame, so a failure is logged once. A missing file is looked for again
+        // (nothing watches it yet); a broken one is watched, and fixing it bumps the asset epoch.
+        const auto failed = m_FailedShaders.find(name);
+        if (failed != m_FailedShaders.end() && !failed->second)
+            return nullptr;
+
         UUID handle;
         const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
         if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
-            handle = assets.GetHandle(builtin.string());   // built-in of this renderer
+            handle = assets.GetHandle(builtin.string(), false);   // built-in of this renderer
         else
-            handle = assets.GetHandle(name);               // project-relative or "shader:" handle
+            handle = assets.GetHandle(name, false);               // project-relative or "shader:" handle
 
         if (handle.IsNull()) {
-            RENDERER_LOG_ERROR("could not resolve shader '{}'", name);
+            if (m_FailedShaders.emplace(name, true).second)
+                RENDERER_LOG_ERROR("could not resolve shader '{}'", name);
             return nullptr;
         }
 
         auto shader = assets.GetAssetAs<ShaderAsset>(handle);
-        if (!shader) {
-            RENDERER_LOG_ERROR("'{}' is not a ShaderAsset", name);
-            return nullptr;
+        if (!shader || !shader->GetGpuShader()) {   // one without a program is still returned: it can be fixed in place
+            RENDERER_LOG_ERROR("shader '{}' failed to load", name);
+            m_FailedShaders[name] = false;
         }
 
         return shader;
@@ -415,10 +423,7 @@ namespace Echelon {
             shaderAsset = LoadShaderAsset(shaderName);
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
-        if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RENDERER_LOG_ERROR("override shader '{}' (pass '{}') failed to load", shaderName, passName);
-            return nullptr;
-        }
+        if (!shaderAsset || !shaderAsset->GetGpuShader()) return nullptr;
 
         auto pipe = BuildPipeline(m_PassGraph.GetRenderPass(passName), shaderAsset,
                                   ("Renderer_Override_" + passName).c_str());
@@ -446,6 +451,7 @@ namespace Echelon {
         // programs / the pass graph. Recompile the graph (a hot-reloaded pipeline
         // asset has already updated its description in place; shaders likewise have
         // their new GL programs), and drop stale pipelines and system sets.
+        m_FailedShaders.clear();
         m_SystemSets.clear();
         m_MaterialCache.Clear();                                     // material pipelines/sets rebuilt lazily
         m_FullscreenPipelines.clear();                               // rebuilt lazily
@@ -754,7 +760,8 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            RENDERER_LOG_ERROR("fullscreen pass '{}' declares no shader", passName);
+            if (m_FailedShaders.emplace("pass:" + passName, false).second)
+                RENDERER_LOG_ERROR("fullscreen pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -765,10 +772,7 @@ namespace Echelon {
             shaderAsset = LoadShaderAsset(shaderName);
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
-        if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RENDERER_LOG_ERROR("fullscreen shader '{}' failed to load", shaderName);
-            return nullptr;
-        }
+        if (!shaderAsset || !shaderAsset->GetGpuShader()) return nullptr;
 
         PipelineDesc pd;
         pd.ShaderProgram = shaderAsset->GetGpuShader();
@@ -828,7 +832,8 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            RENDERER_LOG_ERROR("compute pass '{}' declares no shader", passName);
+            if (m_FailedShaders.emplace("pass:" + passName, false).second)
+                RENDERER_LOG_ERROR("compute pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -838,10 +843,7 @@ namespace Echelon {
             shaderAsset = LoadShaderAsset(shaderName);
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
-        if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RENDERER_LOG_ERROR("compute shader '{}' failed to load", shaderName);
-            return nullptr;
-        }
+        if (!shaderAsset || !shaderAsset->GetGpuShader()) return nullptr;
 
         ComputePipelineDesc cd;
         cd.ComputeShader = shaderAsset->GetGpuShader();
