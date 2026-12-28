@@ -185,6 +185,17 @@ TEST_CASE("Compute: binds by name and refuses what it was not given") {
     CHECK(device->R.Buffers[1] == storage);
 }
 
+TEST_CASE("Compute: the Compute renderer's shader binds what the renderer gives it") {
+    const auto device = CreateRef<FakeDevice>();
+    auto trace = ComputeShader::Load(device, std::filesystem::path(ECHELON_REPO_DIR) / "Renderers/Compute/Shaders/Trace.slang");
+    REQUIRE(trace);
+    CHECK(trace->SetBuffer("g_Frame", CreateRef<FakeBuffer>(BufferUsage::UniformBuffer, 128)));
+    CHECK(trace->SetBuffer("g_Objects", CreateRef<FakeBuffer>(BufferUsage::StorageBuffer)));
+    CHECK(trace->SetBuffer("g_Ids", CreateRef<FakeBuffer>(BufferUsage::StorageBuffer)));
+    CHECK(trace->SetStorageTexture("g_Output", CreateRef<FakeTexture>(TextureType::Texture2D)));
+    CHECK(trace->Dispatch(1));
+}
+
 TEST_CASE("Compute: a shader needing renderer inputs is refused") {
     TempDir dir;
     const auto device = CreateRef<FakeDevice>();

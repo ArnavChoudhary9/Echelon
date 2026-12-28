@@ -35,7 +35,7 @@ Pass these when generating project files (`Vendor/premake5 gmake ...`):
 | Option | Default | Meaning |
 | ------ | ------- | ------- |
 | `--project=NAME` | `EchelonEditor` | Which application folder to build (see [Building Your Own Application](../programming/application.md)) |
-| `--renderers=LIST` | `Ray` | Comma-separated renderer plugins to build and ship: folder names, or paths to folders outside the repo. The first is loaded when a project names none |
+| `--renderers=LIST` | `Ray,Compute` | Comma-separated renderer plugins to build and ship: folder names, or paths to folders outside the repo. The first is loaded when a project names none |
 | `--graphics-backends=LIST` | `OpenGL` | Graphics back ends to compile; the first is the default. Only `OpenGL` is implemented |
 
 After changing options, or after adding or removing source files, re-run
@@ -48,7 +48,9 @@ shipping.
 ## Using a different renderer
 
 A renderer is a shared library in a folder named after it, either in the repo's
-`Renderers/` folder or anywhere else. `Renderers/Ray/` is the reference to copy. It needs:
+`Renderers/` folder or anywhere else. Copy `Renderers/Ray/` (built on `RendererBase/`)
+or `Renderers/Compute/` (compute shaders only, no base; it ignores materials and has
+no default material, so *New Material* is refused under it). A renderer needs:
 
 - a `premake5.lua` with one line, `RendererProject("MyRenderer")`. The name must
   match the folder;
