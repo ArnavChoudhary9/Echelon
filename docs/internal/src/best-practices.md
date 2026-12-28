@@ -12,7 +12,9 @@ This document outlines best practices for building and maintaining a **modular C
 
   ```text
   /Echelon        → Core engine code, built as a shared library (libEchelon.so)
-  /Ray            → Default renderer plugin (libRay.so), loaded at runtime
+  /RendererBase   → Optional static base library for renderer plugins
+  /Renderers      → Renderer plugins: Ray (default, PBR), Toon, Compute
+  /EchelonTests   → Headless tests (doctest)
   /EchelonEditor  → Editor application (the default startup project)
   /DefaultProject → Example project + test assets (scenes, meshes, images)
   /Vendor         → Third-party dependencies (GLFW, glad, glm, entt, slang, stb, …)
@@ -21,7 +23,8 @@ This document outlines best practices for building and maintaining a **modular C
 
 * Keep **modules decoupled** (Graphics, Audio, Physics, Scripting, etc.).
 * The renderer is a **runtime-loaded plugin** (dlopen) behind the `RendererAPI`
-  contract, so back-ends can be hot-swapped without rebuilding the engine.
+  contract, so another renderer can be used without rebuilding the engine. It is
+  chosen at startup; it never changes while the engine runs.
 * The graphics HAL (`Echelon/GraphicsAPI/`) is back-end agnostic; concrete
   back-ends live under `Echelon/Platform/Backends/<Backend>/`.
 

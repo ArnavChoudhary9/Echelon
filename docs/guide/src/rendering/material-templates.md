@@ -5,13 +5,13 @@ system. It names the shader, sets render state, and declares the parameters and
 texture slots (with defaults) that materials built on it can set.
 
 The quickest start: in the Content Browser click **+ New → Material Template**.
-This creates a copy of the built-in PBR template that you can edit.
+This creates a copy of the renderer's default template (PBR with Ray) that you can edit.
 
 ## Format
 
 ```yaml
 MaterialTemplate:
-  Shader: Shaders/Toon.slang      # path under Assets/, or shader:PBR.slang for built-ins
+  Shader: Shaders/Toon.slang      # path under Assets/, or shader:PBR.slang for the renderer's own
   Cull: Back
   Winding: CCW
   DepthTest: true
@@ -55,6 +55,9 @@ Material:
 
 Changes to the template or the shader hot-reload into every material that
 uses them.
+
+Under a renderer other than Ray, a material also needs a `Renderer: <name>`
+line, or it is drawn pink.
 
 ## Tips
 

@@ -22,7 +22,7 @@ Output goes to `bin/Dist-<os>-x86_64/`.
 Copy the whole application output folder (for example
 `bin/Dist-linux-x86_64/MyGame/`) **together with your project folder**, and
 launch the executable with the project path as its first argument. The folder
-already contains the engine library, the renderer plugin, the Slang runtime and
+already contains the engine library, the renderer plugins, the Slang runtime and
 the built-in shaders.
 
 > Echelon has no asset packing or compression yet. Your project ships as the
@@ -35,26 +35,30 @@ Pass these when generating project files (`Vendor/premake5 gmake ...`):
 | Option | Default | Meaning |
 | ------ | ------- | ------- |
 | `--project=NAME` | `EchelonEditor` | Which application folder to build (see [Building Your Own Application](../programming/application.md)) |
-| `--renderer=NAME` | `Ray` | Which renderer plugin to build, ship and load by default |
+| `--renderers=LIST` | `Ray,Toon,Compute` | Comma-separated renderer plugins to build and ship: folder names, or paths to folders outside the repo. The first is loaded when a project names none |
 | `--graphics-backends=LIST` | `OpenGL` | Graphics back ends to compile; the first is the default. Only `OpenGL` is implemented |
 
 After changing options, or after adding or removing source files, re-run
-premake before `make`.
+premake before `make`. `make` doesn't notice changed options by itself: after
+changing `--renderers`, also clean the application (for example
+`make -C EchelonEditor config=release clean`; your projects stay). A renderer you
+removed from the list stays installed: delete its folder in `Renderers/` before
+shipping.
 
 ## Using a different renderer
 
-A renderer is a shared library in a top-level folder named after it, with its
-own `premake5.lua` whose `targetname` equals the folder name. It must export
-`CreateRenderer` and `DestroyRenderer`. `Ray/` is the reference to copy.
+A renderer is a shared library in a folder named after it, either in the repo's
+`Renderers/` folder or anywhere else.
 
 ```bash
-Vendor/premake5 gmake --renderer=MyRenderer
+Vendor/premake5 gmake --renderers=MyRenderer,Ray          # a folder in the repo
+Vendor/premake5 gmake --renderers=Ray,../Renderers/Mine   # a folder outside it
 make config=release
 ```
 
-Only the selected renderer is compiled and copied next to the application. If
-it fails to load at runtime, the engine logs an error and keeps the last working
-renderer.
+Every listed renderer is compiled and installed into `Renderers/<Name>/` next to
+the application. The first one is loaded when a project names none. See
+[Writing a Renderer](../rendering/writing-a-renderer.md).
 
 ## Refreshing the Slang SDK
 

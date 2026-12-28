@@ -27,10 +27,6 @@ struct ImFont;  // forward-declare so EditorContext can hold ImFont* without pul
 
 using namespace Echelon;
 
-// Name of the object-id render target the editor's aux id-pass writes to (built by
-// EditorLayer, read back by ViewportPanel for click-to-pick). Shared so both agree.
-inline constexpr const char* kEditorIdResource = "editor_entityid";
-
 // ------------------------------------------------------------------
 // EventBus message types (any-type pub/sub; no base class required)
 // ------------------------------------------------------------------
@@ -67,6 +63,12 @@ struct MeshSpawnRequestedEvent {
 // save the scene, then relaunches the editor into the project (folder or .ehproj).
 struct ProjectSwitchRequestedEvent {
     fs::path Project;
+};
+
+// Emitted by the File > Renderer menu. The EditorLayer asks to save the scene, stores the
+// name in the project and relaunches the editor.
+struct RendererSwitchRequestedEvent {
+    std::string Renderer;
 };
 
 // Bring the Console tab to the front (published when an action the user started fails).

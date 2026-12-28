@@ -7,7 +7,7 @@
  * Authored in Slang, compiled to SPIR-V (the IR) at import time by the
  * ShaderImporter, and fed directly to the backend (OpenGL via GL_ARB_gl_spirv).
  * The compiled bytecode + reflection are retained CPU-side so the GPU shader can
- * be rebuilt on renderer hot-swap and asset hot-reload — mirroring Mesh.
+ * be rebuilt on asset hot-reload — mirroring Mesh.
  *
  * Named ShaderAsset (not Shader) to avoid clashing with the GraphicsAPI's
  * abstract `class Shader` (the GPU object this asset produces).
@@ -15,8 +15,6 @@
 
 #include "GraphicsAPI/Shader.hpp"
 #include "GraphicsAPI/Device.hpp"
-
-#include "Renderer/RendererAPI.hpp"
 
 #include "Asset/Asset.hpp"
 
@@ -33,13 +31,10 @@ namespace Echelon {
         AssetType GetType() const override { return AssetType::Shader; }
 
         /** @brief (Re)create the GPU shader program from the retained SPIR-V. */
-        void UploadGPU(RendererAPI* renderer) override {
-            if (!renderer) return;
-            auto device = renderer->GetDevice();
-            if (!device) return;
-            // A failed link is not retried: callers ask every draw-list rebuild.
+        void UploadGPU(Device& device) override {
+            // A failed link is not retried until ReleaseGPU().
             if (!m_GpuShader && !m_Failed && !m_Desc.Stages.empty()) {
-                m_GpuShader = device->CreateShader(m_Desc);
+                m_GpuShader = device.CreateShader(m_Desc);
                 m_Failed    = !m_GpuShader;
             }
         }

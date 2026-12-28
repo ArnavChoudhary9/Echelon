@@ -153,7 +153,7 @@ private:
             if (DrawSourceField(c.MeshSource, "DND_MESH", m_MeshOptions)) {
                 c.MeshHandle   = UUID::Null();
                 c.ResolveEpoch = UINT64_MAX;
-                c.RuntimeMesh  = nullptr;   // the renderer only looks a mesh up when there is none
+                c.RuntimeMesh  = nullptr;   // a mesh is only looked up when there is none
                 c.Invalidate();
             }
             ImGui::TextDisabled(c.IsValid() ? "resolved" : "unresolved");
@@ -166,7 +166,10 @@ private:
                 c.RuntimeMaterial = nullptr;   // or the old one stays shown when the new source is empty
                 c.Invalidate();
             }
-            ImGui::TextDisabled(c.RuntimeMaterial ? "resolved" : "unresolved (default pipeline)");
+            if (c.ForeignRenderer.empty())
+                ImGui::TextDisabled(c.RuntimeMaterial ? "resolved" : "unresolved (default pipeline)");
+            else
+                ImGui::TextDisabled("made for renderer '%s' (not used by this one)", c.ForeignRenderer.c_str());
 
             Echelon::Ref<Echelon::Material> mat = c.RuntimeMaterial;
             if (!mat) return;

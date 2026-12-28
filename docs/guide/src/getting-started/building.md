@@ -75,19 +75,19 @@ The script does these steps for you:
 2. Runs premake to generate Makefiles.
 3. Runs `make` for each configuration you asked for.
 
-> **Tip:** Build serially (the scripts already do). Running `make -j` by hand
-> can copy a half-written renderer library next to the editor; see
-> [Troubleshooting](../troubleshooting.md).
-
 ## 4. Find the output
 
 ```text
 bin/Debug-linux-x86_64/EchelonEditor/
 ├── EchelonEditor            the editor executable
 ├── libEchelon.so            the engine
-├── libRay.so                the default renderer plugin
 ├── libslang-*.so            shader compiler runtime
-├── Shaders/                 built-in shaders (PBR, bloom, tonemap, ...)
+├── Renderers/
+│   ├── Ray/                 the default renderer: one folder per installed renderer
+│   │   ├── libRay.so
+│   │   ├── Shaders/         its shaders (PBR, bloom, tonemap, ...)
+│   │   └── Templates/       its pipeline presets and default material
+│   └── Toon/                a small cel-shading renderer, laid out the same way
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
 └── imgui.ini                editor window layout (copied only if missing)

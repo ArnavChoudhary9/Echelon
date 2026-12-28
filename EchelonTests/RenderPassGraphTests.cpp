@@ -1,9 +1,12 @@
 #include <doctest.h>
 
+#include "Echelon/GraphicsAPI/CommandBuffer.hpp"
 #include "Echelon/GraphicsAPI/Device.hpp"
+#include "Echelon/GraphicsAPI/RenderPass.hpp"
+#include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
-#include "Render/RenderGraph.hpp"
-#include "Render/RenderPassGraph.hpp"
+#include "RendererBase/RenderGraph.hpp"
+#include "RendererBase/RenderPassGraph.hpp"
 
 #include <cmath>
 #include <limits>
@@ -12,36 +15,87 @@ using namespace Echelon;
 
 namespace {
 
+    class FakeTexture : public Texture {
+    public:
+        FakeTexture(uint32_t width, uint32_t height, TextureFormat format = TextureFormat::RGBA8_UNORM)
+            : m_Width(width), m_Height(height), m_Format(format) {}
+        uint32_t      GetWidth() const override { return m_Width; }
+        uint32_t      GetHeight() const override { return m_Height; }
+        uint32_t      GetDepth() const override { return 1; }
+        uint32_t      GetMipLevels() const override { return 1; }
+        TextureType   GetType() const override { return TextureType::RenderTarget; }
+        TextureFormat GetFormat() const override { return m_Format; }
+        void          SetData(const void*, uint64_t, uint32_t, uint32_t) override {}
+    private:
+        uint32_t      m_Width, m_Height;
+        TextureFormat m_Format;
+    };
+
     class FakeFramebuffer : public Framebuffer {
     public:
-        explicit FakeFramebuffer(const FramebufferDesc& desc) : m_Desc(desc) {}
+        explicit FakeFramebuffer(const FramebufferDesc& desc) : m_Desc(desc) {
+            // Like the OpenGL back end: multisampled depth is not a texture.
+            if (desc.HasDepthAttachment && desc.Samples <= 1)
+                m_Depth = desc.DepthAttachment.ExistingTexture
+                    ? desc.DepthAttachment.ExistingTexture
+                    : CreateRef<FakeTexture>(desc.Width, desc.Height, desc.DepthAttachment.Format);
+        }
         uint32_t     GetWidth() const override { return m_Desc.Width; }
         uint32_t     GetHeight() const override { return m_Desc.Height; }
         uint32_t     GetColorAttachmentCount() const override { return static_cast<uint32_t>(m_Desc.ColorAttachments.size()); }
         bool         HasDepthAttachment() const override { return m_Desc.HasDepthAttachment; }
         uint32_t     GetSamples() const override { return m_Desc.Samples; }
         Ref<Texture> GetColorAttachment(uint32_t) const override { return nullptr; }
-        Ref<Texture> GetDepthAttachment() const override { return nullptr; }
+        Ref<Texture> GetDepthAttachment() const override { return m_Depth; }
         void         Resize(uint32_t, uint32_t) override {}
-        // Succeeds only when the format fits, so a test can tell which format was used.
-        bool ReadPixel(uint32_t index, int32_t, int32_t, void*, uint32_t outSize) override {
-            return outSize == TexelSize(m_Desc.ColorAttachments[index].Format);
-        }
     private:
         FramebufferDesc m_Desc;
+        Ref<Texture>    m_Depth;
     };
 
-    // Compiling a graph only needs framebuffers to be non-null.
+    class FakeRenderPass : public RenderPass {
+    public:
+        uint32_t           GetColorAttachmentCount() const override { return 0; }
+        bool               HasDepthAttachment() const override { return false; }
+        const std::string& GetDebugName() const override { return m_Name; }
+    private:
+        std::string m_Name;
+    };
+
+    class FakeCommandBuffer : public CommandBuffer {
+    public:
+        void Begin() override {}
+        void End() override {}
+        void BeginRenderPass(const Ref<RenderPass>&, const Ref<Framebuffer>&) override {}
+        void EndRenderPass() override {}
+        void BindPipeline(const Ref<Pipeline>&) override {}
+        void BindComputePipeline(const Ref<ComputePipeline>&) override {}
+        void BindVertexBuffer(const Ref<Buffer>&, uint32_t, uint64_t) override {}
+        void BindIndexBuffer(const Ref<Buffer>&, IndexType, uint64_t) override {}
+        void BindDescriptorSet(const Ref<DescriptorSet>&, uint32_t) override {}
+        void Draw(uint32_t, uint32_t, uint32_t, uint32_t) override {}
+        void DrawIndexed(uint32_t, uint32_t, uint32_t, int32_t, uint32_t) override {}
+        void Dispatch(uint32_t, uint32_t, uint32_t) override {}
+        void SetViewport(const Viewport&) override {}
+        void SetScissor(const ScissorRect&) override {}
+    };
+
+    // Compiling a graph only needs framebuffers to be non-null; their descriptions are kept.
     class FakeDevice : public Device {
     public:
+        std::vector<FramebufferDesc> Framebuffers;
+
         Ref<Buffer>              CreateBuffer(const BufferDesc&) override { return nullptr; }
         Ref<Texture>             CreateTexture(const TextureDesc&) override { return nullptr; }
         Ref<Sampler>             CreateSampler(const SamplerDesc&) override { return nullptr; }
         Ref<Shader>              CreateShader(const ShaderDesc&) override { return nullptr; }
         Ref<Pipeline>            CreatePipeline(const PipelineDesc&) override { return nullptr; }
         Ref<ComputePipeline>     CreateComputePipeline(const ComputePipelineDesc&) override { return nullptr; }
-        Ref<RenderPass>          CreateRenderPass(const RenderPassDesc&) override { return nullptr; }
-        Ref<Framebuffer>         CreateFramebuffer(const FramebufferDesc& d) override { return CreateRef<FakeFramebuffer>(d); }
+        Ref<RenderPass>          CreateRenderPass(const RenderPassDesc&) override { return CreateRef<FakeRenderPass>(); }
+        Ref<Framebuffer>         CreateFramebuffer(const FramebufferDesc& d) override {
+            Framebuffers.push_back(d);
+            return CreateRef<FakeFramebuffer>(d);
+        }
         Ref<CommandBuffer>       CreateCommandBuffer() override { return nullptr; }
         Ref<Swapchain>           CreateSwapchain(const SwapchainDesc&) override { return nullptr; }
         Ref<DescriptorSetLayout> CreateDescriptorSetLayout(const DescriptorSetLayoutDesc&) override { return nullptr; }
@@ -65,19 +119,11 @@ namespace {
         return p;
     }
 
-    // A project's forward pass merged with the editor's id pass, as RayRenderer does.
-    RenderPipelineDesc ProjectWithIdPass() {
-        RenderPipelineDesc d;
-        d.Passes    = { Pass("forward", kBackbufferResource), Pass("editor_idpass", "editor_entityid") };
-        d.Resources = { Resource("editor_entityid", TextureFormat::R32_UINT) };
-        return d;
-    }
-
     // Compiles `desc`; `errors` receives what was logged.
     bool Compile(RenderPassGraph& graph, const RenderPipelineDesc& desc, std::string& errors) {
         auto& buffer = LogBuffer::Get();
         const uint64_t before = buffer.LatestSeq();
-        const bool ok = graph.CompileFrom(desc, CreateRef<FakeDevice>(), 64, 64);
+        const bool ok = graph.CompileFrom(desc, CreateRef<FakeDevice>());
         std::vector<LogEntry> entries;
         buffer.ReadSince(before, entries);
         for (const auto& e : entries)
@@ -100,32 +146,219 @@ namespace {
 
 } // namespace
 
-TEST_CASE("RenderPassGraph: a project pipeline and the editor's id pass compile together") {
-    RenderPassGraph graph;
-    std::string errors;
-    REQUIRE(Compile(graph, ProjectWithIdPass(), errors));
-    CHECK(errors.empty());
+TEST_CASE("RenderPassGraph: $backbuffer is the given output, only where a pass names it") {
+    RenderPipelineDesc d;
+    d.Resources = { Resource("hdr", TextureFormat::RGBA16_FLOAT), Resource("normals", TextureFormat::RGBA16_FLOAT),
+                    Resource("depth", TextureFormat::D32_FLOAT) };
+    d.Passes = { Pass("forward", "hdr"), Pass("post", "normals") };
+    AttachmentRef color;
+    color.Resource = kBackbufferResource;
+    d.Passes[1].ColorOutputs.push_back(color);
+    AttachmentRef depth;
+    depth.Resource = "depth";
+    d.Passes[1].DepthOutput = depth;
+    d.Passes[1].Samples     = 4;
 
-    uint32_t id = 0;
-    CHECK(graph.ReadResourcePixel("editor_entityid", 1, 1, &id, sizeof(id)));
+    auto device = CreateRef<FakeDevice>();
+    RenderPassGraph graph;
+    REQUIRE(graph.CompileFrom(d, device));
+    CHECK(device->Framebuffers.size() == 1);   // no output yet: only "forward"
+
+    device->Framebuffers.clear();
+    const Ref<Texture> first = CreateRef<FakeTexture>(64, 32);
+    graph.SetOutput(first);
+    CHECK(graph.GetWidth() == 64);
+    CHECK(graph.GetHeight() == 32);
+    REQUIRE(device->Framebuffers.size() == 2);
+    CHECK(device->Framebuffers[0].Width == 64);
+    CHECK_FALSE(device->Framebuffers[0].ColorAttachments[0].ExistingTexture);
+
+    const FramebufferDesc post = device->Framebuffers[1];
+    REQUIRE(post.ColorAttachments.size() == 2);
+    CHECK_FALSE(post.ColorAttachments[0].ExistingTexture);
+    CHECK(post.ColorAttachments[0].Format == TextureFormat::RGBA16_FLOAT);
+    CHECK(post.ColorAttachments[1].ExistingTexture == first);
+    CHECK(post.ColorAttachments[1].Format == TextureFormat::RGBA8_UNORM);
+    CHECK(post.HasDepthAttachment);
+    CHECK(post.DepthAttachment.Format == TextureFormat::D32_FLOAT);
+    CHECK(post.Samples == 4);
+
+    device->Framebuffers.clear();
+    graph.SetOutput(first);
+    CHECK(device->Framebuffers.empty());
+
+    // Another texture of the same size: only the pass that writes it is rebuilt.
+    const Ref<Texture> second = CreateRef<FakeTexture>(64, 32);
+    graph.SetOutput(second);
+    REQUIRE(device->Framebuffers.size() == 1);
+    CHECK(device->Framebuffers[0].ColorAttachments[1].ExistingTexture == second);
+
+    // A recompile (hot reload) keeps the output.
+    device->Framebuffers.clear();
+    REQUIRE(graph.CompileFrom(d, device));
+    REQUIRE(device->Framebuffers.size() == 2);
+    CHECK(device->Framebuffers[1].ColorAttachments[1].ExistingTexture == second);
 }
 
-TEST_CASE("RenderPassGraph: a project cannot take over the editor's id target") {
-    SUBCASE("by declaring a resource with its name") {
-        auto d = ProjectWithIdPass();
-        d.Resources.insert(d.Resources.begin(), Resource("editor_entityid", TextureFormat::RGBA32_FLOAT));
-        CheckRejected(d, "'editor_entityid' is declared more than once");
+TEST_CASE("RenderPassGraph: later $backbuffer passes") {
+    RenderPipelineDesc d;
+    d.Resources = { Resource("depth", TextureFormat::D32_FLOAT), Resource("mask", TextureFormat::R8_UNORM) };
+    d.Passes    = { Pass("forward", kBackbufferResource), Pass("overlay", kBackbufferResource) };
+    AttachmentRef depth;
+    depth.Resource = "depth";
+    d.Passes[0].DepthOutput = depth;
+
+    auto device = CreateRef<FakeDevice>();
+    RenderPassGraph graph;
+    graph.SetOutput(CreateRef<FakeTexture>(8, 8));
+
+    SUBCASE("one that only adds to the picture shares the first one's depth and samples") {
+        REQUIRE(graph.CompileFrom(d, device));
+        CHECK(device->Framebuffers.size() == 1);
     }
-    SUBCASE("by writing to it from its own pass") {
-        auto d = ProjectWithIdPass();
-        d.Passes.insert(d.Passes.begin(), Pass("mine", "editor_entityid"));
-        CheckRejected(d, "'editor_entityid' written by more than one pass");
+    SUBCASE("one with another colour output gets its own framebuffer") {
+        AttachmentRef mask;
+        mask.Resource = "mask";
+        d.Passes[1].ColorOutputs.push_back(mask);
+        SUBCASE("alone") {
+            REQUIRE(graph.CompileFrom(d, device));
+            CHECK(device->Framebuffers.size() == 2);
+        }
+        SUBCASE("and the next one does not go back to the first one's samples") {
+            d.Passes[0].Samples = 4;
+            d.Passes.push_back(Pass("last", kBackbufferResource));
+            Ref<Framebuffer> targets[3];
+            for (size_t i = 0; i < 3; ++i)
+                graph.SetExecuteCallback(d.Passes[i].Name,
+                    [&targets, i](CommandBuffer&, const PassContext& ctx) { targets[i] = ctx.Target; });
+            REQUIRE(graph.CompileFrom(d, device));
+            graph.Execute(CreateRef<FakeCommandBuffer>());
+            CHECK(targets[1] != targets[0]);
+            CHECK(targets[2] == targets[1]);
+        }
     }
-    SUBCASE("by naming a pass like the id pass") {
-        auto d = ProjectWithIdPass();
-        d.Passes.insert(d.Passes.begin(), Pass("editor_idpass", kBackbufferResource));
-        CheckRejected(d, "more than one pass is named 'editor_idpass'");
+    SUBCASE("one that reads an output of the first does not draw into the framebuffer it reads") {
+        PassInput in;
+        SUBCASE("colour") {
+            AttachmentRef mask;
+            mask.Resource = "mask";
+            d.Passes[0].ColorOutputs.push_back(mask);
+            in.Resource = "mask";
+        }
+        SUBCASE("depth") { in.Resource = "depth"; }
+        d.Passes[1].Inputs.push_back(in);
+        REQUIRE(graph.CompileFrom(d, device));
+        CHECK(device->Framebuffers.size() == 2);
     }
+}
+
+TEST_CASE("RenderPassGraph: a later $backbuffer pass with its own framebuffer keeps the picture so far") {
+    RenderPipelineDesc d;
+    d.Resources = { Resource("depth", TextureFormat::D24_UNORM_S8_UINT), Resource("mask", TextureFormat::R8_UNORM) };
+    d.Passes    = { Pass("forward", kBackbufferResource), Pass("overlay", kBackbufferResource) };
+    d.Passes[1].Samples = 4;
+    AttachmentRef depth;
+    depth.Resource = "depth";
+    AttachmentRef mask;
+    mask.Resource = "mask";
+
+    auto device = CreateRef<FakeDevice>();
+    RenderPassGraph graph;
+    graph.SetOutput(CreateRef<FakeTexture>(8, 8));
+
+    SUBCASE("loading the picture turns multisampling off") {
+        SUBCASE("own depth") { d.Passes[1].DepthOutput = depth; }
+        SUBCASE("extra colour, $backbuffer second") {
+            d.Passes[1].ColorOutputs.insert(d.Passes[1].ColorOutputs.begin(), mask);
+        }
+        d.Passes[1].ColorOutputs.back().Load = LoadOp::Load;
+        REQUIRE(graph.CompileFrom(d, device));
+        REQUIRE(device->Framebuffers.size() == 2);
+        CHECK(device->Framebuffers[1].Samples == 1);
+    }
+    SUBCASE("clearing it does not") {
+        d.Passes[1].ColorOutputs[0].Load = LoadOp::Clear;
+        d.Passes[1].DepthOutput          = depth;
+        REQUIRE(graph.CompileFrom(d, device));
+        REQUIRE(device->Framebuffers.size() == 2);
+        CHECK(device->Framebuffers[1].Samples == 4);
+    }
+}
+
+TEST_CASE("RenderPassGraph: later $backbuffer passes are tested against the first one's depth") {
+    RenderPipelineDesc d;
+    d.Resources = { Resource("depth", TextureFormat::D24_UNORM_S8_UINT), Resource("mask", TextureFormat::R8_UNORM) };
+    d.Passes    = { Pass("forward", kBackbufferResource), Pass("middle", kBackbufferResource),
+                    Pass("last", kBackbufferResource) };
+    AttachmentRef depth;
+    depth.Resource = "depth";
+    d.Passes[0].DepthOutput = depth;
+    AttachmentRef mask;
+    mask.Resource = "mask";
+    d.Passes[1].ColorOutputs.push_back(mask);   // needs its own framebuffer
+
+    auto device = CreateRef<FakeDevice>();
+    Ref<Framebuffer> targets[3];
+    RenderPassGraph graph;
+    graph.SetOutput(CreateRef<FakeTexture>(8, 8));
+    for (size_t i = 0; i < 3; ++i)
+        graph.SetExecuteCallback(d.Passes[i].Name,
+            [&targets, i](CommandBuffer&, const PassContext& ctx) { targets[i] = ctx.Target; });
+    PassInput readDepth;
+    readDepth.Resource = "depth";
+
+    SUBCASE("also through a pass with its own framebuffer") {
+        REQUIRE(graph.CompileFrom(d, device));
+        graph.Execute(CreateRef<FakeCommandBuffer>());
+        REQUIRE(targets[0]->GetDepthAttachment());
+        CHECK(targets[1] != targets[0]);
+        CHECK(targets[1]->GetDepthAttachment() == targets[0]->GetDepthAttachment());
+        CHECK(device->Framebuffers[1].DepthAttachment.Format == TextureFormat::D24_UNORM_S8_UINT);
+        CHECK(targets[2] == targets[1]);
+    }
+    SUBCASE("a declared depth is filled from it only with load: load") {
+        d.Resources.push_back(Resource("depth2", TextureFormat::D32_FLOAT));
+        depth.Resource = "depth2";
+        bool load = false;
+        SUBCASE("load")  { load = true; }
+        SUBCASE("clear") {}
+        depth.Load = load ? LoadOp::Load : LoadOp::Clear;
+        d.Passes[1].DepthOutput = depth;
+        REQUIRE(graph.CompileFrom(d, device));
+        graph.Execute(CreateRef<FakeCommandBuffer>());
+        CHECK((targets[1]->GetDepthAttachment() == targets[0]->GetDepthAttachment()) == load);
+    }
+    SUBCASE("not when the pass reads that depth") {
+        d.Passes[1].Inputs.push_back(readDepth);
+        REQUIRE(graph.CompileFrom(d, device));
+        graph.Execute(CreateRef<FakeCommandBuffer>());
+        CHECK_FALSE(targets[1]->GetDepthAttachment());
+    }
+    SUBCASE("not when the last pass reads the depth that the middle one borrowed") {
+        d.Passes[2].Inputs.push_back(readDepth);
+        REQUIRE(graph.CompileFrom(d, device));
+        graph.Execute(CreateRef<FakeCommandBuffer>());
+        CHECK(targets[2] != targets[1]);
+        CHECK_FALSE(targets[2]->GetDepthAttachment());
+    }
+    SUBCASE("multisampled depth cannot be attached") {
+        d.Passes[0].Samples = 4;
+        REQUIRE(graph.CompileFrom(d, device));
+        graph.Execute(CreateRef<FakeCommandBuffer>());
+        CHECK_FALSE(targets[1]->GetDepthAttachment());
+    }
+}
+
+TEST_CASE("RenderPassGraph: an empty pipeline still gets the output, to clear it") {
+    auto device = CreateRef<FakeDevice>();
+    RenderPassGraph graph;
+    REQUIRE(graph.CompileFrom({}, device));
+    CHECK(device->Framebuffers.empty());
+
+    const Ref<Texture> output = CreateRef<FakeTexture>(8, 8);
+    graph.SetOutput(output);
+    REQUIRE(device->Framebuffers.size() == 1);
+    CHECK(device->Framebuffers[0].ColorAttachments[0].ExistingTexture == output);
 }
 
 TEST_CASE("RenderPassGraph: duplicate and empty names are rejected") {
@@ -136,6 +369,10 @@ TEST_CASE("RenderPassGraph: duplicate and empty names are rejected") {
     SUBCASE("duplicate resource") {
         d.Resources.push_back(Resource("hdr", TextureFormat::RGBA8_UNORM));
         CheckRejected(d, "'hdr' is declared more than once");
+    }
+    SUBCASE("two writers of one resource") {
+        d.Passes.push_back(Pass("other", "hdr"));
+        CheckRejected(d, "'hdr' written by more than one pass");
     }
     SUBCASE("duplicate pass") {
         d.Passes[1].Name = "forward";

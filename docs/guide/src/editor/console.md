@@ -68,7 +68,7 @@ Type a command in the line at the bottom and press `Enter`.
 | `log_level <level>` | Sets the lowest level that is recorded: `trace`, `debug`, `info`, `warn`, `error` or `off` |
 | `vsync` | Shows whether VSync is on |
 | `vsync on`, `vsync off` | Turns VSync on or off |
-| `renderer` | Shows the active renderer's name, version and author |
+| `renderer` | Shows the active renderer (or why none is loaded) and lists the installed ones |
 | `stats` | Shows draw calls and the last frame time |
 
 Replies appear in the Console only, not in the terminal or the log files. If

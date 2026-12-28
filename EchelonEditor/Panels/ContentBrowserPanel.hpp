@@ -4,6 +4,8 @@
 #include "EditorContext.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
+#include "Echelon/Console/Console.hpp"
+#include "Echelon/Renderer/RendererService.hpp"   // GetProblem()
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Asset/Material/MaterialTemplate.hpp"
 #include "Echelon/Core/FileUtils.hpp"
@@ -87,24 +89,41 @@ private:
         return p;
     }
 
-    // A new material instance on the built-in PBR template, seeded with sane params.
+    // A new material: a copy of the renderer's default one.
     void CreateMaterial() {
-        auto mat = CreateRef<Echelon::Material>();
-        mat->TemplateSource = "PBR.ehmaterialtype";
-        mat->Params["BaseColor"] = Echelon::MaterialParam::Make(glm::vec4(0.8f, 0.8f, 0.8f, 1.0f));
-        mat->Params["Metallic"]  = Echelon::MaterialParam::Make(0.0f);
-        mat->Params["Roughness"] = Echelon::MaterialParam::Make(0.5f);
-        mat->Params["Occlusion"] = Echelon::MaterialParam::Make(1.0f);
-        Echelon::SaveMaterial(mat, UniquePath("NewMaterial", ".ehmaterial"));
+        if (auto mat = DefaultMaterialFor("material")) {
+            const fs::path path = UniquePath("NewMaterial", ".ehmaterial");
+            if (!Echelon::SaveMaterial(mat, path))
+                Report("Couldn't write " + path.string());
+        }
     }
 
-    // A new material template — a copy of the built-in PBR template as a starting point.
+    // A new material template: a copy of the default material's template as a starting point.
     void CreateMaterialTemplate() {
-        auto& assets = Echelon::AssetManager::Get();
-        Echelon::UUID h = assets.GetHandle("PBR.ehmaterialtype");
-        auto tmpl = h.IsNull() ? nullptr : assets.GetAssetAs<Echelon::MaterialTemplate>(h);
-        if (tmpl)
-            Echelon::SaveMaterialTemplate(tmpl, UniquePath("NewMaterialTemplate", ".ehmaterialtype"));
+        auto mat = DefaultMaterialFor("material template");
+        if (!mat) return;
+        if (auto tmpl = mat->GetTemplate()) {
+            const fs::path path = UniquePath("NewMaterialTemplate", ".ehmaterialtype");
+            if (!Echelon::SaveMaterialTemplate(tmpl, path))
+                Report("Couldn't write " + path.string());
+        } else
+            Report("No material template was created: the default material's template '"
+                   + mat->TemplateSource + "' could not be loaded.");
+    }
+
+    Ref<Echelon::Material> DefaultMaterialFor(const std::string& what) {
+        const std::string& problem = Echelon::Renderer::Get().GetProblem();
+        auto mat = problem.empty() ? Echelon::AssetManager::LoadDefaultMaterial() : nullptr;
+        if (!mat)
+            Report("No " + what + " was created: " + (problem.empty()
+                ? std::string("the renderer has no default material (Templates/DefaultMaterial.ehmaterial).")
+                : "no renderer is loaded."));
+        return mat;
+    }
+
+    void Report(const std::string& error) {
+        Echelon::Console::Print(Echelon::LogLevel::Error, error);
+        PublishEvent(ShowConsoleEvent{});
     }
 
     // ---- Breadcrumb ----------------------------------------------------

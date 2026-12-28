@@ -7,6 +7,7 @@
 - [Board (Kanban)](board.md)
 - [Product Requirements (PRD)](prd.md)
 - [Plan: Debug Console](plans/debug-console.md)
+- [Plan: Renderer Boundary](plans/renderer-boundary.md)
 
 # Engineering
 
@@ -19,3 +20,6 @@
 - [Editor](notes/editor.md)
 - [Assets, Scenes & Projects](notes/assets-scenes.md)
 - [Build & Linking](notes/build.md)
+- [Release review (2026-12-28)](reviews/release-2026-12-28.md)
+  - [Audit: renderer side](reviews/audit-renderer.md)
+  - [Audit: editor and release readiness](reviews/audit-editor.md)

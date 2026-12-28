@@ -75,6 +75,9 @@ namespace Echelon {
         Unknown
     };
 
+    /** @brief What a texture or buffer resource is bound as. */
+    enum class ResourceKind : uint8_t { SampledTexture = 0, StorageTexture, StorageBuffer };
+
     /**
      * @brief A reflected texture/sampler resource.
      */
@@ -84,6 +87,7 @@ namespace Echelon {
         uint32_t         Binding   = 0;   ///< SPIR-V binding index (maps to a GL texture unit).
         uint32_t         Set       = 0;
         SamplerDimension Dimension = SamplerDimension::Texture2D;  ///< 2D / Cube / Array / 3D (from Slang resource shape).
+        ResourceKind     Kind      = ResourceKind::SampledTexture;
     };
 
     /**
@@ -93,7 +97,8 @@ namespace Echelon {
     {
         std::vector<ReflectedVertexInput>   VertexInputs;   ///< Sorted by Location.
         std::vector<ReflectedUniformBuffer> UniformBuffers;
-        std::vector<ReflectedSampler>       Samplers;
+        std::vector<ReflectedSampler>       Samplers;       ///< Every global resource, structured buffers included.
+        std::vector<std::string>            Unbindable;     ///< Declarations that nothing above can bind by name.
     };
 
     /** @brief Convenience: stage → single-bit mask for ReflectedUniformBuffer::StageMask. */

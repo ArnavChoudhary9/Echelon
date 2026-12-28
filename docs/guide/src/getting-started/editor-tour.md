@@ -69,9 +69,9 @@ The **Content Browser** is a file browser rooted at your project folder.
 
 - Double-click a folder to open it. Use **◀ ▶ ^** to go back, forward and up,
   or click a breadcrumb.
-- **+ New → Material** creates a new PBR `.ehmaterial` in the current folder.
-- **+ New → Material Template** creates a copy of the PBR template that you
-  can customise.
+- **+ New → Material** creates a copy of the renderer's default material in the current folder.
+- **+ New → Material Template** creates a copy of the default material's
+  template that you can customise.
 - Drag files out of the browser:
 
 | Drag this…          | …onto this                        | Result |

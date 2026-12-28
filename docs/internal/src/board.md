@@ -1,100 +1,207 @@
 # Board
 
-*Last reviewed: 2026-12-26, at the release of the tests and audit fixes.*
+*Last reviewed: 2026-12-28: release hardening comes next.*
 
-Move cards between columns as work progresses. Keep each card to one line;
-link to a note or file when more context is needed.
+**P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
+Size: **S** hours, **M** a few days, **L** a week or more (rough).
+"Needs" lists hard dependencies only; the graph is drawn from it.
+*(suggested)* marks cards nobody asked for yet.
 
-## 🐞 Bugs / Known Issues
+## 🎯 Priority queue
 
-| Card | Where | Notes |
-| ---- | ----- | ----- |
-| Play Mode spins every mesh except one tagged `Ground` | `EchelonEditor/EditorLayer.hpp` `OnUpdate()` | Placeholder; replace when a gameplay runtime exists |
-| `.mtl` files ignored | OBJ importer | Was "`.obj and .mtl`" in the old TODO |
-| Texture colour space chosen by file-name heuristic only | `Asset/Importers/Texture/TextureImporter.cpp` | Needs a per-asset `.meta` override |
-| Unsaved material edits are lost on exit; the prompt only covers the scene | `EditorLayer.hpp`, `InspectorPanel.hpp` | |
-| macOS: a file stops hot-reloading after an atomic save, which the engine's own saves now use | `Platform/Backends/MacOS/MacOSFileWatcher.cpp` | Reopen on rename/delete; found by reading only |
-| Windows: the watcher reuses a pending buffer and breaks above 63 folders | `Platform/Backends/Windows/WindowsFileWatcher.cpp` | Found by reading only |
-| Linux: a folder renamed away and recreated is no longer watched | `LinuxFileWatcher.cpp` | |
-| **Security** A project's `.slang` can probably `#include`/`import` files outside the project | `ShaderImporter.cpp` | Not tested |
-| Breadcrumb `..` in a linked `Scenes/` folder browses outside the project | `ContentBrowserPanel.hpp` | |
-| `imgui.ini`, logs and `./DefaultProject` resolve against the current folder, so starting elsewhere loses the layout | `Application.cpp`, `EditorLayer.hpp` | |
-| Closing the window over the New Project dialog discards what was typed | `EditorLayer.hpp` | |
-| Mesa segfaults linking a shader with a very large vertex output (`float4 v[100]`) | driver, via `OpenGLShader.cpp` | Seen once; not from engine changes |
-| **Security** A project can link to a `.ehscene` elsewhere on disk, then open and save over it | `Project.cpp` `IsScenePathAllowed` | Cost of allowing linked scene folders |
-| A refused huge PNG still peaks near 1 GB; no total cap across many large textures | `TextureImporter.cpp` | |
-| Deleting a root with 10k descendants takes 7–10 s in Debug | `Scene.cpp` `FindEntityByUUID` | Linear search |
-| A broken fullscreen or compute shader logs an error every frame | `RayRenderer.cpp` | |
-| An entity with zero scale can't be reparented or unparented | `Scene.cpp` | Change the scale first |
-| Inspector Transform Z field is cut off when the panel is narrow | `InspectorPanel.hpp` | |
-| Some concave polygons are triangulated badly | vendored tinyobjloader | |
-| An asset copied with `cp -p` while the editor is closed can take the original's handle | `AssetManager.cpp` | Equal timestamps |
-| A power cut right after a save can still lose it | `FileUtils.cpp` `WriteFileAtomic` | No `fsync` |
+| ID | P | Size | Card | Needs | Main files |
+| -- | - | ---- | ---- | ----- | ---------- |
+| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | — | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
+| CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
+| RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
+| RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
+| REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | MAT-1 | `Renderers/Ray/`, `RendererBase/` |
+| REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
+| EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | MAT-1 | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
+| SEC-1 | P2 | S–M | **Security:** the three cards below | — | see below |
+| CI-1 | P1 | S | *(suggested)* GitHub Actions: build and run `EchelonTests` on every push | — | `.github/` |
+| TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
+| EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
+| RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
+| RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
+| GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-2 | `Platform/Backends/` |
+| SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
-| Emissive materials do nothing beyond their own glow and bloom (user report) | `Ray/Shaders/PBR.slang` | Check first: `u_Emissive` is multiplied by the `Emissive` colour (default black) and needs `UseEmissiveMap` |
-| Emissive override is lost: set it, save, and it resets (user report) | `InspectorPanel.hpp`, `MaterialImporter.cpp` | Not reproduced; cause unknown |
+## 🚦 Release hardening (source-only, Linux-only)
+
+From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to REL-7, REL-16 and MAT-1 come before the release.
+
+| ID | P | Size | Card | Main files |
+| -- | - | ---- | ---- | ---------- |
+| REL-1 | P0 | S | Check for OpenGL 4.6 and say so instead of crashing | `GLFWWindow.cpp`, `OpenGLGraphicsAPI.cpp` |
+| REL-2 | P0 | S | Don't lose work on a crash: catch around `Run()`, `NDEBUG` in Release, `RendererLoader::ExecutableDir` throwing after a rebuild | `EntryPoint.cpp`, `premake5.lua`, `RendererLoader.cpp` |
+| REL-3 | P0 | S | Entry-point `uniform` in a project compute shader aborts the editor on AMD (upload happens before the helper can refuse) | `AssetManager.cpp`, `ComputeShader.cpp` |
+| REL-4 | P0 | S | Trailing slash on a new project path; `--help` creates a project | `Project.cpp`, `Application.cpp` |
+| REL-5 | P0 | M | A broken project shader is recompiled per object on every draw-list rebuild | `MaterialCache.cpp`, `AssetManager.cpp` |
+| REL-6 | P0 | S | Third-party notices and font licence; record where `1.jpg` and the icons come from | repo root |
+| REL-7 | P0 | S | README and guide: Linux only, OpenGL 4.6, run steps, drop macOS | `README.md`, `docs/guide/` |
+| REL-16 | P0 | S | Build from a fresh clone using only the README; an interrupted Slang setup counts as installed | `scripts/`, `README.md` |
+| REL-8 | P1 | S | Basic pipeline shows un-gamma'd PBR | `PBR.slang`, `Basic.ehpipeline` |
+| REL-9 | P1 | S | Ctrl+S overwrites a scene changed on disk | `Project.cpp` |
+| REL-10 | P1 | S | Profile trace written every frame in Release; VSync off, no frame cap | `premake5.lua`, `EditorLayer.hpp` |
+| REL-11 | P1 | S | Version number, and `Version:` in saved files | engine, importers |
+| REL-12 | P1 | S | Unknown `format:`/`type:` in a pipeline is silently replaced; incomplete framebuffer not reported | `RenderPipelineImporter.cpp`, `OpenGLFramebuffer.cpp` |
+| REL-13 | P1 | M | Directional shadow bounds assume unit-sized meshes | `RayRenderer.cpp` |
+| REL-14 | P2 | S | `.fbx`/`.gltf` offered but unsupported; dropped model is pink; New Project defaults into `bin/` | `ContentBrowserPanel.hpp`, `EditorLayer.hpp`, `ProjectManager.hpp` |
+| REL-15 | P2 | S | Cube-map seams; normal map without UVs; alpha makes the viewport see-through | `RayRenderer.cpp`, `PBR.slang` |
+| REL-17 | P3 | M | Smaller audit findings: [renderer](reviews/audit-renderer.md) 10, 12–18, 20; [editor](reviews/audit-editor.md) 18 (packaging), 20 (untested code) | — |
+
+## 🐞 Bugs, security and polish
+
+**MAT-1: material editing**
+- Emissive materials do nothing beyond their own glow and bloom (user report). Lighting others is REN-1; check also that `u_Emissive` is multiplied by the `Emissive` colour (default black) and needs `UseEmissiveMap`
+- Emissive override is lost: set it, save, and it resets (user report). Suspected, not reproduced: Ctrl+S saves only the scene, materials need **Save Material**
+- Unsaved material edits are lost on exit; the prompt only covers the scene
+- Materials are shared assets, so edits made during Play survive Stop
+- Old card "fixing material": folded in here
+
+**SEC-1: security**
+- A project's `.slang` can probably `#include`/`import` files outside the project (`ShaderImporter.cpp`, not tested)
+- A project can link to a `.ehscene` elsewhere on disk, then open and save over it (`Project.cpp` `IsScenePathAllowed`; cost of allowing linked scene folders)
+- Breadcrumb `..` in a linked `Scenes/` folder browses outside the project (`ContentBrowserPanel.hpp`)
+- A refused huge PNG still peaks near 1 GB; no total cap across many large textures (`TextureImporter.cpp`)
+
+**CON-2: console extras (P3, after CON-1)**
+- Jump to source: double-click an entry with a `File` to open it in an external editor
+- Past 5000 lines, a scrolled-up view slides (`ConsolePanel.hpp` `PollLog()`)
+- Two open editors overwrite each other's command history (`ConsoleHistory.hpp`)
+
+**EDIT-3: editor polish (P3)**
+- Save Scene As in the menu (`Project::SaveSceneAs` already exists)
+- New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
+- Startup project hub when launched without a project
+- `imgui.ini`, logs and `./DefaultProject` resolve against the current folder
+- Closing the window over the New Project dialog discards what was typed
+- Inspector Transform Z field is cut off when the panel is narrow
+
+**ASSET-1: import quality (P3)**
+- `.mtl` files ignored
+- Texture colour space is guessed from the file name; needs a per-asset `.meta` override
+- Some concave polygons are triangulated badly (vendored tinyobjloader)
+
+**REN-3: rendering extras (P3)**
+- More than one shadow caster per light type
+- Draw the sky as the background (IBL sky is lighting-only)
+- The baked sky light always uses the default sun direction: `PrecomputeIBL` runs in `Init`, before any scene is drawn. Fixing it changes how existing scenes look
+- Instancing
+- Overlay passes that draw in front of everything: after an MSAA `$backbuffer` pass when they have an extra colour output (depth is never resolved), and after a `$backbuffer` pass that reads the scene's depth, e.g. fog (`RenderPassGraph::CreateFramebuffers` only looks at the previous pass)
+
+**REN-4: renderer and compute loose ends (P3)**
+- New Project preselects a renderer that is installed but broken (found by reading)
+- A list or map as `.ehproj` `Renderer:` is ignored without a message
+- A malformed template logs an error on every Inspector frame
+- `premake5 clean` aside, changing `--renderers` needs the editor's objects cleaned, or the old default stays
+- An outside renderer path containing a space fails to compile (`-fmacro-prefix-map` is unquoted)
+- Compute: a storage texture's format is not checked against the shader
+- Editing only an imported module (`Ray.slang`, `Base.slang`) does not reload the shaders that import it
+- Fullscreen passes get no `g_Frame`, `g_Lights` or renderer inputs (compute passes that import `Base`/`Ray` are now refused); `BeforePasses` can't see the camera or output size
+- A refused compute pass is logged again after any asset save; the guide says "once"
+- An `RWTexture` input without `storage: true` gets an error that doesn't suggest the flag
+- A pipeline input at a binding the shader doesn't declare is silently ignored
+- `ComputeShader` doesn't log a failure again after it has recovered once
+- Descriptor sets are cached, so a replaced pass input keeps the old one until a reload (found by reading)
+- `TimeParams` is always zero
+- The Compute renderer's `Trace.slang` does not hot reload
+- `premake5 clean` leaves the Makefile of a renderer that is no longer in `--renderers`
+- A renderer with no default material (Compute) logs errors when a scene names `DefaultMaterial`
+- Stale comments in `BaseRenderer.cpp` (`import Echelon`, vertex-buffer-less fullscreen pass)
+
+**PERF-1: large scenes (P3)**
+- 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
+- Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
+
+**SHIP-1: standalone games (P3, planned later by the user)**
+- A copied output folder does not start on Linux: `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says
+
+**PLAT-1: Windows and macOS (P3, needs those machines)**
+- Windows build is untested
+- Windows watcher reuses a pending buffer and breaks above 63 folders (found by reading)
+- macOS: a file stops hot-reloading after an atomic save, which the engine's saves use (found by reading)
+- Windows/macOS `GetUserConfigDir` and `Relaunch` are stubs
+- Visual Studio builds log full file paths ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
+
+**TIDY-1: small cleanups (P3)**
+- The Console cuts long lines at the panel's width; the full text needs hovering or "Copy line"
+- A file that was missing when it was first loaded is not watched: creating it only helps after another asset reloads
+- `EventBus::Get()` is one object in the app and another in a renderer plugin, though its comment says process-wide. Nothing uses it from a plugin yet
+- Basic pipeline is defined twice (`Project.cpp` and `Basic.ehpipeline`)
+- `RenderPassGraph::IsValid()` is unused and out of date
+- Commit `.meta` files for `DefaultProject` assets
+- CVars: a typed registry (`r.vsync 0`) usable from code and scripts, saved per project
+
+**Known limits (fix when they bite)**
+- Linux: a folder renamed away and recreated is no longer watched
+- An entity with zero scale can't be reparented or unparented
+- An asset copied with `cp -p` while the editor is closed can take the original's handle
+- A power cut right after a save can still lose it (no `fsync`)
+- Mesa segfaults linking a shader with a very large vertex output (driver)
+
+## 🕸️ Dependency graph
+
+```text
+REL-1..4 ─► MAT-1, REL-5 ─► CI-1, REL-16, REL-6, REL-7, REL-11 ─► next release
+
+After the release:  MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
+                           │          ├─► RUN-3
+                           │          └─► RUN-4
+                           ├─► EDIT-1 ──► EDIT-2
+                           └─► REN-1
+                    REN-2, GFX-1, CON-1 (► CON-2), TEST-1: no blockers
+```
+
+## 🔀 Suggested parallel plan
+
+One lane owns each file at a time; `EditorLayer.hpp`, `Application.cpp`, `AssetManager.cpp` and `premake5.lua` are where
+lanes collide. Two or three lanes at most, since builds run one at a time.
+
+| Wave | Engine lane | Editor lane | Release lane |
+| ---- | ----------- | ----------- | ------------ |
+| 1 | REL-1, REL-3 | REL-4 | REL-6, REL-7 |
+| 2 | REL-2 | MAT-1 | CI-1, REL-16 |
+| 3 | REL-5 | REL-9 | REL-11 |
+| 4 | REL-8, REL-12 | REL-14 | REL-10 |
+| 5 | REL-13, REL-15 | — | tag the release |
+
+## ❓ Needs a decision
+
+- "Material override": editing the shared `.ehmaterial` (what exists), or per-entity overrides (a new feature)?
+- Drop "build system overhaul"? premake was kept on 2026-08-25
+- Drop "RefCount / GC toggle" (PRD Phase 4)? No current need for it
 
 ## 🔍 Docs needing verification
 
 - *(none)*
 
-## 📋 Backlog
-
-**Next up (user's list, 2026-12-26; not started)**
-- Fix the two emissive bugs above
-- Emissive surfaces light nearby objects: something semi-ray-traced that stays PBR, in the Ray renderer (today they only bloom)
-- A separate ray tracing renderer, alongside the PBR one (needs a check of the renderer boundary first, below)
-- Console sink with a format we control: today output is hard to read (terminal uses spdlog's default pattern; review the Console tab too)
-- Review how interoperable the modules are, especially renderers: what a second renderer would have to implement, and what still assumes Ray or OpenGL
-- Review Play/Pause. Today Play runs a deep copy of the scene, discarded on Stop; Pause only halts the placeholder spin and Step runs one frame. Materials are shared assets, so edits made during Play are not discarded
-
-**Engine**
-- Use the per-project `Builds/` and `Resources/` folders (created on every project; kept on purpose for future build output / packed resources)
-- AngelScript runtime: embed the engine, script components (`onStart/onUpdate/onEvent`), hot reload, Play Mode systems (PRD Phase 1, still missing)
-- Script output into the console: a `Script` logger with the `LogBuffer` sink, `print()`/`log()` bindings, errors carry the script's `file:line` ([hooks](notes/editor.md#where-angelscript-plugs-in))
-- Script REPL: `Console::SetFallback` runs typed lines through the AngelScript evaluator
-- Scripts register commands: bind `Console::Register` for scripts
-- CVars: a typed registry (`r.vsync 0`) readable from code and scripts, saved per project
-- Gameplay runtime for Play Mode (component update systems)
-- Physics (Bullet / PhysX)
-- Audio (OpenAL / FMOD)
-- Custom asset build: packing + compression for shipping
-- RefCount / GC toggle (PRD Phase 4)
-
-**Rendering**
-- Compile multiple renderers in one build (today only the `--renderer` one is built)
-- Vulkan back end (GraphicsAPI is ready for it; only OpenGL exists)
-- More than one shadow caster per light type
-- Draw the sky as the background (IBL sky is lighting-only)
-- Path tracing, instancing (PRD Phase 3)
-- Fix material: the old TODO card just said "fixing material". Needs a clearer description
-
-**Editor**
-- Jump to source: double-click a Console entry with a `File` to open it in an external editor (`$EDITOR`/VS Code)
-- Console: once it holds 5000 lines and more arrive, a scrolled-up view slides; offset the scroll by the dropped rows (`Panels/ConsolePanel.hpp` `PollLog()`)
-- Console history isn't shared safely between two open editors: each rewrites `console_history` from its own copy, so the last one to save wins (`ConsoleHistory.hpp`)
-- Startup project hub (new/open/recent) when launched without a project
-- New Scene / Open Scene menu items (today: drag `.ehscene` into the viewport)
-- Transform gizmos in the viewport
-- Undo / redo
-- Multi-select
-- Deleting entities with the `Delete` key
-
-**Tooling**
-- Build system overhaul. The old TODO said "new build system", but premake was kept on 2026-08-25; decide whether this card is still wanted
-- Windows build verification (scripts exist, untested)
-- Visual Studio builds record full, untrimmed file paths in log entries ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
-- Windows/macOS `OS` backends: `GetUserConfigDir` + `Relaunch` are stubs (`Platform/Backends/{Windows,MacOS}/*OS.cpp`); NFD itself already supports both
-- Basic pipeline is defined twice (inline in `Project.cpp` and `Ray/Templates/Pipelines/Basic.ehpipeline`): keep in sync or dedupe
-- `RenderPassGraph::IsValid()` still means "has ≥1 pass" though zero-pass pipelines are now valid; unused, fix or remove
-- Commit `.meta` files for `DefaultProject` assets
-
 ## 🚧 In Progress
 
-*Nothing in flight. The last round (tests and audit fixes) is released on `main`.*
+- *(nothing)*
 
 ## ✅ Done
 
+- **2026-12-28 v0.1.0 released** (`dev` and `main`), licence changed from MIT to AGPL-3.0. REL cards below are known issues in it
+- **2026-12-28 ARCH-2 phases 4–6** (in v0.1.0):
+  - `RendererBase/` holds what renderers share; Ray keeps only PBR, shadows, IBL, bloom and tonemap
+  - Renderers live in `Renderers/`: Ray, Toon (on the base) and Compute (compute shaders only)
+  - Guide page "Writing a renderer"
+
+- **2026-12-28 ARCH-2 phase 3 and the compute helper** (in v0.1.0):
+  - Renderers install into `Renderers/<Name>/`; a project remembers its renderer; File > Renderer switches by restart
+  - Materials belong to a renderer (`Renderer:` key); another renderer's draws pink and is left untouched
+  - PBR left the engine
+  - `ComputeShader`: compute without a renderer, with buffer readback
+
+- **2026-12-28 ARCH-2 phases 1 and 2** (in v0.1.0):
+  - The engine owns the GPU device and the output picture; a renderer is four functions and never sees the window
+  - One renderer per run, chosen at startup; plugins built for another interface version are refused
+  - The editor runs without a renderer and says why in the viewport
+  - The engine finds each entity's mesh and material; picking is answered by the renderer, on demand
+  - `--renderers=A,B` builds several renderers, a plugin's build file is one line, `make -j` is safe
+- **2026-12-27 ARCH-1 module review:** findings are in the [renderer boundary plan](plans/renderer-boundary.md#what-is-wrong-today)
 - **2026-12-22 tests, bug and security fixes** (tested by the user, merged into `dev` and `main`):
   - `EchelonTests` (doctest): console, logs, projects, scenes, pipelines, OBJ import and each fix below
   - Saves are atomic; unreadable scenes and projects are backed up, never overwritten; bad projects no longer crash startup
@@ -128,8 +235,8 @@ link to a note or file when more context is needed.
 - Projects: `.ehproj`, start scene, self-healing create/recover
 - Assets: UUID handles + `.meta`, hot reload, importers for OBJ, images (stb), Slang shaders (reflection), materials, material templates, render pipelines, scenes
 - Ray renderer plugin: PBR (Cook-Torrance), shadows (dir/spot 2D + point cube, PCF), IBL (procedural sky → irradiance/prefilter/BRDF LUT), bloom, ACES tonemap, 4× MSAA, transparency sorting, draw-list batching
-- Data-driven pass graph (`.ehpipeline`): graphics/fullscreen/compute passes, topological ordering, injectable auxiliary passes
-- Renderer plugins: runtime load/unload/hot-swap with fallback
+- Data-driven pass graph (`.ehpipeline`): graphics/fullscreen/compute passes, topological ordering
+- Renderer plugins: one per run, loaded at startup, with a built-in virtual renderer when none can be used
 - Editor: docking UI, offscreen viewport, GPU picking, hierarchy (drag reparent), inspector (schema-driven material editing), content browser (drag & drop, create material/template), toolbar (play/pause/stop/restart/step), stats, save-on-exit modal
 - Build: premake workspace, `scripts/build.sh|bat`, per-OS Slang SDK fetch (`scripts/setup.py`), glob-driven post-build copies
 - Docs: User Guide + this Internals book (mdBook)

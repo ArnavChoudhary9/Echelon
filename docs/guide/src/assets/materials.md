@@ -3,14 +3,16 @@
 A **material** (`.ehmaterial`) sets how a surface looks: colour, metalness,
 roughness, textures. Every material is built on a **template**
 (`.ehmaterialtype`), which picks the shader and lists which parameters exist.
-The built-in template is `PBR.ehmaterialtype`, a standard metallic/roughness
-PBR model.
+Materials and templates belong to a renderer. The default renderer, Ray, ships
+`PBR.ehmaterialtype`, a standard metallic/roughness PBR model.
 
 ## Creating a material
 
 In the Content Browser, go to the folder you want and click **+ New →
 Material**. Then assign it to an object by dragging it onto the object's
 Material field. Edit values in the Inspector and click **Save Material**.
+
+A new material is a copy of the renderer's default material.
 
 Or write the file yourself:
 
@@ -28,6 +30,7 @@ Material:
 
 | Key           | Meaning |
 | ------------- | ------- |
+| `Renderer`    | The renderer the material was made for. New materials get it; without it the material is Ray's |
 | `Template`    | The template this material uses |
 | `Transparent` | Optional, `true` for alpha-blended rendering (default `false`) |
 | `Params`      | Parameter values. Each has a `Type` and a `Value` list |
@@ -35,7 +38,7 @@ Material:
 
 Parameters you leave out use the template's default.
 
-## PBR parameters
+## PBR parameters (Ray)
 
 | Parameter          | Type   | Range  | Effect |
 | ------------------ | ------ | ------ | ------ |
@@ -71,10 +74,10 @@ as many numbers as the type has components.
 
 - **Object is black.** Shader values that neither the material nor its
   template provides are zero, and a zero `BaseColor` or `Occlusion` renders
-  black. The built-in PBR template has sensible defaults. If you write your own
+  black. Ray's PBR template has sensible defaults. If you write your own
   template, give every parameter a `Default`.
 - **Material shows "unresolved".** The path is wrong or the file failed to parse.
   Check `ECHELON.log`.
-- **Bright magenta/pink.** The object has no material, or the material's shader
-  failed to compile. The
+- **Bright magenta/pink.** The object has no material, the material belongs to
+  another renderer (the Inspector names it), or its shader failed to compile. The
   log has the Slang error.

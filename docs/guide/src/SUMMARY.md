@@ -31,6 +31,7 @@
 - [The Render Pipeline (.ehpipeline)](rendering/pipeline.md)
 - [Writing Shaders](rendering/shaders.md)
 - [Custom Material Templates](rendering/material-templates.md)
+- [Writing a Renderer](rendering/writing-a-renderer.md)
 
 # Programming
 

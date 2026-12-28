@@ -1,5 +1,6 @@
 #include "OpenGLGraphicsAPI.hpp"
 #include "OpenGLDevice.hpp"
+#include "OpenGLTexture.hpp"
 #include "Echelon/Core/Log.hpp"
 
 #include <glad/gl.h>
@@ -92,6 +93,28 @@ namespace Echelon {
     void OpenGLGraphicsAPI::EndFrame()
     {
         // Could insert a glFinish() for synchronisation if needed
+    }
+
+    void OpenGLGraphicsAPI::DrawToWindow(const Ref<Texture>& image)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDisable(GL_SCISSOR_TEST);   // it would clip both the clear and the blit
+        const GLfloat background[4] = { 0.05f, 0.05f, 0.06f, 1.0f };
+        glClearBufferfv(GL_COLOR, 0, background);
+        if (!image) return;
+
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(glfwGetCurrentContext(), &width, &height);
+
+        GLuint source = 0;
+        glGenFramebuffers(1, &source);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                               std::static_pointer_cast<OpenGLTexture>(image)->GetHandle(), 0);
+        glBlitFramebuffer(0, 0, static_cast<GLint>(image->GetWidth()), static_cast<GLint>(image->GetHeight()),
+                          0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &source);
     }
 
 } // namespace Echelon

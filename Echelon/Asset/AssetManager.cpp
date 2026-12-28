@@ -16,8 +16,9 @@
 #include "Asset/Material/Material.hpp"
 #include "Asset/Material/MaterialTemplate.hpp"
 
-#include "Renderer/RendererService.hpp"
-#include "Renderer/RendererLoader.hpp"   // ExecutableDir() for the built-in shader path
+#include "GraphicsAPI/Device.hpp"
+#include "GraphicsAPI/GraphicsAPI.hpp"
+#include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Project/Project.hpp"
 #include "Core/Log.hpp"
 
@@ -48,42 +49,13 @@ namespace Echelon {
         return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
     }
 
-    // Built-in PBR template (the standard BRDF). Loaded from the `.ehmaterialtype` file
-    // shipped beside the executable so the file is the single source of truth; the code
-    // fallback below only runs if that file is missing (keeps the engine self-sufficient).
-    static Ref<MaterialTemplate> BuildPbrTemplateFallback() {
-        auto t = CreateRef<MaterialTemplate>();
-        t->ShaderSource = "shader:PBR.slang";
-        auto add = [&](const char* name, MaterialParam def, ParamUi ui = ParamUi::Auto) {
-            MaterialTemplate::ParamDesc pd; pd.Name = name; pd.Type = def.Type; pd.Default = def; pd.Hint = ui;
-            t->Params.push_back(std::move(pd));
-        };
-        add("BaseColor",        MaterialParam::Make(glm::vec4(0.8f, 0.8f, 0.8f, 1.0f)), ParamUi::Color);
-        add("Emissive",         MaterialParam::Make(glm::vec4(0.0f)),                   ParamUi::Color);
-        add("Metallic",         MaterialParam::Make(0.0f));
-        add("Roughness",        MaterialParam::Make(0.5f));
-        add("Occlusion",        MaterialParam::Make(1.0f));
-        add("NormalScale",      MaterialParam::Make(1.0f));
-        add("UseAlbedoMap",     MaterialParam::Make(0.0f));
-        add("UseNormalMap",     MaterialParam::Make(0.0f));
-        add("UseMetalRoughMap", MaterialParam::Make(0.0f));
-        add("UseEmissiveMap",   MaterialParam::Make(0.0f));
-        for (const char* slot : { "u_Albedo", "u_Normal", "u_MetalRough", "u_Emissive" })
-            t->Textures.push_back({ slot, "" });
-        return t;
-    }
-
-    static Ref<MaterialTemplate> LoadOrBuildPbrTemplate() {
+    Ref<Material> AssetManager::LoadDefaultMaterial() {
+        const fs::path file = Renderer::Get().GetFile("Templates/DefaultMaterial.ehmaterial");
         std::error_code ec;
-        fs::path p = RendererLoader::ExecutableDir() / "Shaders" / "PBR.ehmaterialtype";
-        if (fs::exists(p, ec)) {
-            MaterialTemplateImporter imp;
-            auto res = imp.Import(ImportContext(p));
-            if (res.IsSuccess())
-                if (auto t = res.GetAs<MaterialTemplate>()) return t;
-        }
-        ECHELON_LOG_WARN("[Asset] Built-in PBR.ehmaterialtype not found beside the executable — using code fallback.");
-        return BuildPbrTemplateFallback();
+        if (!fs::exists(file, ec)) return nullptr;
+        auto material = MaterialImporter().Import(ImportContext(file)).GetAs<Material>();
+        if (material) material->RendererName = Renderer::Get().GetName();
+        return material;
     }
 
     AssetManager& AssetManager::Get() {
@@ -109,27 +81,20 @@ namespace Echelon {
         RegisterPrimitive("Plane",  AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreatePlane(); });
         RegisterPrimitive("Sphere", AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreateSphere(); });
 
-        // Built-in PBR material template (the standard BRDF). Referenced by name
-        // ("PBR.ehmaterialtype"); GetHandle() matches the primitive name before any file,
-        // so both built-in and project materials resolve to this single template. Loaded
-        // lazily from the shipped file (source of truth) with a code fallback.
-        RegisterPrimitive("PBR.ehmaterialtype", AssetType::MaterialTemplate, []() -> Ref<Asset> { return LoadOrBuildPbrTemplate(); });
-
-        // Built-in default material — a PBR instance used as the fallback look. PBR requires
-        // its params set (unset members zero-fill → black/occluded), so seed sane ones.
-        RegisterPrimitive("DefaultMaterial", AssetType::Material, []() -> Ref<Asset> {
-            auto mat = CreateRef<Material>();
-            mat->TemplateSource = "PBR.ehmaterialtype";
-            mat->Params["BaseColor"] = MaterialParam::Make(glm::vec4(0.8f, 0.8f, 0.8f, 1.0f));
-            mat->Params["Metallic"]  = MaterialParam::Make(0.0f);
-            mat->Params["Roughness"] = MaterialParam::Make(0.6f);
-            mat->Params["Occlusion"] = MaterialParam::Make(1.0f);
-            return mat;
+        // Referenced by name from scenes; the selected renderer says what it looks like.
+        RegisterPrimitive("DefaultMaterial", AssetType::Material, [this]() -> Ref<Asset> {
+            // Every entity that names it asks again, and a broken file would be read and reported each time.
+            // So once per epoch: a repaired file is picked up after any reload.
+            if (m_DefaultFailedEpoch == m_Epoch) return nullptr;
+            auto material = LoadDefaultMaterial();
+            if (material) return material;
+            m_DefaultFailedEpoch = m_Epoch;
+            ECHELON_LOG_ERROR("[Asset] Renderer '{}' has no usable default material (Templates/DefaultMaterial.ehmaterial{}).",
+                                  Renderer::Get().GetName(),
+                                  Renderer::Get().GetFile("").empty() ? ", it is not installed"
+                                      : " in " + Renderer::Get().GetFile("").string());
+            return nullptr;
         });
-
-        // Rebuild GPU resources whenever the active renderer (back-end) changes.
-        m_RendererListener = Renderer::Get().AddChangeListener(
-            [this](RendererAPI* r) { OnRendererChanged(r); });
 
 #ifndef ECHELON_DIST
         m_Watcher.Start();
@@ -140,10 +105,6 @@ namespace Echelon {
     }
 
     void AssetManager::Shutdown() {
-        if (m_RendererListener) {
-            Renderer::Get().RemoveChangeListener(m_RendererListener);
-            m_RendererListener = 0;
-        }
         // Release GPU handles while the GL context is still alive.
         for (auto& [handle, asset] : m_Loaded) {
             if (asset) asset->ReleaseGPU();
@@ -227,7 +188,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Resolution
     // ------------------------------------------------------------------
-    UUID AssetManager::GetHandle(const std::string& source) {
+    UUID AssetManager::GetHandle(const std::string& source, bool logMissing) {
         if (source.empty()) return UUID::Null();
 
         // 1) Built-in primitive by name?
@@ -235,23 +196,30 @@ namespace Echelon {
         if (pit != m_PrimitiveHandles.end())
             return pit->second;
 
-        // 2) "shader:" prefix → renderer shader, resolved against <exe>/Shaders/.
+        // 2) "shader:" prefix → renderer shader, resolved against the renderer's Shaders/ folder.
         //    Use this in material files to reference renderer-owned shaders without
         //    coupling them to the project's Assets directory.
         // 3) File path (relative → anchored to the project's Assets dir; absolute → as-is).
         constexpr std::string_view kShaderPrefix = "shader:";
         fs::path path(source);
         if (source.compare(0, kShaderPrefix.size(), kShaderPrefix) == 0) {
-            path = RendererLoader::ExecutableDir() / "Shaders" / source.substr(kShaderPrefix.size());
+            path = Renderer::Get().GetFile(fs::path("Shaders") / source.substr(kShaderPrefix.size()));
         } else if (!path.is_absolute()) {
-            if (auto project = Project::GetActive())
+            // A bare template name means the renderer's own, if it has one by that name.
+            const fs::path shipped = Renderer::Get().GetFile(fs::path("Shaders") / path);
+            std::error_code ec;
+            if (path == path.filename() && ToLower(path.extension().string()) == ".ehmaterialtype"
+                && fs::exists(shipped, ec))
+                path = shipped;
+            else if (auto project = Project::GetActive())
                 path = project->GetAssetsDirectory() / path;
         }
 
         const fs::path file = ResolveAssetFile(path);
         if (file.empty()) {
-            ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
-                              "'{}' (resolved: {})", source, path.string());
+            if (logMissing)
+                ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
+                                  "'{}' (resolved: {})", source, path.string());
             return UUID::Null();
         }
         return ImportAsset(file);
@@ -262,7 +230,7 @@ namespace Echelon {
         if (m_ImportersByExt.find(ext) == m_ImportersByExt.end()) return {};
 
         std::error_code ec;
-        const fs::path shaders = fs::canonical(RendererLoader::ExecutableDir() / "Shaders", ec);
+        const fs::path shaders = fs::canonical(Renderer::Get().GetFile("Shaders"), ec);
         fs::path root, assets;
         const auto project = Project::GetActive();
         if (project) {
@@ -402,7 +370,8 @@ namespace Echelon {
         if (git != m_PrimitiveGenerators.end()) {
             asset = git->second ? git->second() : nullptr;
             if (!asset) {
-                ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
+                if (m_NullLogged.insert(handle).second)
+                    ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
                 return nullptr;
             }
         } else {
@@ -417,9 +386,9 @@ namespace Echelon {
 
         asset->Handle = handle;
 
-        // Realize GPU resources against the active renderer, if any.
-        if (auto* renderer = Renderer::Get().GetActive())
-            asset->UploadGPU(renderer);
+        // Before the device exists, UploadLoaded() does this later.
+        if (const auto device = GraphicsAPI::GetDevice())
+            asset->UploadGPU(*device);
 
         m_Loaded[handle] = asset;
         return asset;
@@ -440,10 +409,11 @@ namespace Echelon {
         Ref<Asset> fresh = LoadFromFile(*meta);
         if (!fresh) return false; // keep the previous asset on failure
 
+        const auto device = GraphicsAPI::GetDevice();
+
         // A shader can compile and still fail to link: try it before it replaces the working one.
-        if (auto* renderer = Renderer::Get().GetActive();
-            renderer && renderer->GetDevice() && fresh->GetType() == AssetType::Shader) {
-            fresh->UploadGPU(renderer);
+        if (device && fresh->GetType() == AssetType::Shader) {
+            fresh->UploadGPU(*device);
             if (!fresh->IsValid()) return false;
         }
 
@@ -451,12 +421,10 @@ namespace Echelon {
         if (it != m_Loaded.end() && it->second) {
             // Update in place so any held Ref stays valid.
             it->second->ReloadFrom(fresh);
-            if (auto* renderer = Renderer::Get().GetActive())
-                it->second->UploadGPU(renderer);
+            if (device) it->second->UploadGPU(*device);
         } else {
             fresh->Handle = handle;
-            if (auto* renderer = Renderer::Get().GetActive())
-                fresh->UploadGPU(renderer);
+            if (device) fresh->UploadGPU(*device);
             m_Loaded[handle] = fresh;
         }
 
@@ -469,21 +437,11 @@ namespace Echelon {
     }
 
     // ------------------------------------------------------------------
-    // Renderer hot-swap
+    // GPU device
     // ------------------------------------------------------------------
-    void AssetManager::OnRendererChanged(RendererAPI* renderer) {
-        if (!renderer) return;
-
-        for (auto& [handle, asset] : m_Loaded) {
-            if (!asset) continue;
-            asset->ReleaseGPU();
-            asset->UploadGPU(renderer);
-        }
-
-        ++m_Epoch;
-        if (!m_Loaded.empty())
-            ECHELON_LOG_INFO("[Asset] Rebuilt GPU resources for {} assets (renderer changed).",
-                             m_Loaded.size());
+    void AssetManager::UploadLoaded(Device& device) {
+        for (auto& [handle, asset] : m_Loaded)
+            if (asset) asset->UploadGPU(device);
     }
 
     // ------------------------------------------------------------------

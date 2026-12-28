@@ -54,6 +54,9 @@ namespace Echelon {
             auto mat = CreateRef<Material>();
             mat->TemplateSource = node["Template"].as<std::string>("");
             mat->Transparent    = node["Transparent"].as<bool>(false);
+            // An empty value or `~` is no value; as<std::string>() would call it "null".
+            if (const YAML::Node renderer = node["Renderer"]; renderer && !renderer.IsNull())
+                mat->RendererName = renderer.IsScalar() ? renderer.Scalar() : Material::kUnreadableRenderer;
 
             if (const YAML::Node params = node["Params"]) {
                 for (const auto& kv : params)
@@ -76,10 +79,17 @@ namespace Echelon {
 
     bool SaveMaterial(const Ref<Material>& material, const fs::path& path) {
         if (!material) return false;
+        if (material->RendererName == Material::kUnreadableRenderer) {
+            ECHELON_LOG_ERROR("[MaterialImporter] Not saving '{}': its Renderer value cannot be read and would be lost.",
+                              path.string());
+            return false;
+        }
 
         YAML::Emitter out;
         out << YAML::BeginMap;
         out << YAML::Key << "Material" << YAML::Value << YAML::BeginMap;
+        if (!material->RendererName.empty())   // an older file stays without the key
+            out << YAML::Key << "Renderer" << YAML::Value << material->RendererName;
         out << YAML::Key << "Template" << YAML::Value << material->TemplateSource;
         if (material->Transparent)
             out << YAML::Key << "Transparent" << YAML::Value << true;

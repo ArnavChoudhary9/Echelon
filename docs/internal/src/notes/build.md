@@ -25,16 +25,39 @@ ImGui must exist exactly once, in libEchelon:
   a second `GImGui` and break the UI.
 - The submodule must be on the `docking` branch (pinned in `.gitmodules`).
 
-## The `make -j` race: a zero-byte `libRay.so`
+## Renderer plugins
 
-The editor's post-build copies `libRay.so` next to the executable. Under
-`make -j` it can run while Ray is still linking, which ships a 0-byte library
-→ "Failed to load DLL" / PANIC at startup. Build serially (the scripts do), or
-re-copy `bin/<cfg>/Ray/libRay.so` by hand.
+`--renderers=A,B` fills the global `renderers` list (`name`, absolute `dir`; the
+first is the runtime default). Two helpers in `Dependencies.lua` use it:
+
+- `RendererProject(name)` is a plugin's whole `premake5.lua`. The folder may be
+  outside the repo: only its `Makefile` is written there, output goes to our `bin/`.
+- `UseRendererBase()`, after `RendererProject`, builds the plugin on `RendererBase/`
+  (static, one copy per plugin). `UseRenderers` then installs `RendererBase/Shaders/`
+  into that renderer's `Shaders/`; the renderer's own file of the same name wins.
+- `UseRenderers(destDir)` is what an application calls. It **depends on** every
+  plugin, installs each into `<destDir>/Renderers/<Name>/` and defines `ECHELON_DEFAULT_RENDERER`. Without
+  the dependency, `make -j` could copy `libRay.so` while Ray was still linking: a
+  0-byte library and "No renderer loaded" at startup.
+
+Things to know:
+
+- Builds made before 2026-12-27 need `make -C Renderers/Ray config=<cfg> clean` once, or Ray's
+  objects keep the old compiler flags.
+- Renderer folders are filled by the application's **pre-build** commands, which
+  run on every `make`, so editing only a plugin or a shader updates them. Each file
+  is copied only if it differs (`cmp`), and the library is removed first: an editor
+  may have it mapped. A file deleted from the source stays installed. Other
+  post-build copies still run only when the application links.
+- Objects don't depend on the Makefile, so a changed `--renderers` needs
+  `make -C EchelonEditor config=<cfg> clean` before `make`.
+- Plugins build with `-fno-gnu-unique`. GCC marks inline statics and template
+  statics "unique", which merges them across plugins even with `RTLD_LOCAL` and
+  keeps a library mapped after `dlclose`. Clang has neither the problem nor the flag.
 
 ## Post-build copies are glob-driven
 
-`Dependencies.lua` provides `CopyGlob`, `SlangRuntimeCopy` and `CopyShaders`.
+`Dependencies.lua` provides `CopyGlob`, `SlangRuntimeCopy` and `UseRenderers`.
 They use `os.matchfiles` at generation time and emit `{COPYFILE}`/`{MKDIR}`,
 so new shaders, runtime libs or resources need no build edits. **However, the
 globs are evaluated when premake runs**, so after adding a shader you must
@@ -56,7 +79,7 @@ The console registry and `LogBuffer` stay in; see
 The log macros record `__FILE__`, which the Console shows as `file:line`. The
 `-fmacro-prefix-map` options in the root `premake5.lua` rewrite it to
 `Echelon/Scene/Scene.cpp` style. The **last** matching map wins, so their order
-matters; the final `/=/` one leaves absolute (system header) paths alone. The
+matters; `/=/` leaves absolute (system header) paths alone. The
 flag is GCC/Clang only and is filtered to the gmake actions, so Visual Studio
 builds record the full, untrimmed path.
 

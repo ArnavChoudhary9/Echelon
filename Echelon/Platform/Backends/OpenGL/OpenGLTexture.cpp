@@ -41,6 +41,12 @@ namespace Echelon {
         glTexParameteri(m_GLTarget, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
         glBindTexture(m_GLTarget, 0);
+
+        // A compute pass that is skipped never writes its image; NVIDIA would show old video memory.
+        if (HasFlag(desc.Usage, TextureUsage::Storage))
+            for (uint32_t mip = 0; mip < m_MipLevels; ++mip)
+                glClearTexImage(m_Handle, static_cast<GLint>(mip), OpenGLUtils::ToGLFormat(m_Format),
+                                OpenGLUtils::ToGLDataType(m_Format), nullptr);
     }
 
     void OpenGLSampler::Apply(GLenum target, bool hasMips) const

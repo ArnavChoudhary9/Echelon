@@ -88,14 +88,16 @@ end
 -- glob patterns to real files now; the emitted copy commands use %{wks.location}
 -- (also the repo root) so paths resolve again at build time.
 
--- Copy every file matching `pattern` (repo-root-relative) into `destDir`.
+-- Copy every file matching `pattern` (repo-root-relative or absolute) into `destDir`.
 -- Creates destDir first. Returns the number of files matched.
 function CopyGlob(pattern, destDir)
-    local files = os.matchfiles(_MAIN_SCRIPT_DIR .. "/" .. pattern)
+    local files = os.matchfiles(path.join(_MAIN_SCRIPT_DIR, pattern))
     local cmds = { "{MKDIR} " .. destDir }
     for _, f in ipairs(files) do
-        local rel = path.getrelative(_MAIN_SCRIPT_DIR, f)
-        table.insert(cmds, "{COPYFILE} %{wks.location}/" .. rel .. " " .. destDir)
+        local src = path.getrelative(_MAIN_SCRIPT_DIR, f)
+        -- getrelative returns an absolute path when the two share no parent folder.
+        if not path.isabsolute(src) then src = "%{wks.location}/" .. src end
+        table.insert(cmds, "{COPYFILE} " .. src .. " " .. destDir)
     end
     postbuildcommands(cmds)
     return #files
@@ -110,12 +112,113 @@ function SlangRuntimeCopy(destDir)
     end
 end
 
--- Copy shader assets (*.slang + *.ehmaterialtype) from each `dir` (repo-root-relative)
--- into <destDir>/Shaders. e.g. CopyShaders(dest, "Ray/Shaders", "EchelonEditor/Shaders")
-function CopyShaders(destDir, ...)
-    local shaderDir = destDir .. "/Shaders"
-    for _, dir in ipairs({...}) do
-        CopyGlob(dir .. "/*.slang", shaderDir)
-        CopyGlob(dir .. "/*.ehmaterialtype", shaderDir)
+-- ============================================================
+-- Renderer plugins
+-- ============================================================
+-- `renderers` ({ name, dir } per --renderers entry, first = default) comes from root premake5.lua.
+
+-- Declare a renderer plugin: call it from <name>/premake5.lua. That folder may be outside the
+-- repo; output still goes to this repo's bin/ and bin-int/. The project stays active, so the
+-- plugin can add its own settings after the call.
+function RendererProject(name)
+    if path.getname(_SCRIPT_DIR) ~= name then
+        error("RendererProject(\"" .. name .. "\") in " .. _SCRIPT_DIR ..
+              ": the name must match the folder name", 0)
+    end
+
+    project(name)
+        location "."
+        kind "SharedLib"
+
+        targetname(name)   -- the engine loads the library by this name
+        targetdir ("%{wks.location}/bin/" .. outputdir .. "/" .. name)
+        objdir ("%{wks.location}/bin-int/" .. outputdir .. "/" .. name)
+
+        files { "**.h", "**.hpp", "**.cpp" }
+
+        -- "." lets the plugin's own headers be included by subfolder (ABI/RayConstants.hpp).
+        includedirs { "%{wks.location}", "%{wks.location}/Echelon", "." }
+        UseDeps("glm", "spdlog", "yaml", "entt", "uuid")   -- used by the engine's headers
+
+        -- Only the engine: the OpenGL backend and glad live inside libEchelon.
+        links { "Echelon" }
+
+        filter "system:windows"
+            defines { "YAML_CPP_STATIC_DEFINE" }
+
+        -- GCC marks inline statics "unique": one object process-wide, even with RTLD_LOCAL, so
+        -- two plugins would share them. Clang never does, and rejects the flag.
+        filter { "system:linux", "toolset:gcc*" }
+            buildoptions { "-fno-gnu-unique" }
+
+        filter {}
+end
+
+-- Plugins that called UseRendererBase(), by name.
+local usesRendererBase = {}
+
+-- Call after RendererProject to build the plugin on RendererBase/: links the library, and
+-- UseRenderers installs the base shaders (`import Base;`) into the renderer's Shaders/.
+function UseRendererBase()
+    usesRendererBase[path.getname(_SCRIPT_DIR)] = true
+    links { "RendererBase" }
+end
+
+-- Copy one file before each build of the project: unlike a postbuild step, that also runs when
+-- nothing relinks. `system` is the premake filter term the command is for (filters don't nest).
+-- Unchanged files are left alone, since the editor may be running from there. `replace` removes
+-- the old file first: overwriting a mapped library in place crashes its user.
+local function InstallFile(system, src, dest, replace)
+    local command = '{COPYFILE} "' .. src .. '" "' .. dest .. '"'
+    if system ~= "windows" then
+        local copy = 'cp -f "' .. src .. '" "' .. dest .. '"'
+        if replace then copy = '(rm -f "' .. dest .. '" && ' .. copy .. ')' end
+        command = 'cmp -s "' .. src .. '" "' .. dest .. '" || ' .. copy
+    end
+    filter("system:" .. system)
+        prebuildcommands { command }
+    filter {}
+end
+
+-- InstallFile for every file matching `pattern` (repo-root-relative or absolute).
+local function InstallGlob(pattern, destDir, skipIfIn)
+    prebuildcommands { "{MKDIR} " .. destDir }
+    for _, f in ipairs(os.matchfiles(path.join(_MAIN_SCRIPT_DIR, pattern))) do
+        local src = path.getrelative(_MAIN_SCRIPT_DIR, f)
+        -- getrelative returns an absolute path when the two share no parent folder.
+        if not path.isabsolute(src) then src = "%{wks.location}/" .. src end
+        local dest = destDir .. "/" .. path.getname(f)
+        if not (skipIfIn and os.isfile(skipIfIn .. "/" .. path.getname(f))) then
+            InstallFile("not windows", src, dest)
+            InstallFile("windows", src, dest)
+        end
+    end
+end
+
+-- For the application project: build every selected renderer first, install each one into
+-- <destDir>/Renderers/<Name>/ (library, Shaders/, Templates/), and make the first one the
+-- runtime default.
+function UseRenderers(destDir)
+    defines { "ECHELON_DEFAULT_RENDERER=\"" .. defaultRenderer .. "\"" }
+
+    for _, r in ipairs(renderers) do
+        dependson { r.name }   -- without it, make -j can copy a half-written library
+        local dest = destDir .. "/Renderers/" .. r.name
+
+        InstallGlob(r.dir .. "/Shaders/*.slang", dest .. "/Shaders")
+        if usesRendererBase[r.name] then   -- a renderer's own file of the same name wins
+            InstallGlob("RendererBase/Shaders/*.slang", dest .. "/Shaders", r.dir .. "/Shaders")
+        end
+        InstallGlob(r.dir .. "/Shaders/*.ehmaterialtype", dest .. "/Shaders")
+        InstallGlob(r.dir .. "/Templates/*.ehmaterial", dest .. "/Templates")
+        InstallGlob(r.dir .. "/Templates/Pipelines/*.ehpipeline", dest .. "/Templates/Pipelines")
+
+        prebuildcommands { "{MKDIR} " .. dest }
+        local built = "%{wks.location}/bin/" .. outputdir .. "/" .. r.name .. "/"
+        for system, file in pairs { windows = r.name .. ".dll",
+                                    linux   = "lib" .. r.name .. ".so",
+                                    macosx  = "lib" .. r.name .. ".dylib" } do
+            InstallFile(system, built .. file, dest .. "/" .. file, true)
+        end
     end
 end

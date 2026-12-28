@@ -6,7 +6,7 @@
 #include "Platform/Input.hpp"
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
-#include "Renderer/RendererLoader.hpp"
+#include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Asset/AssetManager.hpp"
 #include "Console/Console.hpp"
 #include "ImGui/ImGuiManager.hpp"
@@ -34,8 +34,7 @@ namespace Echelon {
 
         // ---- Initialize the asset system ----
         // Before the project so scene loading can route through the asset pipeline
-        // (SceneImporter), and before the renderer so the asset manager's
-        // renderer-change listener is registered ahead of the first fire.
+        // (SceneImporter).
         AssetManager::Get().Init();
 
         // ---- Initialize Project ----
@@ -57,36 +56,41 @@ namespace Echelon {
         // ---- Create platform Input ----
         m_Input = Input::Create(winDesc.Backend);
 
-        // ---- Load + initialise the default renderer (engine-owned) ----
-        // Done here (after the window exists) so it is ready before any layer's
-        // OnAttach runs. The default plugin name is renderer-agnostic and comes
-        // from the application config (build-time ECHELON_DEFAULT_RENDERER).
+        // ---- Create the GPU device, then load + initialise the renderer ----
+        // Done here (after the window exists) so both are ready before any layer's
+        // OnAttach runs. The start scene's assets were loaded without a device, so upload
+        // them first. The renderer was selected in InitializeProject.
         if (m_Window)
         {
-            if (Renderer::Get().Init(*m_Window, m_Config.DefaultRenderer))
-                m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetActiveName());
-            else {
-                const std::string error = "Failed to initialize renderer '" + m_Config.DefaultRenderer +
-                    "' (library: " + RendererLoader::ResolveLibraryPath(m_Config.DefaultRenderer).string() + ").";
+            if (!GraphicsAPI::Init()) {
+                const std::string error = "Failed to initialize the graphics device.";
                 m_Logger.Error("{}", error);
-                // Nothing above can run without a renderer. ~Application will not run, so
+                // Nothing above can run without a device. ~Application will not run, so
                 // release what it would have, in its order.
                 Project::SetActive(nullptr);
                 m_Project = nullptr;
                 AssetManager::Get().Shutdown();
-                Renderer::Get().Shutdown();
+                GraphicsAPI::Shutdown();
                 s_Instance = nullptr;
                 throw std::runtime_error(error);
             }
+
+            AssetManager::Get().UploadLoaded(*GraphicsAPI::GetDevice());
+            Renderer::Get().Init(*m_Window);
+            // m_Logger, because the ECHELON_LOG macros are compiled out in Dist.
+            if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
+                m_Logger.Error("{}", problem);
+            else
+                m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetName());
         }
 
         // ---- Register the built-in console commands ----
         Console::RegisterBuiltins();
 
         // ---- Initialise ImGui ----
-        // After the renderer so the GL context + glad loader exist. Overlays drive
+        // After the GPU device so the GL context + glad loader exist. Overlays drive
         // their UI through OnImGUI* hooks each frame (see Run()).
-        if (m_Window && Renderer::Get().HasActive())
+        if (m_Window)
         {
             m_ImGui = CreateScope<ImGuiManager>();
             m_ImGui->Init(*m_Window);
@@ -114,6 +118,7 @@ namespace Echelon {
         //      glDelete* on a dead context and crashing. Dropping both owning refs
         //      now frees those handles while the context is still current.
         //   3. Shut the renderer down (releases its own GPU resources).
+        //   4. Release the GPU device, which all of the above used.
         //
         // m_Window is declared after m_LayerStack, so relying on member destruction
         // order alone would run all of this on a dead GL context.
@@ -127,6 +132,7 @@ namespace Echelon {
         AssetManager::Get().Shutdown();
 
         Renderer::Get().Shutdown();
+        GraphicsAPI::Shutdown();
     };
 
     void Application::Run() {
@@ -141,6 +147,9 @@ namespace Echelon {
             if (m_Window)
                 m_Window->PollEvents();
 
+            if (auto* graphics = GraphicsAPI::Get())
+                graphics->BeginFrame();
+
             // --- Hot-reload changed assets ---
             AssetManager::Get().Update();
 
@@ -149,11 +158,16 @@ namespace Echelon {
                 layer->OnUpdate(m_FrameDuration);
             }
 
-            // --- ImGui frame: dockspace + overlay panels, composited onto the window ---
-            // Overlays render the scene into an offscreen target during OnUpdate above,
-            // then present it inside a viewport panel here. The three OnImGUI* hooks are
-            // dispatched in phase order so one overlay's dockspace (OnImGUIBegin) can host
-            // every overlay's panels (OnImGUIRender) before it is closed (OnImGUIEnd).
+            // --- Window picture: what the layers rendered above, unless the app shows it itself ---
+            if (auto* graphics = GraphicsAPI::Get()) {
+                const Renderer& renderer = Renderer::Get();
+                graphics->DrawToWindow(renderer.IsWindowOutput() ? renderer.GetOutput() : nullptr);
+            }
+
+            // --- ImGui frame: dockspace + overlay panels, drawn on top ---
+            // The three OnImGUI* hooks are dispatched in phase order so one overlay's dockspace
+            // (OnImGUIBegin) can host every overlay's panels (OnImGUIRender) before it is
+            // closed (OnImGUIEnd).
             if (m_ImGui && m_ImGui->IsInitialized()) {
                 m_ImGui->BeginFrame();
                 for (auto& layer : m_LayerStack)
@@ -166,6 +180,8 @@ namespace Echelon {
             }
 
             // --- Present ---
+            if (auto* graphics = GraphicsAPI::Get())
+                graphics->EndFrame();
             if (m_Window)
                 m_Window->SwapBuffers();
 
@@ -216,6 +232,12 @@ namespace Echelon {
             projectPath = m_Config.Args.GetArg(1);
 
         m_Project = Project::LoadOrCreate(projectPath);
+
+        // The one place that picks this run's renderer: before the start scene, whose shaders
+        // and templates are looked up in that renderer's folder.
+        const std::string saved = m_Project ? m_Project->GetConfig().Renderer : std::string();
+        Renderer::Get().Select(saved.empty() ? m_Config.DefaultRenderer : saved);
+
         if (!m_Project) {
             m_Logger.Error("Could not open or create a project at {}; nothing can be saved.", projectPath.string());
             return;

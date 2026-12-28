@@ -8,8 +8,6 @@
 #include "GraphicsAPI/Buffer.hpp"
 #include "GraphicsAPI/Device.hpp"
 
-#include "Renderer/RendererAPI.hpp"
-
 #include "Asset/Asset.hpp"
 #include "Asset/Mesh/MeshVertex.hpp"
 
@@ -23,10 +21,9 @@ namespace Echelon {
  *        realized from them.
  *
  * The CPU arrays are retained so the GPU buffers can be rebuilt on demand — this
- * is what makes renderer/back-end hot-swap and asset hot-reload possible
- * (BufferDesc::InitialData is non-owning, so the geometry must live here).
- * Uploads go through the active renderer's Device, so there is no back-end
- * specific code in this class.
+ * is what makes asset hot-reload possible (BufferDesc::InitialData is non-owning,
+ * so the geometry must live here). Uploads go through the engine's Device, so there
+ * is no back-end specific code in this class.
  */
 class Mesh : public Asset {
 public:
@@ -57,18 +54,14 @@ public:
     AssetType GetType() const override { return AssetType::Mesh; }
 
     /** @brief (Re)create the GPU buffers from the retained CPU geometry. */
-    void UploadGPU(RendererAPI* renderer) override {
-        if (!renderer) return;
-        auto device = renderer->GetDevice();
-        if (!device) return;
-
+    void UploadGPU(Device& device) override {
         if (!m_VertexBuffer && !m_Vertices.empty()) {
             m_VertexBufferDesc.InitialData = m_Vertices.data();
-            m_VertexBuffer = device->CreateBuffer(m_VertexBufferDesc);
+            m_VertexBuffer = device.CreateBuffer(m_VertexBufferDesc);
         }
         if (!m_IndexBuffer && !m_Indices.empty()) {
             m_IndexBufferDesc.InitialData = m_Indices.data();
-            m_IndexBuffer = device->CreateBuffer(m_IndexBufferDesc);
+            m_IndexBuffer = device.CreateBuffer(m_IndexBufferDesc);
         }
     }
 

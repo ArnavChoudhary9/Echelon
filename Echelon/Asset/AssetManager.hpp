@@ -8,9 +8,8 @@
  *  - Resolve a source (built-in name or file path) to a stable UUID handle.
  *  - Load an asset on demand, auto-selecting an importer by file extension.
  *  - Cache loaded assets (UUID -> Ref<Asset>).
- *  - Own the GPU lifecycle: upload on load, rebuild on renderer hot-swap, and
- *    rebuild on file hot-reload — all driven through Asset's polymorphic virtuals
- *    so the manager never names a concrete type.
+ *  - Own the GPU lifecycle: upload on load and rebuild on file hot-reload — all driven
+ *    through Asset's polymorphic virtuals so the manager never names a concrete type.
  *
  * Extension points (engine or user code):
  *  - RegisterImporter(...)  — add a loader back-end for new file extensions.
@@ -32,13 +31,15 @@
 #include <vector>
 #include <functional>
 #include <unordered_map>
+#include <unordered_set>
 #include <cstdint>
 
 namespace Echelon {
 
     class AssetImporter; // fwd
     class Mesh;          // fwd
-    class RendererAPI;   // fwd
+    class Device;        // fwd
+    class Material;      // fwd
 
     class AssetManager {
     public:
@@ -47,10 +48,10 @@ namespace Echelon {
 
         // ---- Engine-internal lifecycle (called by Application) ----
 
-        /** @brief Register engine importers + built-in primitives and hook renderer changes. */
+        /** @brief Register engine importers + built-in primitives. */
         void Init();
 
-        /** @brief Release cached assets' GPU resources and unhook. Call before renderer shutdown. */
+        /** @brief Release cached assets' GPU resources. Call before renderer shutdown. */
         void Shutdown();
 
 #ifndef ECHELON_DIST
@@ -88,12 +89,20 @@ namespace Echelon {
 
         /**
          * @brief Resolve a source string to a handle.
-         * @param source A built-in primitive name (e.g. "Cube"), "shader:<name>", or a
+         * @param source A built-in primitive name (e.g. "Cube"), "shader:<name>", the bare name of a
+         *               material template in the renderer's Shaders/, or a
          *               path relative to the active project's Assets directory (or absolute).
          *               Files must pass ResolveAssetFile().
-         * @return A handle, or UUID::Null() if it cannot be resolved (logged).
+         * @return A handle, or UUID::Null() if it cannot be resolved (logged if @p logMissing).
          */
-        UUID GetHandle(const std::string& source);
+        UUID GetHandle(const std::string& source, bool logMissing = true);
+
+        /**
+         * @brief A new copy of the selected renderer's default material
+         *        (Templates/DefaultMaterial.ehmaterial), marked as that renderer's.
+         *        Null if there is no renderer or it ships no default. "DefaultMaterial" names one.
+         */
+        static Ref<Material> LoadDefaultMaterial();
 
         /**
          * @brief Get (loading + GPU-uploading on first use) the asset for a handle.
@@ -112,9 +121,14 @@ namespace Echelon {
         /** @brief Re-import a file asset in place (hot-reload); bumps the epoch. */
         bool ReloadAsset(const UUID& handle);
 
+        // ---- GPU device ----
+
+        /** @brief Upload the assets that were loaded before @p device existed. */
+        void UploadLoaded(Device& device);
+
         // ---- Introspection ----
 
-        /** @brief Monotonic counter bumped on every GPU rebuild / hot-reload. */
+        /** @brief Monotonic counter bumped on every hot-reload. */
         uint64_t GetEpoch() const { return m_Epoch; }
 
         std::vector<UUID> GetAssetsByType(AssetType type) const;
@@ -130,7 +144,7 @@ namespace Echelon {
          *
          * Scenes and materials may come from someone else, so a path must name a regular file
          * with a known importer that, after resolving ".." and symlinks, is inside the project's
-         * Assets/ or <exe>/Shaders. Scenes follow Project::IsScenePathAllowed().
+         * Assets/ or the selected renderer's Shaders/. Scenes follow Project::IsScenePathAllowed().
          */
         fs::path ResolveAssetFile(const fs::path& path) const;
 
@@ -144,9 +158,6 @@ namespace Echelon {
         /** @brief Run the extension-matched importer for a file asset. */
         Ref<Asset> LoadFromFile(const AssetMetadata& meta);
 
-        /** @brief Renderer hot-swap handler: rebuild all cached assets' GPU resources. */
-        void OnRendererChanged(RendererAPI* renderer);
-
         AssetRegistry                        m_Registry;
         std::unordered_map<UUID, Ref<Asset>> m_Loaded;
         std::unordered_map<std::string, Ref<AssetImporter>> m_ImportersByExt;
@@ -154,8 +165,9 @@ namespace Echelon {
         std::unordered_map<std::string, UUID>                  m_PrimitiveHandles;    // name -> handle
         std::unordered_map<UUID, std::function<Ref<Asset>()>>  m_PrimitiveGenerators; // handle -> generator
 
-        uint64_t m_Epoch            = 0;
-        uint32_t m_RendererListener = 0;
+        std::unordered_set<UUID> m_NullLogged;          // built-ins already reported as not creatable
+        uint64_t                 m_DefaultFailedEpoch = UINT64_MAX;  // epoch of a failed DefaultMaterial
+        uint64_t m_Epoch = 0;
 
 #ifndef ECHELON_DIST
         FileWatcher m_Watcher;
