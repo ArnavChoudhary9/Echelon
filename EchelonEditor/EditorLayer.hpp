@@ -60,6 +60,8 @@ public:
             m_ClassicFont = io.FontDefault = io.Fonts->AddFontFromFileTTF(
                 (fonts / "OpenSans-Regular.ttf").string().c_str(), 28.0f);
         }
+        m_ThemeFont = LoadFont("inter/Inter-Regular.ttf");
+        m_ThemeBold = LoadFont("inter/Inter-SemiBold.ttf");
         g_EngineStyle = ImGui::GetStyle();
         ApplyTheme(LoadThemeChoice());
 
@@ -345,6 +347,13 @@ private:
             static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeHandle()));
     }
 
+    static ImFont* LoadFont(const char* name) {
+        const fs::path file = RendererLoader::ExecutableDir() / "EditorResources/Fonts" / name;
+        if (fs::exists(file)) return ImGui::GetIO().Fonts->AddFontFromFileTTF(file.string().c_str());
+        ECHELON_LOG_WARN("[Editor] Font not found: {}", file.string());
+        return nullptr;
+    }
+
     // Between frames only.
     void ApplyTheme(const ThemeEntry& entry) {
         m_ThemeName  = entry.Name;
@@ -353,8 +362,8 @@ private:
         FitToDisplay(g_Theme, m_ThemeScale);
         ImGui::GetStyle()              = g_Theme.Style;
         ImGui::GetStyle().FontSizeBase = g_Theme.FontSize;
-        ImGui::GetIO().FontDefault     = m_ClassicFont;
-        InspectorPanel::m_BoldFont     = m_ClassicBold;
+        ImGui::GetIO().FontDefault     = g_Theme.Classic || !m_ThemeFont ? m_ClassicFont : m_ThemeFont;
+        InspectorPanel::m_BoldFont     = m_ThemeBold ? m_ThemeBold : m_ClassicBold;
         m_Ctx->ClassicIcons            = g_Theme.Classic;
     }
 
@@ -827,6 +836,8 @@ private:
     // Look (View > Theme).
     ImFont*           m_ClassicFont  = nullptr;
     ImFont*           m_ClassicBold  = nullptr;
+    ImFont*           m_ThemeFont    = nullptr;   // all themes but Classic
+    ImFont*           m_ThemeBold    = nullptr;
     const ThemeEntry* m_PendingTheme = nullptr;   // picked in the menu, applied before the next frame
     std::string       m_ThemeName;
     float             m_ThemeScale = 0.0f;        // the display's scale it was applied for

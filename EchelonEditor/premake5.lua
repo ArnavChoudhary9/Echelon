@@ -61,6 +61,8 @@ project "EchelonEditor"
                  "%{cfg.buildtarget.directory}/EditorResources/Icons/Flat")
         CopyGlob("EchelonEditor/Resources/Fonts/opensans/*.ttf",
                  "%{cfg.buildtarget.directory}/EditorResources/Fonts/opensans")
+        CopyGlob("EchelonEditor/Resources/Fonts/inter/*",   -- with its licence
+                 "%{cfg.buildtarget.directory}/EditorResources/Fonts/inter")
 
     -- ---- Per-OS: shared-library names + no-clobber seeds ----
     -- Copy the engine shared library (OS-specific prefix/extension) beside the exe.
