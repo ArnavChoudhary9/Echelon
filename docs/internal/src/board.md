@@ -67,6 +67,15 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Instancing
 - Overlay passes that draw in front of everything: after an MSAA `$backbuffer` pass when they have an extra colour output (depth is never resolved), and after a `$backbuffer` pass that reads the scene's depth, e.g. fog (`RenderPassGraph::CreateFramebuffers` only looks at the previous pass)
 
+**REN-4: renderer and compute loose ends (P3)**
+- Switching renderer rewrites the `.ehproj`: comments and formatting are lost (`Project.cpp` `SetRenderer`)
+- New Project preselects a renderer that is installed but broken (found by reading)
+- A list or map as `.ehproj` `Renderer:` is ignored without a message
+- A malformed template logs an error on every Inspector frame
+- `premake5 clean` aside, changing `--renderers` needs the editor's objects cleaned, or the old default stays
+- An outside renderer path containing a space fails to compile (`-fmacro-prefix-map` is unquoted)
+- Compute: a storage texture's format is not checked against the shader
+
 **PERF-1: large scenes (P3)**
 - 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
@@ -140,9 +149,15 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phases 1 and 2 are on `pre-dev`, waiting for the user's test. Phase 3 (renderer folders, choosing a renderer per project) is in progress (renderer folders merged; choosing and materials being written). The engine compute helper of phase 5 is merged
+- **ARCH-2 renderer boundary:** phases 1–3 are on `pre-dev`, waiting for the user's test; the compute helper of phase 5 too. Next: phase 4, splitting Ray into the base and Ray
 
 ## ✅ Done
+
+- **2026-12-28 ARCH-2 phase 3 and the compute helper** (on `pre-dev`, not in `dev` yet):
+  - Renderers install into `Renderers/<Name>/`; a project remembers its renderer; File > Renderer switches by restart
+  - Materials belong to a renderer (`Renderer:` key); another renderer's draws pink and is left untouched
+  - PBR left the engine
+  - `ComputeShader`: compute without a renderer, with buffer readback
 
 - **2026-12-28 ARCH-2 phases 1 and 2** (on `pre-dev`, not in `dev` yet):
   - The engine owns the GPU device and the output picture; a renderer is four functions and never sees the window

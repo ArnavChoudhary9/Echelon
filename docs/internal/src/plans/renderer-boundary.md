@@ -1,6 +1,6 @@
 # Plan: Renderer Boundary
 
-*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phase 3 in progress**, with the engine part of phase 5 beside it. Board cards: ARCH-1, ARCH-2.*
+*Status: **phases 1 and 2 done** on `pre-dev` (2026-12-28), waiting for the user's test. **Phase 3 done** and the engine part of phase 5 merged; phase 4 is next. Board cards: ARCH-1, ARCH-2.*
 
 The engine does not know how anything is drawn. It hands a scene to whatever renderer is
 plugged in and gets an image back. Everyday renderers build on an optional base and add
@@ -224,7 +224,16 @@ Good to know for phase 3:
 
 ## Phase 3: folders and choosing a renderer
 
-*Progress: items 1 and 2 are merged (2026-12-28). Items 3–6 are being written.*
+**Result (2026-12-28):** merged, each part checked by its author and a separate tester; 195 tests, baselines
+pixel-identical. Interface version 5. As built:
+- A renderer is `<exe>/Renderers/<Name>/` (library, `Shaders/`, `Templates/`), installed on every `make`.
+  `premake5 clean` keeps dropped-in folders.
+- `.ehproj` has an optional `Renderer:` line. Opening never writes it. **File > Renderer** writes it and restarts.
+  Switching rewrites the file, so hand-written comments and layout are lost.
+- A material's `Renderer:` key: missing or empty counts as `Ray`; a list or map belongs to nobody and is never
+  saved over. A renderer's default material is `Templates/DefaultMaterial.ehmaterial`.
+- Testing found and fixed, before merging: a foreign material could be saved over when its renderer was not
+  installed, and a template created late was no longer picked up.
 
 **Goal:** install a renderer by dropping in a folder; choose one per project.
 
