@@ -14,6 +14,7 @@
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"          // SaveMaterial
 #include "Echelon/Asset/Importers/Material/MaterialTemplateImporter.hpp"  // SaveMaterialTemplate
+#include "Theme.hpp"
 
 #include <filesystem>
 #include <vector>
@@ -34,6 +35,12 @@ public:
         auto project = Application::Get().GetProject();
         m_RootPath    = project ? project->GetRootDirectory() : fs::current_path();
         m_CurrentPath = m_RootPath;
+    }
+
+    void OnImGUIRender() override {
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, g_Theme.Well);
+        Panel::OnImGUIRender();
+        ImGui::PopStyleColor();
     }
 
 protected:
@@ -161,8 +168,8 @@ private:
 
     // ---- Grid contents -------------------------------------------------
     void DrawContents() {
-        const float iconSz   = 110.0f;
-        const float colW     = iconSz + 36.0f;  // fixed column width inc. gutters
+        const float iconSz   = g_Theme.GridIcon;
+        const float colW     = iconSz + g_Theme.GridGutter;  // fixed column width inc. gutters
         const float panelW   = ImGui::GetContentRegionAvail().x;
         const int   cols     = std::max(1, static_cast<int>(panelW / colW));
 
@@ -186,7 +193,7 @@ private:
         });
 
         // Zero-padding table so GetColumnWidth() == colW, giving full centering control.
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, g_Theme.GridRow));
         if (ImGui::BeginTable("##cbgrid", cols,
                 ImGuiTableFlags_SizingFixedSame | ImGuiTableFlags_NoHostExtendX)) {
             // Force each column to exactly colW.
@@ -219,9 +226,10 @@ private:
                                       : isDir ? m_Ctx->DirIcon : m_Ctx->FileIcon;
 
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.0f, 1.0f, 1.0f, 0.15f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_Theme.FileHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  g_Theme.FileActive);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
         const Preview preview = !isDir && ImGui::IsRectVisible(ImVec2(iconSz, iconSz)) ? PreviewOf(entry, kind) : Preview{};
         if (preview.Picture) {
@@ -238,7 +246,7 @@ private:
             ImGui::PopStyleColor();
         }
 
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
         ImGui::PopStyleColor(3);
 
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
@@ -283,15 +291,26 @@ private:
             NavigateTo(entry.path());
 
         // ---- Filename label (centered, default font to avoid overload) --
-        std::string display = name.size() > 15 ? name.substr(0, 14) + ".." : name;
+        const std::string display = FitName(name, colW - ImGui::GetStyle().ItemInnerSpacing.x);
         const ImVec2 textSz = ImGui::CalcTextSize(display.c_str());
         ImGui::SetCursorPosX(startX + std::max(0.0f, (colW - textSz.x) * 0.5f));
         ImGui::TextUnformatted(display.c_str());
 
-        if (ImGui::IsItemHovered() && name.size() > 15)
+        if (ImGui::IsItemHovered() && display != name)
             ImGui::SetTooltip("%s", name.c_str());
 
         ImGui::PopID();
+    }
+
+    // Classic cuts at 15 characters, the others where the column ends.
+    static std::string FitName(const std::string& name, float width) {
+        if (g_Theme.Classic) return name.size() > 15 ? name.substr(0, 14) + ".." : name;
+        if (ImGui::CalcTextSize(name.c_str()).x <= width) return name;
+        size_t end = name.size();
+        do {
+            do --end; while (end > 1 && (name[end] & 0xC0) == 0x80);   // not inside a UTF-8 character
+        } while (end > 1 && ImGui::CalcTextSize((name.substr(0, end) + "...").c_str()).x > width);
+        return name.substr(0, end) + "...";
     }
 
     // ---- Previews ------------------------------------------------------

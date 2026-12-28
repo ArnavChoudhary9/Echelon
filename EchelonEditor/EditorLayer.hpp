@@ -25,9 +25,11 @@
 #include "Panels/ContentBrowserPanel.hpp"
 #include "Panels/ConsolePanel.hpp"
 #include "ProjectManager.hpp"
+#include "Theme.hpp"
 
 #include "imgui.h"
-#include "imgui_internal.h"   // DockBuilder* for the first-run default layout
+#include "imgui_internal.h"   // DockBuilder* for the first-run default layout, dock nodes for the panels' corners
+#include "backends/imgui_impl_glfw.h"   // the display's scale
 
 // stb_image: declarations only (implementation is compiled into libEchelon).
 #include "stb_image.h"
@@ -54,10 +56,12 @@ public:
         {
             ImGuiIO& io = ImGui::GetIO();
             const fs::path fonts = RendererLoader::ExecutableDir() / "EditorResources/Fonts/opensans";
-            io.Fonts->AddFontFromFileTTF((fonts / "OpenSans-Bold.ttf").string().c_str(), 28.0f);
-            io.FontDefault = io.Fonts->AddFontFromFileTTF(
+            m_ClassicBold = io.Fonts->AddFontFromFileTTF((fonts / "OpenSans-Bold.ttf").string().c_str(), 28.0f);
+            m_ClassicFont = io.FontDefault = io.Fonts->AddFontFromFileTTF(
                 (fonts / "OpenSans-Regular.ttf").string().c_str(), 28.0f);
         }
+        g_EngineStyle = ImGui::GetStyle();
+        ApplyTheme(LoadThemeChoice());
 
         // ---- Load or create scene ----
         auto project = Application::Get().GetProject();
@@ -151,6 +155,14 @@ public:
 
     virtual void OnUpdate(float deltaTime) override {
         ECHELON_PROFILE_FUNCTION();
+        // Here, as ImGui's style must not change while a frame is being built.
+        if (m_PendingTheme) {
+            ApplyTheme(*m_PendingTheme);
+            SaveThemeChoice(m_PendingTheme->Name);
+            m_PendingTheme = nullptr;
+        } else if (DisplayScale() != m_ThemeScale) {   // moved to another display
+            ApplyTheme(FindTheme(m_ThemeName));
+        }
         m_Ctx->LastDeltaTime = deltaTime;
 
         SyncViewportSize();
@@ -249,8 +261,10 @@ public:
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(g_Theme.DockPadding, g_Theme.DockPadding));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, g_Theme.Gap);
         ImGui::Begin("Echelon##DockSpaceHost", nullptr, hostFlags);
+        ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
 
         if (ImGui::BeginMenuBar()) {
@@ -271,6 +285,12 @@ public:
                 if (m_ContentBrowser) ImGui::MenuItem("Content Browser",  nullptr, m_ContentBrowser->OpenPtr());
                 if (m_Console)        ImGui::MenuItem("Console",          nullptr, m_Console->OpenPtr());
                 if (m_Toolbar)        ImGui::MenuItem("Toolbar",          nullptr, m_Toolbar->OpenPtr());
+                ImGui::Separator();
+                if (ImGui::BeginMenu("Theme")) {
+                    for (const ThemeEntry& theme : Themes())
+                        if (ImGui::MenuItem(theme.Name.c_str(), nullptr, theme.Name == m_ThemeName)) m_PendingTheme = &theme;
+                    ImGui::EndMenu();
+                }
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
@@ -286,7 +306,10 @@ public:
                 BuildDefaultDockLayout(dockspaceId);
         }
 
+        ImGui::PushStyleColor(ImGuiCol_Border, g_Theme.Splitter);   // what ImGui draws them with
+        ImGui::PushStyleColor(ImGuiCol_Text,   g_Theme.TabButtons);   // tab names have a colour of their own
         ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+        ImGui::PopStyleColor(2);
         ImGui::End();
     }
 
@@ -311,9 +334,71 @@ public:
         }
         m_ProjectManager.DrawModals();
     }
-    virtual void OnImGUIEnd()    override {}
+    virtual void OnImGUIEnd()    override { FinishDockedPanels(); }
 
 private:
+    // ------------------------------------------------------------------
+    // Theme
+    // ------------------------------------------------------------------
+    static float DisplayScale() {
+        return ImGui_ImplGlfw_GetContentScaleForWindow(
+            static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeHandle()));
+    }
+
+    // Between frames only.
+    void ApplyTheme(const ThemeEntry& entry) {
+        m_ThemeName  = entry.Name;
+        m_ThemeScale = DisplayScale();
+        g_Theme      = entry.Make();
+        FitToDisplay(g_Theme, m_ThemeScale);
+        ImGui::GetStyle()              = g_Theme.Style;
+        ImGui::GetStyle().FontSizeBase = g_Theme.FontSize;
+        ImGui::GetIO().FontDefault     = m_ClassicFont;
+        InspectorPanel::m_BoldFont     = m_ClassicBold;
+        m_Ctx->ClassicIcons            = g_Theme.Classic;
+    }
+
+    // What ImGui has no setting for, drawn over the docked panels: their round corners and the line
+    // under the front tab. Also gives the other tabs a quieter name; ImGui reads that next frame.
+    static void FinishDockedPanels() {
+        if (g_Theme.Classic) return;
+        const auto& nodes = ImGui::GetCurrentContext()->DockContext.Nodes.Data;
+        for (int i = 0; i < nodes.Size; ++i) {
+            const auto* node = static_cast<const ImGuiDockNode*>(nodes[i].val_p);
+            if (!node || !node->IsLeafNode() || !node->IsVisible || !node->VisibleWindow || !node->HostWindow) continue;
+
+            const ImU32 quiet = ImGui::GetColorU32(g_Theme.TabQuiet);
+            for (ImGuiWindow* window : node->Windows)
+                if (window != node->VisibleWindow) window->DockStyle.Colors[ImGuiWindowDockStyleCol_Text] = quiet;
+
+            if (g_Theme.TabUnderline.w > 0.0f && node->TabBar && !node->IsHiddenTabBar()) {
+                const ImRect tab  = node->VisibleWindow->DC.DockTabItemRect;
+                const float  inset = ImGui::GetStyle().FramePadding.x, height = std::floor(ImGui::GetFontSize() * 0.13f);
+                ImDrawList*  draw = node->HostWindow->DrawList;
+                draw->PushClipRect(node->TabBar->BarRect.Min, node->TabBar->BarRect.Max);
+                draw->AddRectFilled(ImVec2(tab.Min.x + inset, tab.Max.y - height), ImVec2(tab.Max.x - inset, tab.Max.y),
+                                    ImGui::GetColorU32(g_Theme.TabUnderline), height * 0.5f);
+                draw->PopClipRect();
+            }
+            if (g_Theme.CardRounding > 0.0f && !ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode*>(node))->IsFloatingNode())
+                RoundCorners(node->VisibleWindow->DrawList, node->Rect(), g_Theme.CardRounding, ImGui::GetColorU32(g_Theme.Gap));
+        }
+    }
+
+    // Covers what is outside the round corners of a rectangle.
+    static void RoundCorners(ImDrawList* draw, const ImRect& r, float radius, ImU32 color) {
+        draw->PushClipRect(r.Min, r.Max);
+        const ImVec2 corners[] = { r.Min, ImVec2(r.Max.x, r.Min.y), r.Max, ImVec2(r.Min.x, r.Max.y) };
+        for (int i = 0; i < 4; ++i) {
+            const ImVec2 centre(corners[i].x + (i == 0 || i == 3 ? radius : -radius),
+                                corners[i].y + (i < 2 ? radius : -radius));
+            draw->PathLineTo(corners[i]);
+            draw->PathArcToFast(centre, radius, 9 + i * 3, 6 + i * 3);   // clockwise with the corner, as the fill needs
+            draw->PathFillConcave(color);
+        }
+        draw->PopClipRect();
+    }
+
     // Every save goes through here: callers must not quit or switch project when it fails.
     bool SaveScene() {
         m_SaveError.clear();
@@ -329,7 +414,7 @@ private:
     void DrawSaveError() {
         if (m_SaveError.empty()) return;
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", m_SaveError.c_str());
+        ImGui::TextColored(g_Theme.Problem, "%s", m_SaveError.c_str());
         ImGui::PopTextWrapPos();
     }
 
@@ -738,6 +823,13 @@ private:
     uint32_t m_LastViewportW = 0;
     uint32_t m_LastViewportH = 0;
     bool     m_DockLayoutInit = false;
+
+    // Look (View > Theme).
+    ImFont*           m_ClassicFont  = nullptr;
+    ImFont*           m_ClassicBold  = nullptr;
+    const ThemeEntry* m_PendingTheme = nullptr;   // picked in the menu, applied before the next frame
+    std::string       m_ThemeName;
+    float             m_ThemeScale = 0.0f;        // the display's scale it was applied for
 
     // Exit-confirmation modal state (set by the menu "Exit" or a window-close veto).
     bool     m_ExitRequested = false;

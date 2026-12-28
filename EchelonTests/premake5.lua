@@ -15,6 +15,7 @@ project "EchelonTests"
     includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }
     UseDeps("doctest", "spdlog", "glm", "entt", "yaml", "uuid", "stb")
     links { "RendererBase", "Echelon" }   -- the static library first: it needs the engine
+    includedirs { Dep.ImGUI.include }   -- headers only, as in EchelonEditor
 
     defines {
         "YAML_CPP_STATIC_DEFINE",

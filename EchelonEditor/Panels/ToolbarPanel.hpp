@@ -12,6 +12,7 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "Theme.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -75,8 +76,10 @@ public:
         const ImVec4 tint = m_Ctx->ClassicIcons ? ImVec4(1.f, 1.f, 1.f, 1.f) : sty.Colors[ImGuiCol_Text];
 
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.f, 0.f, 0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.f, 1.f, 1.f, 0.15f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.f, 1.f, 1.f, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_Theme.ToolHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  g_Theme.ToolActive);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
         const bool editMode = !m_Ctx->IsPlaying;
         const bool playing  =  m_Ctx->IsPlaying && !m_Ctx->IsPaused;
@@ -116,6 +119,7 @@ public:
         if (iconBtn("##step", icons.Step, paused, "Step Frame"))
             cmd(EditorAction::Step);
 
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         ImGui::End();
     }

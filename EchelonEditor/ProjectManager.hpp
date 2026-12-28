@@ -17,6 +17,7 @@
 
 #include "EditorContext.hpp"
 #include "RecentProjects.hpp"
+#include "Theme.hpp"
 
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Logger/LogBuffer.hpp"
@@ -232,7 +233,7 @@ private:
 
         const fs::path target = fs::path(m_Location) / m_Name;
         const std::string problem = Validate(target);
-        const ImVec4 errorColor(1.0f, 0.45f, 0.4f, 1.0f);
+        const ImVec4 errorColor = g_Theme.Problem;
 
         ImGui::Spacing();
         if (problem.empty())
@@ -242,13 +243,13 @@ private:
         ImGui::Separator();
 
         ImGui::BeginDisabled(!problem.empty() || m_Pick != nullptr);
-        if (ImGui::Button("Create", ImVec2(120, 0)) ||
+        if (ImGui::Button("Create", ImVec2(g_Theme.DialogButton, 0)) ||
             (problem.empty() && !m_Pick && ImGui::IsKeyPressed(ImGuiKey_Enter, false))) {   // no repeat: a failure keeps the dialog open
             if (CreateProject(target)) ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+        if (ImGui::Button("Cancel", ImVec2(g_Theme.DialogButton, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
             ImGui::CloseCurrentPopup();
 
         // Last, so the fields and buttons stay put when it appears or clears.
