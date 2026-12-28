@@ -1,7 +1,7 @@
 #pragma once
 
 /**
- * @file RayMaterialCache.hpp
+ * @file MaterialCache.hpp
  * @brief Renderer-owned cache that turns data-only material assets into GPU objects.
  *
  * The engine core keeps MaterialTemplate/Material/MaterialParam as pure data; the
@@ -19,7 +19,7 @@
  */
 
 #include "Echelon/Core/Base.hpp"
-#include "Material/RayMaterialResources.hpp"   // MaterialGpuResources, Build/PackMaterialResources
+#include "MaterialResources.hpp"   // MaterialGpuResources, Build/PackMaterialResources
 
 #include <cstdint>
 #include <unordered_map>
@@ -35,7 +35,7 @@ namespace Echelon {
     class Texture;
     class Sampler;
 
-    class RayMaterialCache {
+    class MaterialCache {
     public:
         /** @brief What a draw needs: the shared template+blend pipeline + this instance's set. */
         struct MaterialGpu {

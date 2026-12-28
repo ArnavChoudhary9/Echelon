@@ -9,7 +9,7 @@
  * std140 layout Slang reflects (Frame = 224 B, Object = 144 B).
  */
 
-#include "../ShaderConstants.hpp"   // frame, object, lights
+#include "RendererBase/ShaderConstants.hpp"   // frame, object, lights
 
 #include "glm/glm.hpp"
 

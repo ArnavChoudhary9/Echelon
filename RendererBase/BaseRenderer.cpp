@@ -1,6 +1,6 @@
 #include "BaseRenderer.hpp"
 
-#include "RayLog.hpp"
+#include "RendererLog.hpp"
 #include "Echelon/GraphicsAPI/Buffer.hpp"
 #include "Echelon/GraphicsAPI/Pipeline.hpp"
 #include "Echelon/GraphicsAPI/Shader.hpp"
@@ -28,7 +28,7 @@
 
 namespace Echelon {
 
-    BaseRenderer::BaseRenderer() = default;
+    BaseRenderer::BaseRenderer(std::string logTag) : m_LogTag(std::move(logTag)) {}
 
     BaseRenderer::~BaseRenderer() {
         Shutdown();
@@ -76,24 +76,24 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     bool BaseRenderer::Init(const Ref<Device>& device) {
-        INIT_RAY_LOGGER();
+        INIT_RENDERER_LOGGER(m_LogTag);
         // Shutdown() skips a renderer whose Init failed, so release the logger here then.
         struct LoggerGuard {
             const bool& Initialized;
-            ~LoggerGuard() { if (!Initialized) { SHUTDOWN_RAY_LOGGER(); } }
+            ~LoggerGuard() { if (!Initialized) { SHUTDOWN_RENDERER_LOGGER(); } }
         } loggerGuard{ m_Initialized };
 
         m_Stats = {};
 
         m_Device = device;
         if (!m_Device) {
-            RAY_LOG_ERROR("no graphics device");
+            RENDERER_LOG_ERROR("no graphics device");
             return false;
         }
 
         m_CommandBuffer = m_Device->CreateCommandBuffer();
         if (!m_CommandBuffer) {
-            RAY_LOG_ERROR("Failed to create command buffer");
+            RENDERER_LOG_ERROR("Failed to create command buffer");
             return false;
         }
 
@@ -112,7 +112,7 @@ namespace Echelon {
         // Init — EnsureUpToDate() resolves the asset lazily on the first frame.)
         if (!TryLoadPipelineAsset()) {
             if (!m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device)) {
-                RAY_LOG_ERROR("failed to compile default pass graph");
+                RENDERER_LOG_ERROR("failed to compile default pass graph");
                 return false;
             }
         }
@@ -124,7 +124,7 @@ namespace Echelon {
         CreateDefaultResources();
 
         m_Initialized = true;
-        RAY_LOG_INFO("{} initialised", GetInfo().Name);
+        RENDERER_LOG_INFO("{} initialised", GetInfo().Name);
         return true;
     }
 
@@ -169,8 +169,8 @@ namespace Echelon {
         m_Device            = nullptr;
         m_Initialized       = false;
 
-        RAY_LOG_INFO("{} shut down", GetInfo().Name);
-        SHUTDOWN_RAY_LOGGER();
+        RENDERER_LOG_INFO("{} shut down", GetInfo().Name);
+        SHUTDOWN_RENDERER_LOGGER();
     }
 
     // ------------------------------------------------------------------
@@ -195,13 +195,13 @@ namespace Echelon {
             handle = assets.GetHandle(name);               // project-relative or "shader:" handle
 
         if (handle.IsNull()) {
-            RAY_LOG_ERROR("could not resolve shader '{}'", name);
+            RENDERER_LOG_ERROR("could not resolve shader '{}'", name);
             return nullptr;
         }
 
         auto shader = assets.GetAssetAs<ShaderAsset>(handle);
         if (!shader) {
-            RAY_LOG_ERROR("'{}' is not a ShaderAsset", name);
+            RENDERER_LOG_ERROR("'{}' is not a ShaderAsset", name);
             return nullptr;
         }
 
@@ -335,8 +335,8 @@ namespace Echelon {
         }
         m_FlatPipeline  = BuildPipeline(scenePass, m_FlatShaderAsset,  "Renderer_FlatPipeline");
         m_ErrorPipeline = BuildPipeline(scenePass, m_ErrorShaderAsset, "Renderer_ErrorPipeline");
-        if (!m_FlatPipeline)  RAY_LOG_ERROR("no flat shader — default pipeline not built");
-        if (!m_ErrorPipeline) RAY_LOG_ERROR("no error shader — pink fallback unavailable");
+        if (!m_FlatPipeline)  RENDERER_LOG_ERROR("no flat shader — default pipeline not built");
+        if (!m_ErrorPipeline) RENDERER_LOG_ERROR("no error shader — pink fallback unavailable");
     }
 
     // ------------------------------------------------------------------
@@ -361,7 +361,7 @@ namespace Echelon {
 
         m_IdShader   = LoadShaderAsset("EntityID.slang");
         m_IdPipeline = BuildPipeline(m_IdPass, m_IdShader, "Renderer_IdPipeline");
-        if (!m_IdPipeline) RAY_LOG_ERROR("picking unavailable (missing EntityID.slang?)");
+        if (!m_IdPipeline) RENDERER_LOG_ERROR("picking unavailable (missing EntityID.slang?)");
     }
 
     std::optional<entt::entity> BaseRenderer::Pick(uint32_t x, uint32_t y) {
@@ -416,7 +416,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RAY_LOG_ERROR("override shader '{}' (pass '{}') failed to load", shaderName, passName);
+            RENDERER_LOG_ERROR("override shader '{}' (pass '{}') failed to load", shaderName, passName);
             return nullptr;
         }
 
@@ -467,7 +467,7 @@ namespace Echelon {
 
         // A project without a pipeline file is a valid opt-out, not an error.
         if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath)) {
-            RAY_LOG_INFO("no project pipeline asset; using built-in basic pipeline");
+            RENDERER_LOG_INFO("no project pipeline asset; using built-in basic pipeline");
             return false;
         }
 
@@ -479,7 +479,7 @@ namespace Echelon {
         if (!asset || !asset->IsValid()) return false;
 
         m_PipelineAsset = asset;
-        RAY_LOG_INFO("using render pipeline asset '{}'", m_PipelinePath);
+        RENDERER_LOG_INFO("using render pipeline asset '{}'", m_PipelinePath);
         return RecompilePassGraph();
     }
 
@@ -495,7 +495,7 @@ namespace Echelon {
         if (m_PipelineAsset && m_PipelineAsset->IsValid()) {
             if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device))
                 return true;
-            RAY_LOG_ERROR("pipeline asset failed to compile; using built-in default");
+            RENDERER_LOG_ERROR("pipeline asset failed to compile; using built-in default");
         }
         return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
     }
@@ -629,7 +629,7 @@ namespace Echelon {
 
         if (lc.Count.x != m_LastLightCount) {
             m_LastLightCount = lc.Count.x;
-            RAY_LOG_INFO("gathered {} light(s) into g_Lights", lc.Count.x);
+            RENDERER_LOG_INFO("gathered {} light(s) into g_Lights", lc.Count.x);
         }
 
         m_LightUBO->SetData(&lc, sizeof(lc));
@@ -754,7 +754,7 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            RAY_LOG_ERROR("fullscreen pass '{}' declares no shader", passName);
+            RENDERER_LOG_ERROR("fullscreen pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -766,7 +766,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RAY_LOG_ERROR("fullscreen shader '{}' failed to load", shaderName);
+            RENDERER_LOG_ERROR("fullscreen shader '{}' failed to load", shaderName);
             return nullptr;
         }
 
@@ -828,7 +828,7 @@ namespace Echelon {
             return it->second;
 
         if (shaderName.empty()) {
-            RAY_LOG_ERROR("compute pass '{}' declares no shader", passName);
+            RENDERER_LOG_ERROR("compute pass '{}' declares no shader", passName);
             return nullptr;
         }
 
@@ -839,7 +839,7 @@ namespace Echelon {
             if (shaderAsset) m_FullscreenShaders[shaderName] = shaderAsset;
         }
         if (!shaderAsset || !shaderAsset->GetGpuShader()) {
-            RAY_LOG_ERROR("compute shader '{}' failed to load", shaderName);
+            RENDERER_LOG_ERROR("compute shader '{}' failed to load", shaderName);
             return nullptr;
         }
 

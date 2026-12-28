@@ -1,6 +1,6 @@
 #include "RayRenderer.hpp"
 
-#include "RayLog.hpp"
+#include "RendererBase/RendererLog.hpp"
 #include "Echelon/GraphicsAPI/Buffer.hpp"
 #include "Echelon/GraphicsAPI/Pipeline.hpp"
 #include "Echelon/GraphicsAPI/Shader.hpp"
@@ -210,8 +210,8 @@ namespace Echelon {
         m_ShadowCubeShader  = LoadShaderAsset("ShadowCube.slang");
         m_ShadowDepthPipeline = BuildPipeline(m_ShadowDepthPass, m_ShadowDepthShader, "Ray_ShadowDepthPipeline");
         m_ShadowCubePipeline  = BuildPipeline(m_ShadowCubePass,  m_ShadowCubeShader,  "Ray_ShadowCubePipeline");
-        if (!m_ShadowDepthPipeline) RAY_LOG_ERROR("Ray: shadow depth pipeline unavailable (missing ShadowDepth.slang?)");
-        if (!m_ShadowCubePipeline)  RAY_LOG_ERROR("Ray: shadow cube pipeline unavailable (missing ShadowCube.slang?)");
+        if (!m_ShadowDepthPipeline) RENDERER_LOG_ERROR("Ray: shadow depth pipeline unavailable (missing ShadowDepth.slang?)");
+        if (!m_ShadowCubePipeline)  RENDERER_LOG_ERROR("Ray: shadow cube pipeline unavailable (missing ShadowCube.slang?)");
     }
 
     void RayRenderer::RenderShadowMaps() {
@@ -392,7 +392,7 @@ namespace Echelon {
         auto prePipe = BuildFullscreenPipeline(iblCubePass, preSh, "Ray_IblPre");
         auto lutPipe = BuildFullscreenPipeline(iblLutPass, lutSh, "Ray_IblLut");
         if (!skyPipe || !irrPipe || !prePipe || !lutPipe) {
-            RAY_LOG_ERROR("Ray: IBL shaders unavailable — IBL disabled (constant ambient fallback)");
+            RENDERER_LOG_ERROR("Ray: IBL shaders unavailable — IBL disabled (constant ambient fallback)");
             return;
         }
 
@@ -486,7 +486,7 @@ namespace Echelon {
         ic.Params = glm::vec4(static_cast<float>(preMips - 1), 1.0f, 1.0f, 0.0f);
         if (m_IblUBO) m_IblUBO->SetData(&ic, sizeof(ic));
 
-        RAY_LOG_INFO("Ray: IBL precomputed (env {} / irr {} / prefilter {} x{} mips / BRDF {})",
+        RENDERER_LOG_INFO("Ray: IBL precomputed (env {} / irr {} / prefilter {} x{} mips / BRDF {})",
                      envSize, irrSize, preSize, preMips, lutSize);
     }
 

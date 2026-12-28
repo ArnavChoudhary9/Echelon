@@ -1,4 +1,4 @@
-#include "Material/RayMaterialCache.hpp"
+#include "MaterialCache.hpp"
 
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Asset/Material/MaterialTemplate.hpp"
@@ -12,7 +12,7 @@
 #include "Echelon/GraphicsAPI/RenderPass.hpp"
 #include "Echelon/GraphicsAPI/Texture.hpp"
 #include "Echelon/GraphicsAPI/DescriptorSet.hpp"
-#include "RayLog.hpp"
+#include "RendererLog.hpp"
 
 namespace Echelon {
 
@@ -38,14 +38,14 @@ namespace Echelon {
 
         auto texAsset = assets.GetAssetAs<TextureAsset>(handle);
         if (!texAsset) {
-            RAY_LOG_WARN("[RayMaterial] Texture '{}' for sampler '{}' is not a texture asset.",
+            RENDERER_LOG_WARN("[RendererMaterial] Texture '{}' for sampler '{}' is not a texture asset.",
                          path, samplerName);
             return nullptr;
         }
         return texAsset->GetGpuTexture();
     }
 
-    void RayMaterialCache::EnsureFallbacks(const Ref<Device>& device) {
+    void MaterialCache::EnsureFallbacks(const Ref<Device>& device) {
         // 1×1 white fallback so shaders that sample a texture render correctly before
         // real texture assets are assigned.
         if (!m_WhiteTexture) {
@@ -53,7 +53,7 @@ namespace Echelon {
             td.Width = 1; td.Height = 1;
             td.Format = TextureFormat::RGBA8_UNORM;
             td.Usage  = TextureUsage::Sampled;
-            td.DebugName = "RayMaterial_WhiteFallback";
+            td.DebugName = "RendererMaterial_WhiteFallback";
             m_WhiteTexture = device->CreateTexture(td);
             const uint8_t white[4] = { 255, 255, 255, 255 };
             m_WhiteTexture->SetData(white, sizeof(white));
@@ -64,7 +64,7 @@ namespace Echelon {
         }
     }
 
-    Ref<Pipeline> RayMaterialCache::GetOrBuildPipeline(const MaterialTemplate* tmpl, bool transparent,
+    Ref<Pipeline> MaterialCache::GetOrBuildPipeline(const MaterialTemplate* tmpl, bool transparent,
                                                        const Ref<ShaderAsset>& shader, const Ref<Device>& device,
                                                        const Ref<RenderPass>& scenePass) {
         // Key: template identity + the blend variant (template ptr is ≥2-aligned, so bit 0 is free).
@@ -103,8 +103,8 @@ namespace Echelon {
         return pipe;
     }
 
-    const RayMaterialCache::MaterialGpu&
-    RayMaterialCache::GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
+    const MaterialCache::MaterialGpu&
+    MaterialCache::GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                  const Ref<RenderPass>& scenePass, const ShaderInputs& inputs) {
         InstanceEntry& e = m_Materials[mat.get()];   // default-constructs on first use
 
@@ -112,17 +112,17 @@ namespace Echelon {
         Ref<ShaderAsset>      shader = tmpl ? ResolveShader(tmpl->ShaderHandle, tmpl->ShaderSource) : nullptr;
 
         if (!tmpl) {
-            RAY_LOG_ERROR("[RayMaterial] material could not resolve its template '{}'", mat->TemplateSource);
+            RENDERER_LOG_ERROR("[RendererMaterial] material could not resolve its template '{}'", mat->TemplateSource);
             return e.Gpu;
         }
         if (!shader) {
-            RAY_LOG_ERROR("[RayMaterial] template could not resolve its shader '{}'", tmpl->ShaderSource);
+            RENDERER_LOG_ERROR("[RendererMaterial] template could not resolve its shader '{}'", tmpl->ShaderSource);
             return e.Gpu;
         }
         if (!device) return e.Gpu;
 
         if (!shader->GetGpuShader()) {
-            RAY_LOG_ERROR("[RayMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
+            RENDERER_LOG_ERROR("[RendererMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
             return e.Gpu;
         }
 
@@ -155,7 +155,7 @@ namespace Echelon {
         return e.Gpu;
     }
 
-    void RayMaterialCache::Clear() {
+    void MaterialCache::Clear() {
         m_Pipelines.clear();
         m_Materials.clear();
         m_WhiteTexture   = nullptr;

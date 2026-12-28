@@ -12,12 +12,9 @@ project "EchelonTests"
     objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
 
     files { "**.hpp", "**.cpp" }
-    -- Ray is a plugin that exports only its factory, so its testable sources are compiled in.
-    files { "../Ray/Render/RenderPassGraph.cpp" }
-
-    includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor", "%{wks.location}/Ray" }
+    includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }
     UseDeps("doctest", "spdlog", "glm", "entt", "yaml", "uuid")
-    links { "Echelon" }
+    links { "RendererBase", "Echelon" }   -- the static library first: it needs the engine
 
     defines {
         "YAML_CPP_STATIC_DEFINE",

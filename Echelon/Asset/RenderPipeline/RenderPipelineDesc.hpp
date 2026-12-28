@@ -6,7 +6,7 @@
  *
  * This is the payload of a RenderPipelineAsset (authored in YAML, see
  * RenderPipelineImporter) and the input to the runtime RenderPassGraph
- * (Echelon/Renderer/RenderPassGraph.hpp), which compiles it into GPU
+ * (RendererBase/RenderPassGraph.hpp), which compiles it into GPU
  * RenderPass / Framebuffer objects.
  *
  * It carries NO GPU objects and depends only on the graphics enums — so it can

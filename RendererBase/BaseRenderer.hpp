@@ -8,9 +8,9 @@
  */
 
 #include "Echelon/Renderer/RendererAPI.hpp"
-#include "Render/RenderGraph.hpp"
-#include "Render/RenderPassGraph.hpp"
-#include "Material/RayMaterialCache.hpp"
+#include "RenderGraph.hpp"
+#include "RenderPassGraph.hpp"
+#include "MaterialCache.hpp"
 #include "ShaderInputs.hpp"
 #include "Echelon/ECS/Components.hpp"
 #include "Echelon/GraphicsAPI/Device.hpp"
@@ -28,7 +28,8 @@ namespace Echelon {
 
     class BaseRenderer : public RendererAPI {
     public:
-        BaseRenderer();
+        /** @param logTag  what this renderer's log lines are tagged with */
+        explicit BaseRenderer(std::string logTag);
         ~BaseRenderer() override;
 
         bool Init(const Ref<Device>& device) override;
@@ -138,7 +139,8 @@ namespace Echelon {
         /** @brief Get/build+cache the override pipeline a Graphics pass draws all geometry with. */
         Ref<Pipeline> GetOverridePipeline(const std::string& passName, const std::string& shaderName);
 
-        bool m_Initialized = false;
+        std::string m_LogTag;
+        bool        m_Initialized = false;
 
         glm::mat4 m_ViewMatrix = glm::mat4(1.0f);
 
@@ -179,7 +181,7 @@ namespace Echelon {
         // ---- Material→GPU cache (pipelines + descriptor sets per material/entity).
         // The renderer owns all material GPU state; core Material is pure data.
         // Cleared on asset-epoch change (hot-reload) in EnsureUpToDate. ----
-        RayMaterialCache m_MaterialCache;
+        MaterialCache m_MaterialCache;
 
         // ---- Multipass pass graph (named passes, attachments, execution order) ----
         RenderPassGraph m_PassGraph;

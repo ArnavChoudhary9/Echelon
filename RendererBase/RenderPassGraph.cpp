@@ -5,7 +5,7 @@
 #include "GraphicsAPI/Framebuffer.hpp"
 #include "GraphicsAPI/CommandBuffer.hpp"
 #include "GraphicsAPI/Texture.hpp"
-#include "RayLog.hpp"
+#include "RendererLog.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -84,7 +84,7 @@ namespace Echelon {
         m_ClearFB   = nullptr;
 
         if (!device) {
-            RAY_LOG_ERROR("RenderPassGraph: no device");
+            RENDERER_LOG_ERROR("RenderPassGraph: no device");
             return false;
         }
 
@@ -97,11 +97,11 @@ namespace Echelon {
         std::unordered_set<std::string> passNames;
         for (const PassDesc* p : passes) {
             if (p->Name.empty()) {
-                RAY_LOG_ERROR("RenderPassGraph: a pass has no name; every pass needs a unique name");
+                RENDERER_LOG_ERROR("RenderPassGraph: a pass has no name; every pass needs a unique name");
                 return false;
             }
             if (!passNames.insert(p->Name).second) {
-                RAY_LOG_ERROR("RenderPassGraph: more than one pass is named '{}'; pass names must be unique",
+                RENDERER_LOG_ERROR("RenderPassGraph: more than one pass is named '{}'; pass names must be unique",
                               p->Name);
                 return false;
             }
@@ -111,7 +111,7 @@ namespace Echelon {
         std::unordered_set<std::string> declared;
         for (const auto& r : desc.Resources) {
             if (!declared.insert(r.Name).second) {
-                RAY_LOG_ERROR("RenderPassGraph: resource '{}' is declared more than once; resource names must be "
+                RENDERER_LOG_ERROR("RenderPassGraph: resource '{}' is declared more than once; resource names must be "
                               "unique", r.Name);
                 return false;
             }
@@ -124,11 +124,11 @@ namespace Echelon {
             auto record = [&](const std::string& res) -> bool {
                 if (IsBackbuffer(res)) return true;          // external sink, no producer edge
                 if (!declared.count(res)) {
-                    RAY_LOG_ERROR("RenderPassGraph: pass '{}' writes undeclared resource '{}'", p.Name, res);
+                    RENDERER_LOG_ERROR("RenderPassGraph: pass '{}' writes undeclared resource '{}'", p.Name, res);
                     return false;
                 }
                 if (!producerOf.emplace(res, i).second) {
-                    RAY_LOG_ERROR("RenderPassGraph: resource '{}' written by more than one pass", res);
+                    RENDERER_LOG_ERROR("RenderPassGraph: resource '{}' written by more than one pass", res);
                     return false;
                 }
                 return true;
@@ -151,12 +151,12 @@ namespace Echelon {
                 // it must not create a dependency on its own producer (or itself).
                 if (passes[i]->Type == PassType::Compute && in.AsStorageImage) continue;
                 if (IsBackbuffer(in.Resource)) {
-                    RAY_LOG_ERROR("RenderPassGraph: pass '{}' cannot sample the backbuffer", passes[i]->Name);
+                    RENDERER_LOG_ERROR("RenderPassGraph: pass '{}' cannot sample the backbuffer", passes[i]->Name);
                     return false;
                 }
                 auto it = producerOf.find(in.Resource);
                 if (it == producerOf.end()) {
-                    RAY_LOG_ERROR("RenderPassGraph: pass '{}' reads resource '{}' that no pass writes",
+                    RENDERER_LOG_ERROR("RenderPassGraph: pass '{}' reads resource '{}' that no pass writes",
                                   passes[i]->Name, in.Resource);
                     return false;
                 }
@@ -175,7 +175,7 @@ namespace Echelon {
                 if (!emitted[i] && indeg[i] == 0) { pick = i; break; }
             }
             if (pick == passes.size()) {
-                RAY_LOG_ERROR("RenderPassGraph: cycle in pass dependencies");
+                RENDERER_LOG_ERROR("RenderPassGraph: cycle in pass dependencies");
                 m_Order.clear();
                 return false;
             }
@@ -271,9 +271,9 @@ namespace Echelon {
         }
         CreateComputeResources();
 
-        RAY_LOG_INFO("RenderPassGraph: compiled {} pass(es)", m_Order.size());
+        RENDERER_LOG_INFO("RenderPassGraph: compiled {} pass(es)", m_Order.size());
         for (const auto& cp : m_Order)
-            RAY_LOG_DEBUG("  pass '{}' type={} backbuffer={}",
+            RENDERER_LOG_DEBUG("  pass '{}' type={} backbuffer={}",
                           cp.Desc.Name, static_cast<int>(cp.Desc.Type), cp.Backbuffer);
         return true;
     }
@@ -351,7 +351,7 @@ namespace Echelon {
 
             cp.FB = m_Device->CreateFramebuffer(fb);
             if (!cp.FB) {
-                RAY_LOG_ERROR("RenderPassGraph: failed to create framebuffer for pass '{}'", cp.Desc.Name);
+                RENDERER_LOG_ERROR("RenderPassGraph: failed to create framebuffer for pass '{}'", cp.Desc.Name);
                 return false;
             }
             if (cp.Backbuffer) owner = &cp;
@@ -404,7 +404,7 @@ namespace Echelon {
         if (!m_Device) return;   // nothing compiled yet
 
         if (!CreateFramebuffers(!resized))
-            RAY_LOG_ERROR("RenderPassGraph: framebuffer creation failed for a new output ({}x{})",
+            RENDERER_LOG_ERROR("RenderPassGraph: framebuffer creation failed for a new output ({}x{})",
                           m_Width, m_Height);
         if (resized)
             CreateComputeResources();

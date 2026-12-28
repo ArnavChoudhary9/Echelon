@@ -1,10 +1,10 @@
-// EntityID.slang — object ids for picking (RayRenderer::Pick).
+// EntityID.slang — object ids for picking (BaseRenderer::Pick).
 //
 // Draws every scene mesh and writes its id (the entt id in g_Object.ObjectId) into an
 // R32_UINT target that is cleared to 0, so it writes id + 1 and a read-back 0 means
 // "nothing here". Depth-tested, so the front-most surface wins.
 
-import Ray;   // g_Frame + g_Object + VertexInput + ObjectToClip
+import Base;   // g_Frame + g_Object + VertexInput + ObjectToClip
 
 struct VSOut
 {

@@ -7,7 +7,7 @@
 #include "Asset/AssetManager.hpp"
 #include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Material/Material.hpp"
-#include "Material/RayMaterialCache.hpp"   // renderer-owned material→GPU translation
+#include "MaterialCache.hpp"   // renderer-owned material→GPU translation
 #include "Core/Log.hpp"
 
 #define GLM_ENABLE_EXPERIMENTAL
@@ -93,7 +93,7 @@ namespace Echelon {
 
     void RenderGraph::Update(const Ref<Scene>& scene,
                               const Ref<Device>& device,
-                              RayMaterialCache& cache,
+                              MaterialCache& cache,
                               const ShaderInputs& inputs,
                               const Ref<Pipeline>& errorPipeline,
                               const Ref<RenderPass>& scenePass) {
@@ -125,7 +125,7 @@ namespace Echelon {
 
     void RenderGraph::Rebuild(const Ref<Scene>& scene,
                                const Ref<Device>& device,
-                               RayMaterialCache& cache,
+                               MaterialCache& cache,
                                const ShaderInputs& inputs,
                                const Ref<Pipeline>& errorPipeline,
                                const Ref<RenderPass>& scenePass) {

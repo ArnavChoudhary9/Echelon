@@ -158,6 +158,7 @@ group "Engine"
 group ""
 
 group "Renderer"
+    include "RendererBase"   -- optional for a plugin: see UseRendererBase
     for _, r in ipairs(renderers) do include(r.dir) end   -- only the selected plugins are built
 group ""
 

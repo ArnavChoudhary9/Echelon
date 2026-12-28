@@ -1,7 +1,7 @@
 #pragma once
 
 /**
- * @file RayMaterialResources.hpp
+ * @file MaterialResources.hpp
  * @brief Renderer-owned helpers to build & pack a material's reflection-driven
  *        GPU resources (parameter UBO + descriptor set). Used by the Ray material
  *        cache to realise both a material's base set and its per-entity override set.

@@ -8,12 +8,13 @@
  *        (see RayExports.cpp).
  */
 
-#include "BaseRenderer.hpp"
+#include "RendererBase/BaseRenderer.hpp"
 
 namespace Echelon {
 
     class RayRenderer : public BaseRenderer {
     public:
+        RayRenderer() : BaseRenderer("RAY") {}
         ~RayRenderer() override;
 
         RendererInfo GetInfo() const override;
