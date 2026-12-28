@@ -9,6 +9,7 @@ All Echelon files are YAML. Paths inside them are relative to the project's
 Project:
   Name: MyGame
   StartScene: Default.ehscene     # relative to Scenes/
+  Renderer: Ray                   # optional: a folder name in Renderers/
 ```
 
 ## `.ehscene`

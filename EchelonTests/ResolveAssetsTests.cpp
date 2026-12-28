@@ -199,3 +199,21 @@ TEST_CASE("ResolveSceneAssets: needs neither a transform nor a mesh") {
     CHECK(noTransform.GetComponent<MeshComponent>().RuntimeMesh);
     CHECK(noMesh.GetComponent<MaterialComponent>().RuntimeMaterial);
 }
+
+TEST_CASE("ResolveSceneAssets: a reference that can't be resolved is saved as it was") {
+    TempDir dir;
+    const auto previous = Project::GetActive();
+    Project::Create(dir.Path(), "Unresolved");
+    auto scene = CreateRef<Scene>("Unresolved");
+    auto& c = scene->AddEntity("E").AddComponent<MaterialComponent>();
+    const UUID handle;
+    c.MaterialHandle = handle;
+    c.MaterialSource = "missing.ehmaterial";
+
+    ResolveSceneAssets(*scene);
+    Project::SetActive(previous);
+
+    CHECK_FALSE(c.RuntimeMaterial);
+    CHECK(c.MaterialHandle == handle);
+    CHECK(c.MaterialSource == "missing.ehmaterial");
+}

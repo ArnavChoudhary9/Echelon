@@ -4,8 +4,8 @@
  * @file RendererService.hpp
  * @brief Global renderer service — owns the one renderer of this run and the picture it draws.
  *
- * During startup the Application selects one installed renderer (by default the
- * build's, see ECHELON_DEFAULT_RENDERER / the premake `--renderers` option), loads
+ * During startup the Application selects one installed renderer (the project's, else
+ * the build's, see ECHELON_DEFAULT_RENDERER / the premake `--renderers` option), loads
  * it and exposes it here through a singleton. User code never touches a
  * RendererLoader directly; it goes through `Renderer::Get()`.
  *
@@ -48,6 +48,9 @@ namespace Echelon {
          * in RendererLoader::InstalledRenderers().
          */
         void Select(const std::string& name);
+
+        /** @brief The name given to Select(), installed or not. */
+        const std::string& GetName() const { return m_Name; }
 
         /**
          * @brief @p relative inside the selected renderer's folder (e.g. "Shaders/PBR.slang").

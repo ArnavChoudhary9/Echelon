@@ -81,7 +81,7 @@ namespace Echelon {
             if (const std::string& problem = Renderer::Get().GetProblem(); !problem.empty())
                 m_Logger.Error("{}", problem);
             else
-                m_Logger.Info("Renderer '{}' initialized.", m_Config.DefaultRenderer);
+                m_Logger.Info("Renderer '{}' initialized.", Renderer::Get().GetName());
         }
 
         // ---- Register the built-in console commands ----
@@ -235,7 +235,8 @@ namespace Echelon {
 
         // The one place that picks this run's renderer: before the start scene, whose shaders
         // and templates are looked up in that renderer's folder.
-        Renderer::Get().Select(m_Config.DefaultRenderer);
+        const std::string saved = m_Project ? m_Project->GetConfig().Renderer : std::string();
+        Renderer::Get().Select(saved.empty() ? m_Config.DefaultRenderer : saved);
 
         if (!m_Project) {
             m_Logger.Error("Could not open or create a project at {}; nothing can be saved.", projectPath.string());

@@ -65,6 +65,15 @@ public:
             if (ImGui::MenuItem("Clear Recent")) m_Recent.Clear();
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Renderer", Application::Get().GetProject() != nullptr)) {
+            const std::string& current = Renderer::Get().GetName();
+            const auto installed = RendererLoader::InstalledRenderers();
+            for (const std::string& name : installed)
+                if (ImGui::MenuItem(name.c_str(), nullptr, name == current, name != current))
+                    PublishEvent(RendererSwitchRequestedEvent{ name });
+            if (installed.empty()) ImGui::MenuItem("None installed", nullptr, false, false);
+            ImGui::EndMenu();
+        }
     }
 
     /** @brief Popups + picker polling; call every frame at the root ImGui ID stack. */
@@ -185,6 +194,19 @@ private:
         }
         ImGui::EndDisabled();
 
+        label("Renderer");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##Renderer", m_Renderer.empty() ? "None installed" : m_Renderer.c_str())) {
+            for (const std::string& name : RendererLoader::InstalledRenderers()) {
+                if (ImGui::Selectable(name.c_str(), name == m_Renderer) && name != m_Renderer) {
+                    m_Renderer = name;
+                    LoadTemplates();   // the presets are the renderer's own
+                    m_FormError.clear();
+                }
+            }
+            ImGui::EndCombo();
+        }
+
         label("Pipeline");
         ImGui::SetNextItemWidth(-1.0f);
         const char* preview = m_Templates.empty() ? "Basic (built-in)"
@@ -261,7 +283,7 @@ private:
         // Create() activates the new project, but this one stays open until the user confirms the switch.
         const auto current = Project::GetActive();
         try {
-            if (!Project::Create(target, m_Name, templ)) throw std::runtime_error("the folder can't be written");
+            if (!Project::Create(target, m_Name, templ, m_Renderer)) throw std::runtime_error("the folder can't be written");
             Project::SetActive(current);
         } catch (const std::exception& e) {
             Project::SetActive(current);
@@ -286,10 +308,21 @@ private:
         CopyTo(m_Name, "NewProject");
         CopyTo(m_Location, DefaultLocation().string());
 
+        // The running one, else the build's default, else the first installed.
+        const auto installed = RendererLoader::InstalledRenderers();
+        m_Renderer = installed.empty() ? std::string() : installed.front();
+        for (const std::string& name : { std::string(ECHELON_DEFAULT_RENDERER), Renderer::Get().GetName() })
+            if (std::find(installed.begin(), installed.end(), name) != installed.end())
+                m_Renderer = name;
+        LoadTemplates();
+    }
+
+    void LoadTemplates() {
         m_Templates.clear();
         m_TemplateIndex = 0;
         std::error_code ec;
-        const fs::path dir = Renderer::Get().GetFile("Templates/Pipelines");
+        const fs::path dir = m_Renderer.empty() ? fs::path{}
+                           : RendererLoader::RenderersDir() / m_Renderer / "Templates/Pipelines";
         for (const auto& e : fs::directory_iterator(dir, ec)) {
             if (e.path().extension() != ".ehpipeline") continue;
             Template t{ e.path().stem().string(), {}, e.path() };
@@ -343,6 +376,7 @@ private:
     std::string           m_FormError;   // last Browse/Create failure, until the next edit or attempt
     char                  m_Name[128]     = {};
     char                  m_Location[1024] = {};
+    std::string           m_Renderer;   // picked in the New Project dialog
     std::vector<Template> m_Templates;
     int                   m_TemplateIndex = 0;
 };
