@@ -68,7 +68,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Overlay passes that draw in front of everything: after an MSAA `$backbuffer` pass when they have an extra colour output (depth is never resolved), and after a `$backbuffer` pass that reads the scene's depth, e.g. fog (`RenderPassGraph::CreateFramebuffers` only looks at the previous pass)
 
 **REN-4: renderer and compute loose ends (P3)**
-- Switching renderer rewrites the `.ehproj`: comments and formatting are lost (`Project.cpp` `SetRenderer`)
 - New Project preselects a renderer that is installed but broken (found by reading)
 - A list or map as `.ehproj` `Renderer:` is ignored without a message
 - A malformed template logs an error on every Inspector frame
