@@ -195,6 +195,7 @@ function UseRenderers(destDir)
 
         InstallGlob(r.dir .. "/Shaders/*.slang", dest .. "/Shaders")
         InstallGlob(r.dir .. "/Shaders/*.ehmaterialtype", dest .. "/Shaders")
+        InstallGlob(r.dir .. "/Templates/*.ehmaterial", dest .. "/Templates")
         InstallGlob(r.dir .. "/Templates/Pipelines/*.ehpipeline", dest .. "/Templates/Pipelines")
 
         prebuildcommands { "{MKDIR} " .. dest }

@@ -423,6 +423,7 @@ namespace Echelon {
         // cache, keyed by material/template identity — NOT here. The component carries
         // only data: the resolved material asset + cheap change-tracking.
         Ref<Material>         RuntimeMaterial;               ///< Resolved material instance (data).
+        std::string           ForeignRenderer;                ///< Why it is unresolved: the material is that renderer's.
         uint64_t              ResolveEpoch = UINT64_MAX;      ///< AssetManager epoch at last resolve.
         uint64_t              Version      = 0;               ///< Cheap dirty check (reference changes).
 

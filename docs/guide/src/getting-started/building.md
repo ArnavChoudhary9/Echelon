@@ -86,7 +86,7 @@ bin/Debug-linux-x86_64/EchelonEditor/
 │   └── Ray/                 the default renderer: one folder per installed renderer
 │       ├── libRay.so
 │       ├── Shaders/         its shaders (PBR, bloom, tonemap, ...)
-│       └── Templates/       its render-pipeline presets
+│       └── Templates/       its pipeline presets and default material
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
 └── imgui.ini                editor window layout (copied only if missing)

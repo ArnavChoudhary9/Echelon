@@ -42,9 +42,11 @@ namespace Echelon {
         std::unordered_map<std::string, MaterialParam> Params;    ///< name → value (sparse; falls through to template default).
         std::unordered_map<std::string, std::string>   Textures;  ///< reflected sampler name → texture asset path.
         bool        Transparent = false;            ///< Per-instance blend flag → the template's blended pipeline variant.
+        std::string RendererName;                   ///< The `Renderer:` key: whose material this is. Empty in older files.
 
         // ---- Transient ----
         uint64_t    Version = 0;                     ///< Bumped on edit; invalidates the renderer's per-instance GPU cache.
+        bool        ForeignLogged = false;           ///< "Belongs to another renderer" was logged for this material.
 
         Material() = default;
         ~Material() override = default;
@@ -56,6 +58,15 @@ namespace Echelon {
 
         /** @brief Absorb freshly re-imported data (hot-reload); the renderer rebuilds GPU state on the epoch bump. */
         void ReloadFrom(const Ref<Asset>& fresh) override;
+
+        /** @brief The renderer this material was made for. */
+        std::string GetOwner() const;
+
+        /** @brief False if it was made for another renderer than the selected one (then it is not handed to it). */
+        bool IsForSelectedRenderer() const;
+
+        /** @brief RendererName of a file whose `Renderer:` value is not text: nobody's, and never saved. */
+        static constexpr const char* kUnreadableRenderer = "<unreadable Renderer value>";
 
         /** @brief Resolve a parameter value: own value → template default → nullptr (unset). */
         const MaterialParam* Resolve(const std::string& name) const;
@@ -70,6 +81,7 @@ namespace Echelon {
 
     private:
         mutable Ref<MaterialTemplate> m_Template;   ///< lazily resolved template; pure data.
+        mutable bool m_MissingReported = false;     ///< "template not found" was logged
     };
 
 } // namespace Echelon

@@ -49,42 +49,13 @@ namespace Echelon {
         return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
     }
 
-    // Built-in PBR template (the standard BRDF). Loaded from the `.ehmaterialtype` file
-    // shipped with the selected renderer so the file is the single source of truth; the code
-    // fallback below only runs if that file is missing (keeps the engine self-sufficient).
-    static Ref<MaterialTemplate> BuildPbrTemplateFallback() {
-        auto t = CreateRef<MaterialTemplate>();
-        t->ShaderSource = "shader:PBR.slang";
-        auto add = [&](const char* name, MaterialParam def, ParamUi ui = ParamUi::Auto) {
-            MaterialTemplate::ParamDesc pd; pd.Name = name; pd.Type = def.Type; pd.Default = def; pd.Hint = ui;
-            t->Params.push_back(std::move(pd));
-        };
-        add("BaseColor",        MaterialParam::Make(glm::vec4(0.8f, 0.8f, 0.8f, 1.0f)), ParamUi::Color);
-        add("Emissive",         MaterialParam::Make(glm::vec4(0.0f)),                   ParamUi::Color);
-        add("Metallic",         MaterialParam::Make(0.0f));
-        add("Roughness",        MaterialParam::Make(0.5f));
-        add("Occlusion",        MaterialParam::Make(1.0f));
-        add("NormalScale",      MaterialParam::Make(1.0f));
-        add("UseAlbedoMap",     MaterialParam::Make(0.0f));
-        add("UseNormalMap",     MaterialParam::Make(0.0f));
-        add("UseMetalRoughMap", MaterialParam::Make(0.0f));
-        add("UseEmissiveMap",   MaterialParam::Make(0.0f));
-        for (const char* slot : { "u_Albedo", "u_Normal", "u_MetalRough", "u_Emissive" })
-            t->Textures.push_back({ slot, "" });
-        return t;
-    }
-
-    static Ref<MaterialTemplate> LoadOrBuildPbrTemplate() {
+    Ref<Material> AssetManager::LoadDefaultMaterial() {
+        const fs::path file = Renderer::Get().GetFile("Templates/DefaultMaterial.ehmaterial");
         std::error_code ec;
-        fs::path p = Renderer::Get().GetFile("Shaders/PBR.ehmaterialtype");
-        if (fs::exists(p, ec)) {
-            MaterialTemplateImporter imp;
-            auto res = imp.Import(ImportContext(p));
-            if (res.IsSuccess())
-                if (auto t = res.GetAs<MaterialTemplate>()) return t;
-        }
-        ECHELON_LOG_WARN("[Asset] Built-in PBR.ehmaterialtype not found in the renderer's folder — using code fallback.");
-        return BuildPbrTemplateFallback();
+        if (!fs::exists(file, ec)) return nullptr;
+        auto material = MaterialImporter().Import(ImportContext(file)).GetAs<Material>();
+        if (material) material->RendererName = Renderer::Get().GetName();
+        return material;
     }
 
     AssetManager& AssetManager::Get() {
@@ -110,22 +81,19 @@ namespace Echelon {
         RegisterPrimitive("Plane",  AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreatePlane(); });
         RegisterPrimitive("Sphere", AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreateSphere(); });
 
-        // Built-in PBR material template (the standard BRDF). Referenced by name
-        // ("PBR.ehmaterialtype"); GetHandle() matches the primitive name before any file,
-        // so both built-in and project materials resolve to this single template. Loaded
-        // lazily from the shipped file (source of truth) with a code fallback.
-        RegisterPrimitive("PBR.ehmaterialtype", AssetType::MaterialTemplate, []() -> Ref<Asset> { return LoadOrBuildPbrTemplate(); });
-
-        // Built-in default material — a PBR instance used as the fallback look. PBR requires
-        // its params set (unset members zero-fill → black/occluded), so seed sane ones.
-        RegisterPrimitive("DefaultMaterial", AssetType::Material, []() -> Ref<Asset> {
-            auto mat = CreateRef<Material>();
-            mat->TemplateSource = "PBR.ehmaterialtype";
-            mat->Params["BaseColor"] = MaterialParam::Make(glm::vec4(0.8f, 0.8f, 0.8f, 1.0f));
-            mat->Params["Metallic"]  = MaterialParam::Make(0.0f);
-            mat->Params["Roughness"] = MaterialParam::Make(0.6f);
-            mat->Params["Occlusion"] = MaterialParam::Make(1.0f);
-            return mat;
+        // Referenced by name from scenes; the selected renderer says what it looks like.
+        RegisterPrimitive("DefaultMaterial", AssetType::Material, [this]() -> Ref<Asset> {
+            // Every entity that names it asks again, and a broken file would be read and reported each time.
+            // So once per epoch: a repaired file is picked up after any reload.
+            if (m_DefaultFailedEpoch == m_Epoch) return nullptr;
+            auto material = LoadDefaultMaterial();
+            if (material) return material;
+            m_DefaultFailedEpoch = m_Epoch;
+            ECHELON_LOG_ERROR("[Asset] Renderer '{}' has no usable default material (Templates/DefaultMaterial.ehmaterial{}).",
+                                  Renderer::Get().GetName(),
+                                  Renderer::Get().GetFile("").empty() ? ", it is not installed"
+                                      : " in " + Renderer::Get().GetFile("").string());
+            return nullptr;
         });
 
 #ifndef ECHELON_DIST
@@ -220,7 +188,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Resolution
     // ------------------------------------------------------------------
-    UUID AssetManager::GetHandle(const std::string& source) {
+    UUID AssetManager::GetHandle(const std::string& source, bool logMissing) {
         if (source.empty()) return UUID::Null();
 
         // 1) Built-in primitive by name?
@@ -237,14 +205,21 @@ namespace Echelon {
         if (source.compare(0, kShaderPrefix.size(), kShaderPrefix) == 0) {
             path = Renderer::Get().GetFile(fs::path("Shaders") / source.substr(kShaderPrefix.size()));
         } else if (!path.is_absolute()) {
-            if (auto project = Project::GetActive())
+            // A bare template name means the renderer's own, if it has one by that name.
+            const fs::path shipped = Renderer::Get().GetFile(fs::path("Shaders") / path);
+            std::error_code ec;
+            if (path == path.filename() && ToLower(path.extension().string()) == ".ehmaterialtype"
+                && fs::exists(shipped, ec))
+                path = shipped;
+            else if (auto project = Project::GetActive())
                 path = project->GetAssetsDirectory() / path;
         }
 
         const fs::path file = ResolveAssetFile(path);
         if (file.empty()) {
-            ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
-                              "'{}' (resolved: {})", source, path.string());
+            if (logMissing)
+                ECHELON_LOG_ERROR("[Asset] Source not found, or not an asset file inside the project's Assets folder: "
+                                  "'{}' (resolved: {})", source, path.string());
             return UUID::Null();
         }
         return ImportAsset(file);
@@ -395,7 +370,8 @@ namespace Echelon {
         if (git != m_PrimitiveGenerators.end()) {
             asset = git->second ? git->second() : nullptr;
             if (!asset) {
-                ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
+                if (m_NullLogged.insert(handle).second)
+                    ECHELON_LOG_ERROR("[Asset] Primitive generator returned null ({}).", handle.ToString());
                 return nullptr;
             }
         } else {
