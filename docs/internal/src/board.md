@@ -140,7 +140,7 @@ SEC-1 touches `ContentBrowserPanel.hpp`, `Project.cpp` and the importers, so it 
 
 ## 🚧 In Progress
 
-- **ARCH-2 renderer boundary:** phases 1 and 2 are on `pre-dev`, waiting for the user's test. Phase 3 (renderer folders, choosing a renderer per project) is in progress, with the engine compute helper of phase 5 beside it
+- **ARCH-2 renderer boundary:** phases 1 and 2 are on `pre-dev`, waiting for the user's test. Phase 3 (renderer folders, choosing a renderer per project) is in progress (renderer folders merged; choosing and materials being written). The engine compute helper of phase 5 is merged
 
 ## ✅ Done
 

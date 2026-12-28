@@ -78,10 +78,11 @@ namespace Echelon {
     // Create
     // ------------------------------------------------------------------
     Ref<Project> Project::Create(const fs::path& projectDir, const std::string& name,
-                                 const fs::path& pipelineTemplate) {
+                                 const fs::path& pipelineTemplate, const std::string& renderer) {
         auto project = CreateRef<Project>();
 
         project->m_Config.Name          = name;
+        project->m_Config.Renderer      = renderer;
         project->m_Config.RootDirectory = fs::absolute(projectDir);
         project->m_ProjectFile          = project->m_Config.RootDirectory / (name + ".ehproj");
         project->DeriveSubPaths();
@@ -176,6 +177,8 @@ namespace Echelon {
             project->m_Config.Name = projectNode["Name"].as<std::string>("Untitled");
             if (projectNode["StartScene"])
                 project->m_Config.StartScene = projectNode["StartScene"].as<std::string>("");
+            if (projectNode["Renderer"] && projectNode["Renderer"].IsScalar())
+                project->m_Config.Renderer = projectNode["Renderer"].Scalar();
         }
         catch (const std::exception& e) {
             ECHELON_LOG_ERROR("[Project] Could not read {}: {}", projectFilePath.string(), e.what());
@@ -258,6 +261,8 @@ namespace Echelon {
 
         out << YAML::Key << "Name"       << YAML::Value << m_Config.Name;
         out << YAML::Key << "StartScene" << YAML::Value << m_Config.StartScene.string();
+        if (!m_Config.Renderer.empty())
+            out << YAML::Key << "Renderer" << YAML::Value << m_Config.Renderer;
 
         out << YAML::EndMap; // Project
         out << YAML::EndMap; // root
@@ -267,6 +272,30 @@ namespace Echelon {
             return false;
         }
 
+        return true;
+    }
+
+    bool Project::SetRenderer(const std::string& name) {
+        // Not Save(): it would drop unknown keys and a start scene that Load() ignored.
+        const fs::path file = GetProjectFilePath();
+        try {
+            YAML::Node data = YAML::LoadFile(file.string());
+            YAML::Node projectNode = data["Project"];
+            if (!projectNode || !projectNode.IsMap())
+                throw std::runtime_error("it has no 'Project' section");
+            projectNode["Renderer"] = name;
+
+            YAML::Emitter out;
+            out << data;
+            if (!WriteFileAtomic(file, out.c_str()))
+                throw std::runtime_error("the file can't be written");
+        }
+        catch (const std::exception& e) {
+            ECHELON_LOG_ERROR("[Project] Could not save the renderer to {}: {}", file.string(), e.what());
+            return false;
+        }
+
+        m_Config.Renderer = name;
         return true;
     }
 

@@ -5,9 +5,9 @@ namespace Echelon {
     // Determine appropriate GL target from BufferUsage flags
     static GLenum DetermineTarget(BufferUsage usage)
     {
-        if (HasFlag(usage, BufferUsage::IndexBuffer))    return GL_ELEMENT_ARRAY_BUFFER;
         if (HasFlag(usage, BufferUsage::UniformBuffer))  return GL_UNIFORM_BUFFER;
         if (HasFlag(usage, BufferUsage::StorageBuffer))  return GL_SHADER_STORAGE_BUFFER;
+        if (HasFlag(usage, BufferUsage::IndexBuffer))    return GL_ELEMENT_ARRAY_BUFFER;
         if (HasFlag(usage, BufferUsage::IndirectBuffer)) return GL_DRAW_INDIRECT_BUFFER;
         return GL_ARRAY_BUFFER; // VertexBuffer or default
     }
@@ -47,12 +47,14 @@ namespace Echelon {
         glBindBuffer(m_Target, m_Handle);
         GLenum access = (m_Memory == MemoryUsage::GPUToCPU) ? GL_READ_ONLY : GL_WRITE_ONLY;
         void* ptr = glMapBuffer(m_Target, access);
+        m_Mapped  = ptr != nullptr;
         return ptr;
     }
 
     void OpenGLBuffer::Unmap()
     {
         glUnmapBuffer(m_Target);
+        m_Mapped = false;
         glBindBuffer(m_Target, 0);
     }
 
@@ -64,6 +66,17 @@ namespace Echelon {
                         static_cast<GLsizeiptr>(size),
                         data);
         glBindBuffer(m_Target, 0);
+    }
+
+    bool OpenGLBuffer::GetData(void* out, uint64_t size, uint64_t offset) const
+    {
+        if (m_Mapped || offset > m_Size || size > m_Size - offset)
+            return false;
+        glBindBuffer(GL_COPY_READ_BUFFER, m_Handle);   // leaves the VAO's bindings alone
+        glGetBufferSubData(GL_COPY_READ_BUFFER, static_cast<GLintptr>(offset),
+                           static_cast<GLsizeiptr>(size), out);
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        return true;
     }
 
 } // namespace Echelon

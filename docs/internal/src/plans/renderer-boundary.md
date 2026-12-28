@@ -224,6 +224,8 @@ Good to know for phase 3:
 
 ## Phase 3: folders and choosing a renderer
 
+*Progress: items 1 and 2 are merged (2026-12-28). Items 3–6 are being written.*
+
 **Goal:** install a renderer by dropping in a folder; choose one per project.
 
 1. Layout `<exe>/Renderers/<Name>/`, found by scanning. A bare or `shader:` name resolves in the
@@ -264,6 +266,11 @@ compared by screenshot.
 **Done when** Ray looks the same and the base has no PBR, shadow or IBL code.
 
 ## Phase 5: compute without a renderer
+
+*Progress (2026-12-28): the engine helper (`Compute/ComputeShader`, items 1–3) is merged. It refuses shaders it can't
+bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource arrays. Still open:
+moving Ray's compute passes onto it (after phase 4). A storage texture's format is not checked. GPU test:
+`ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"` (opens a window).*
 
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.
 
