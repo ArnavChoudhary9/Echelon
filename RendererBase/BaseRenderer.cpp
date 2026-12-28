@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace Echelon {
 
@@ -136,6 +137,7 @@ namespace Echelon {
         m_RenderGraph      = {};
         m_PassGraph        = {};
         m_PipelineResolved = false;
+        m_MissingShader.clear();
 
         ReleaseResources();
 
@@ -178,6 +180,13 @@ namespace Echelon {
     // Resources
     // ------------------------------------------------------------------
 
+    UUID BaseRenderer::ResolveShader(const std::string& name) {
+        const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
+        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
+            return AssetManager::Get().GetHandle(builtin.string(), false);   // built-in of this renderer
+        return AssetManager::Get().GetHandle(name, false);                   // project-relative or "shader:" handle
+    }
+
     Ref<ShaderAsset> BaseRenderer::LoadShaderAsset(const std::string& name) {
         auto& assets = AssetManager::Get();
 
@@ -194,12 +203,7 @@ namespace Echelon {
         if (failed != m_FailedShaders.end() && !failed->second)
             return nullptr;
 
-        UUID handle;
-        const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
-        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
-            handle = assets.GetHandle(builtin.string(), false);   // built-in of this renderer
-        else
-            handle = assets.GetHandle(name, false);               // project-relative or "shader:" handle
+        const UUID handle = ResolveShader(name);
 
         if (handle.IsNull()) {
             if (m_FailedShaders.emplace(name, true).second)
@@ -444,7 +448,9 @@ namespace Echelon {
         }
 
         const uint64_t epoch = AssetManager::Get().GetEpoch();
-        if (epoch == m_LastAssetEpoch)
+        // Creating a missing file bumps no epoch, and the fallback graph never asks for it.
+        const bool found = !m_MissingShader.empty() && !ResolveShader(m_MissingShader).IsNull();
+        if (epoch == m_LastAssetEpoch && !found)
             return;
 
         // A shader/material/pipeline hot-reload invalidated GPU
@@ -498,7 +504,18 @@ namespace Echelon {
         m_ComputePipelines.clear();
         m_OverridePipelines.clear();
 
+        const std::string previous = std::exchange(m_MissingShader, {});
         if (m_PipelineAsset && m_PipelineAsset->IsValid()) {
+            // A pipeline written for another renderer names shaders this one doesn't have; drawing
+            // only the passes that resolve would leave the picture black. A broken shader still resolves.
+            for (const PassDesc& pass : m_PipelineAsset->GetDescription().Passes) {
+                if (pass.Shader.empty() || !ResolveShader(pass.Shader).IsNull()) continue;
+                m_MissingShader = pass.Shader;
+                if (m_MissingShader != previous)
+                    RENDERER_LOG_ERROR("render pipeline '{}' names shader '{}', which was not found; "
+                                       "drawing with the built-in forward pass", m_PipelinePath, m_MissingShader);
+                return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
+            }
             if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device))
                 return true;
             RENDERER_LOG_ERROR("pipeline asset failed to compile; using built-in default");

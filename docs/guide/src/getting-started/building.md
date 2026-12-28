@@ -83,10 +83,11 @@ bin/Debug-linux-x86_64/EchelonEditor/
 ├── libEchelon.so            the engine
 ├── libslang-*.so            shader compiler runtime
 ├── Renderers/
-│   └── Ray/                 the default renderer: one folder per installed renderer
-│       ├── libRay.so
-│       ├── Shaders/         its shaders (PBR, bloom, tonemap, ...)
-│       └── Templates/       its pipeline presets and default material
+│   ├── Ray/                 the default renderer: one folder per installed renderer
+│   │   ├── libRay.so
+│   │   ├── Shaders/         its shaders (PBR, bloom, tonemap, ...)
+│   │   └── Templates/       its pipeline presets and default material
+│   └── Toon/                a small cel-shading renderer, laid out the same way
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
 └── imgui.ini                editor window layout (copied only if missing)

@@ -11,7 +11,8 @@ to a built-in copy of the Basic preset (below).
 
 ## Pipeline presets
 
-The New Project dialog copies one of these into `Forward.ehpipeline`:
+The New Project dialog copies a preset of the chosen renderer into
+`Forward.ehpipeline`. Ray has these (Toon has None and Basic):
 
 | Preset | What you get |
 | ------ | ------------ |
@@ -19,13 +20,16 @@ The New Project dialog copies one of these into `Forward.ehpipeline`:
 | **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping. |
 | **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
 
-The presets are plain files in `Renderers/Ray/Templates/Pipelines/` next to the
-editor executable (source: `Renderers/Ray/Templates/Pipelines/`). Add your own `.ehpipeline`
+The presets are plain files in `Renderers/<Name>/Templates/Pipelines/` next to
+the editor executable. Add your own `.ehpipeline`
 there and it appears in the dialog; its leading `#` comment lines become the
 description.
 
 A pipeline with **no passes** is valid and draws nothing (black). Only a
-*missing* file, or one that fails to parse or compile, falls back to Basic.
+*missing* file, or one that fails to parse or compile, falls back to Basic. So
+does one that names a shader file that doesn't exist, such as a pipeline written
+for another renderer; the console says which, and your file is left as it is. A
+shader that exists but doesn't compile is not replaced: its pass draws nothing.
 
 The Basic preset looks like this:
 
