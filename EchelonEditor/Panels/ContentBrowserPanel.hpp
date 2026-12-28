@@ -2,6 +2,7 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "PreviewCache.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Console/Console.hpp"
@@ -16,6 +17,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 #include <utility>
 
@@ -217,7 +219,11 @@ private:
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.0f, 1.0f, 1.0f, 0.15f));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 
-        if (icon && icon->IsValid()) {
+        const Preview preview = !isDir && ImGui::IsRectVisible(ImVec2(iconSz, iconSz)) ? PreviewOf(entry, kind) : Preview{};
+        if (preview.Picture) {
+            ImGui::Button("##icon", ImVec2(iconSz, iconSz));
+            DrawPreview(preview);
+        } else if (icon && icon->IsValid()) {
             ImGui::ImageButton("##icon",
                 static_cast<ImTextureID>(icon->GetGpuTexture()->GetNativeHandle()),
                 ImVec2(iconSz, iconSz));
@@ -235,7 +241,7 @@ private:
             ImGui::SetTooltip("%s\n%s", name.c_str(), Info(kind).Label);
 
         // The old file icon is the same for all: overlay the type at its bottom (uses last-item rect).
-        if (!isDir && m_Ctx->ClassicIcons) {
+        if (!isDir && m_Ctx->ClassicIcons && !preview.Picture) {
             const char* type = ExtLabel(ext);
             const ImVec2 tsz = ImGui::CalcTextSize(type);
             const ImVec2 rMin = ImGui::GetItemRectMin();
@@ -282,6 +288,40 @@ private:
             ImGui::SetTooltip("%s", name.c_str());
 
         ImGui::PopID();
+    }
+
+    // ---- Previews ------------------------------------------------------
+    struct Preview {
+        Ref<Texture> Picture;          // null: show the icon
+        bool         Ball = false;     // a sphere that fills the picture, bottom row first
+    };
+
+    // What a file on screen looks like, if that can be shown.
+    Preview PreviewOf(const fs::directory_entry& entry, FileKind kind) {
+        const FileStamp stamp = FileStamp::Of(entry);
+        if (stamp == FileStamp{}) return {};
+
+        return {};
+    }
+
+    // Over the last item, keeping the picture's aspect.
+    static void DrawPreview(const Preview& preview) {
+        const ImVec2 min = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
+        const ImVec2 centre(min.x + size.x * 0.5f, min.y + size.y * 0.5f);
+        const auto   id  = static_cast<ImTextureID>(preview.Picture->GetNativeHandle());
+        ImDrawList*  draw = ImGui::GetWindowDrawList();
+        const float  half = size.x * 0.44f;   // the icons have the same margin
+        if (preview.Ball) {
+            // Cut out along the sphere's edge, so the background of the picture never shows.
+            draw->AddImageRounded(id, ImVec2(centre.x - half, centre.y - half), ImVec2(centre.x + half, centre.y + half),
+                                  ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, half);
+            return;
+        }
+        const float w = static_cast<float>(preview.Picture->GetWidth()), h = static_cast<float>(preview.Picture->GetHeight());
+        const float scale = half / std::max(w, h);
+        const ImVec2 a(std::round(centre.x - w * scale), std::round(centre.y - h * scale));
+        const ImVec2 b(std::round(centre.x + w * scale), std::round(centre.y + h * scale));
+        draw->AddImageRounded(id, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, std::min(size.x * 0.04f, std::min(b.x - a.x, b.y - a.y) * 0.5f));
     }
 
     // ---- Navigation ----------------------------------------------------
