@@ -75,7 +75,7 @@ is undefined behaviour.
 
 `TransformComponent` is relative to the parent. There are three consumers, and
 **all three** must use world transforms: mesh draws/picking (`RenderGraph`),
-lights (`RayRenderer::UploadLights`) and the play camera
+lights (`BaseRenderer::UploadLights`) and the play camera
 (`EditorLayer::RenderScene` via `Scene::GetWorldTRS`). Non-engine code calls
 the `Scene` API, not `TransformUtils.hpp`, because the include paths differ
 between projects. Non-uniform parent scale plus child rotation produces shear
@@ -173,8 +173,8 @@ focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
 
 ### The `RAY` logger shares the core logger's sinks
 
-Ray logs through `RAY_LOG_*` (`Ray/RayLog.hpp`), which makes it a separate
-source. The logger is created in `RayRenderer::Init` and copies the core
+A renderer on the base logs through `RENDERER_LOG_*` (`RendererBase/RendererLog.hpp`), which makes it a separate
+source. The logger is created in `BaseRenderer::Init`, tagged with the renderer's name, and copies the core
 logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
 logger starts at trace). Don't give it its own `FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
 everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;

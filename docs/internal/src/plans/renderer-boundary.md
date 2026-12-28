@@ -274,11 +274,23 @@ compared by screenshot.
 
 **Done when** Ray looks the same and the base has no PBR, shadow or IBL code.
 
+**Result (2026-12-28):** `RendererBase/` holds `BaseRenderer`; a plugin opts in with `UseRendererBase()`.
+A subclass registers its shader inputs in `m_Inputs` and may override `CreateResources`,
+`ReleaseResources` (then call `Shutdown()` in its destructor), `RebuildPipelines` and `BeforePasses`.
+Baselines pixel-identical.
+
+The base's compute passes stay off `ComputeShader`: passes bind by the pipeline's binding numbers and
+run whatever is left unbound, while the helper binds by name and refuses a shader with anything unbound
+or uniforms it can't bind, so a project compute pass that runs today could stop running.
+
+A pipeline naming a shader the renderer lacks: the pass draws nothing, the lookup is retried and errors
+are logged every frame, and a skipped final pass leaves no picture (black).
+
 ## Phase 5: compute without a renderer
 
 *Progress (2026-12-28): the engine helper (`Compute/ComputeShader`, items 1–3) is merged. It refuses shaders it can't
 bind fully: shared binding numbers, loose or entry-point uniforms, `ParameterBlock`, resource arrays. Still open:
-moving Ray's compute passes onto it (after phase 4). A storage texture's format is not checked. GPU test:
+moving the base's compute passes onto it was looked at in phase 4 and left (see there). A storage texture's format is not checked. GPU test:
 `ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*"` (opens a window).*
 
 **Goal:** particles, physics or terrain can use compute shaders with no renderer involved.

@@ -7,7 +7,7 @@ VAO. That works on Mesa/AMD and draws **nothing** on NVIDIA's GL driver, so the
 whole screen went black because tonemap/IBL output nothing.
 
 **Rule:** every fullscreen vertex shader takes `float3 Position : POSITION`, and
-`RayRenderer` binds `m_FullscreenVBO` (3 verts: `(-1,-1) (3,-1) (-1,3)`) before
+`BaseRenderer` binds `m_FullscreenVBO` (3 verts: `(-1,-1) (3,-1) (-1,3)`) before
 `Draw(3)`. This applies to Tonemap, the IBL shaders (`IblCommon.IblFullscreenVS`,
 Sky, IrradianceConv, Prefilter, BrdfLUT) and any project fullscreen shader.
 
@@ -28,8 +28,8 @@ dependable capture.
 ## Shadows and IBL live outside the pass graph
 
 The number of shadow casters changes every frame, and IBL is computed once. So
-`RayRenderer::RenderShadowMaps()` runs before `m_PassGraph.Execute`, and
-`PrecomputeIBL()` runs once in `CreateDefaultResources`. Neither appears in
+`RayRenderer::RenderShadowMaps()` runs in the base's `BeforePasses()` step, and
+`PrecomputeIBL()` runs once in `CreateResources()`. Neither appears in
 `.ehpipeline`. There is **one caster per light type** (first eligible dir/spot/point).
 The point shadow is a depth cube storing *world distance / far* in R32F, which
 is why point-light bias is in world units (~0.05).
@@ -126,7 +126,7 @@ an engine restart.
 
 ## Shader name resolution order
 
-`RayRenderer::LoadShaderAsset(name)`: a bare name that exists in
+`BaseRenderer::LoadShaderAsset(name)`: a bare name that exists in
 the selected renderer's `Shaders/` → built-in. Otherwise `AssetManager::GetHandle(name)`:
 primitive name → `shader:` prefix (= that `Shaders/`) → path relative to the
 project's `Assets/` → absolute path. The file must end up inside `Assets/` or
