@@ -20,6 +20,7 @@
 #include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Project/Project.hpp"
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 
 #include <algorithm>
@@ -43,10 +44,14 @@ namespace Echelon {
         return assetPath;
     }
 
-    /** @brief Component-wise containment test; both paths must be canonical. */
-    static bool IsInside(const fs::path& path, const fs::path& directory) {
-        if (directory.empty()) return false;
-        return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
+    /** @brief Handle of a file the selected renderer ships, or null for any other file. Derived from its
+     *         name, because the install folder can be read-only and so can't hold a .meta. */
+    static UUID ShippedHandle(const fs::path& path) {
+        std::error_code ec;
+        const fs::path shaders = fs::canonical(Renderer::Get().GetFile("Shaders"), ec);
+        if (!IsInside(path, shaders)) return UUID::Null();
+        return UUID::FromName("renderer:" + Renderer::Get().GetName() + "/" +
+                              path.lexically_relative(shaders).generic_string());
     }
 
     Ref<Material> AssetManager::LoadDefaultMaterial() {
@@ -260,7 +265,7 @@ namespace Echelon {
     bool AssetManager::IsHandleTaken(const UUID& handle, const fs::path& path) const {
         const AssetMetadata* owner = m_Registry.GetMetadata(handle);
         if (!owner || owner->FilePath == path) return false;
-        if (owner->IsMemoryOnly) return true;
+        if (owner->IsMemoryOnly || ShippedHandle(owner->FilePath) == handle) return true;
 
         // Gone, or its .meta went elsewhere: the asset was moved, so the handle moves with it.
         // Not ResolveAssetFile(): it refuses the real path of a scene reached through a link.
@@ -282,9 +287,12 @@ namespace Echelon {
 
         std::error_code ec;
         AssetMetadata meta;
-        const auto loaded = LoadMeta(metaPath);
+        const UUID shipped = ShippedHandle(path);
+        const auto loaded = shipped.IsNull() ? LoadMeta(metaPath) : std::nullopt;
         const bool isCopy = loaded && IsHandleTaken(loaded->Handle, path);
-        if (loaded && !isCopy) {
+        if (!shipped.IsNull()) {
+            meta.Handle = shipped;
+        } else if (loaded && !isCopy) {
             meta = *loaded;
             // The handle's previous file still exists, so what is cached is that file's content.
             const AssetMetadata* previous = m_Registry.GetMetadata(meta.Handle);
@@ -321,7 +329,7 @@ namespace Echelon {
 
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
-        if ((!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
+        if (shipped.IsNull() && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
             SaveMeta(meta, metaPath);
 
         return meta.Handle;

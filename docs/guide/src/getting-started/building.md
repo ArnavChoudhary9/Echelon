@@ -90,7 +90,7 @@ bin/Debug-linux-x86_64/EchelonEditor/
 │   └── Toon/                a small cel-shading renderer, laid out the same way
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
-└── imgui.ini                editor window layout (copied only if missing)
+└── imgui.ini                default window layout (copied only if missing)
 ```
 
 Everything the editor needs sits next to the executable, so you don't need to
