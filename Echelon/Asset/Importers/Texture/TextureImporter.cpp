@@ -25,6 +25,15 @@ static void* StbRealloc(void* p, size_t size) { return size <= kMaxStbAllocation
 // stb_image: the single translation unit that carries the implementation.
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION   // the editor writes its previews with it
+#if defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "stb_image_write.h"
+#if defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
 
 namespace Echelon {
 

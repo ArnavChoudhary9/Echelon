@@ -52,6 +52,13 @@ style must not change while a frame is being built.
   textures don't.
 - `PreviewCache` keeps failures as well, so a broken file is tried (and logged) once
   until it changes.
+- `PreviewFiles` keeps both as PNGs in `~/.cache/Echelon/previews` (`$XDG_CACHE_HOME`, at most
+  64 MB), so later runs neither decode nor draw. The size and time of every file involved stand
+  behind the PNG's data; for materials that includes the template, shaders with their imports,
+  textures, the pipeline and all of the renderer's folder. A material preview is *not* kept if
+  one of those (not the material) changed since the editor started: what is loaded may differ
+  from the file. The next start draws it once more.
+- The log says `[Preview] Decoded`, `Drawn` or `Loaded from the cache` at Debug level.
 
 ## Project manager = relaunch, never hot-swap
 

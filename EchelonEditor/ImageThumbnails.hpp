@@ -6,13 +6,16 @@
  *
  * Read straight from the file, never through the AssetManager: that would upload the full-size
  * texture and create a .meta file only because somebody looked into a folder. One image at a time
- * is decoded on a worker thread, and only images that are on screen are asked for.
+ * is decoded on a worker thread, and only images that are on screen are asked for. The result is
+ * kept as a file (PreviewFiles), so an unchanged image is decoded once, not on every start.
  */
 
 #include "PreviewCache.hpp"
+#include "PreviewFiles.hpp"
 
 #include "Echelon/GraphicsAPI/Device.hpp"
 #include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
+#include "Echelon/Platform/OS.hpp"
 
 #include "stb_image.h"
 
@@ -23,12 +26,6 @@
 #include <memory>
 #include <vector>
 
-struct ThumbnailPixels {
-    uint32_t             Width = 0, Height = 0;   ///< 0: the file is broken or too large
-    std::vector<uint8_t> Rgba;                    ///< top row first
-};
-
-inline constexpr uint32_t  kThumbnailSide    = 160;                    // about 1.5x the size it is shown at
 inline constexpr uintmax_t kMaxThumbnailFile = uintmax_t(64) << 20;
 inline constexpr int64_t   kMaxThumbnailArea = int64_t(8192) * 8192;   // 256 MiB decoded
 
@@ -76,6 +73,41 @@ inline ThumbnailPixels DecodeThumbnail(const fs::path& file, uint32_t maxSide = 
     return {};
 }
 
+/** @brief The kept thumbnail of an image, or a new one, which is then kept. Worker threads only. */
+inline ThumbnailPixels LoadOrDecodeThumbnail(const fs::path& file, const PreviewFiles& files) {
+    ThumbnailPixels pixels = files.Load(file, "image");
+    if (pixels.Width) {
+        ECHELON_LOG_DEBUG("[Preview] Loaded from the cache: '{}'", file.string());
+        return pixels;
+    }
+    const std::string stamp = PreviewFiles::Stamp(file);   // before reading: a later change must not go unnoticed
+    pixels = DecodeThumbnail(file);
+    if (pixels.Width) ECHELON_LOG_DEBUG("[Preview] Decoded: '{}'", file.string());
+    files.Save(pixels, file, "image", { stamp });
+    return pixels;
+}
+
+/** @brief Upload a preview; null without a picture or a device. */
+inline Echelon::Ref<Echelon::Texture> UploadPreview(const ThumbnailPixels& pixels) {
+    const auto device = Echelon::GraphicsAPI::GetDevice();
+    if (!device || pixels.Width == 0) return nullptr;
+    Echelon::TextureDesc desc;
+    desc.Width     = pixels.Width;
+    desc.Height    = pixels.Height;
+    desc.Format    = Echelon::TextureFormat::RGBA8_UNORM;
+    desc.Usage     = Echelon::TextureUsage::Sampled;
+    desc.DebugName = "Preview";
+    auto texture = device->CreateTexture(desc);
+    if (texture) texture->SetData(pixels.Rgba.data(), pixels.Rgba.size());
+    return texture;
+}
+
+/** @brief Where previews are kept between runs. */
+inline PreviewFiles UserPreviewFiles() {
+    const fs::path cache = Echelon::OS::GetUserCacheDir();
+    return PreviewFiles(cache.empty() ? cache : cache / "previews");
+}
+
 class ImageThumbnails {
 public:
     /** @brief Collect the finished picture, if any. Call once per frame. */
@@ -83,7 +115,7 @@ public:
         m_Cache.NextFrame();
         if (!m_Job.valid() || m_Job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         const ThumbnailPixels pixels = m_Job.get();
-        m_Cache.Put(m_JobFile, m_JobStamp, Upload(pixels));
+        m_Cache.Put(m_JobFile, m_JobStamp, UploadPreview(pixels));
     }
 
     /** @brief The thumbnail of a file that is on screen; null while it is made and when it can't be. */
@@ -93,26 +125,13 @@ public:
         if (wanted && !m_Job.valid()) {   // busy: it is asked for again next frame
             m_JobFile  = file;
             m_JobStamp = stamp;
-            m_Job = std::async(std::launch::async, [file] { return DecodeThumbnail(file); });
+            m_Job = std::async(std::launch::async, [file, files = m_Files] { return LoadOrDecodeThumbnail(file, files); });
         }
         return picture;
     }
 
 private:
-    static Echelon::Ref<Echelon::Texture> Upload(const ThumbnailPixels& pixels) {
-        const auto device = Echelon::GraphicsAPI::GetDevice();
-        if (!device || pixels.Width == 0) return nullptr;
-        Echelon::TextureDesc desc;
-        desc.Width     = pixels.Width;
-        desc.Height    = pixels.Height;
-        desc.Format    = Echelon::TextureFormat::RGBA8_UNORM;
-        desc.Usage     = Echelon::TextureUsage::Sampled;
-        desc.DebugName = "Thumbnail";
-        auto texture = device->CreateTexture(desc);
-        if (texture) texture->SetData(pixels.Rgba.data(), pixels.Rgba.size());
-        return texture;
-    }
-
+    PreviewFiles                 m_Files = UserPreviewFiles();
     PreviewCache                 m_Cache{ 256 };   // up to 100 KiB each
     std::future<ThumbnailPixels> m_Job;            // the one being decoded
     fs::path                     m_JobFile;

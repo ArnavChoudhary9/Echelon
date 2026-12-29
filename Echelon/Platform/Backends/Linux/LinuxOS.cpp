@@ -26,6 +26,12 @@ namespace Echelon::OS {
         return ec ? fs::path{} : base / "Echelon";
     }
 
+    fs::path GetUserCacheDir() {
+        if (const char* xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) return fs::path(xdg) / "Echelon";
+        if (const char* home = std::getenv("HOME"); home && *home) return fs::path(home) / ".cache" / "Echelon";
+        return {};
+    }
+
     bool Relaunch(const std::vector<std::string>& args) {
         // argv[0] = the real binary path (keeps ps / logs readable); exec via /proc/self/exe.
         std::error_code ec;

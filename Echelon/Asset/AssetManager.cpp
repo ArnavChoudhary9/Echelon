@@ -225,6 +225,11 @@ namespace Echelon {
         return ImportAsset(file);
     }
 
+    fs::path AssetManager::GetFilePath(const UUID& handle) const {
+        const AssetMetadata* meta = m_Registry.GetMetadata(handle);
+        return meta ? meta->FilePath : fs::path{};
+    }
+
     fs::path AssetManager::ResolveAssetFile(const fs::path& path) const {
         const std::string ext = ToLower(path.extension().string());
         if (m_ImportersByExt.find(ext) == m_ImportersByExt.end()) return {};

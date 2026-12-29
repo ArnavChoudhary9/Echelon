@@ -367,6 +367,8 @@ namespace Echelon {
 
             auto asset = CreateRef<ShaderAsset>();
             asset->SetDesc(std::move(desc));
+            for (SlangInt32 i = 0; i < module->getDependencyFileCount(); ++i)
+                asset->SourceFiles.emplace_back(module->getDependencyFilePath(i));
 
             ECHELON_LOG_INFO("[ShaderImporter] Compiled '{}' ({} stages, {} vtx inputs, {} UBOs, {} samplers).",
                              path, epCount, asset->GetReflection().VertexInputs.size(),

@@ -115,6 +115,9 @@ namespace Echelon {
             return std::dynamic_pointer_cast<T>(GetAsset(handle, forceReload));
         }
 
+        /** @brief The file of an asset; empty for built-ins and unknown handles. */
+        fs::path GetFilePath(const UUID& handle) const;
+
         Ref<Mesh> GetMesh(const UUID& handle);
         Ref<Mesh> GetMesh(const std::string& source);
 

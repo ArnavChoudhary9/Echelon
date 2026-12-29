@@ -12,6 +12,11 @@ namespace Echelon::OS {
         return {};
     }
 
+    fs::path GetUserCacheDir() {
+        ECHELON_LOG_WARN("[OS] GetUserCacheDir not implemented on MacOS");
+        return {};
+    }
+
     bool Relaunch(const std::vector<std::string>&) {
         ECHELON_LOG_ERROR("[OS] Relaunch not implemented on MacOS");
         return false;
