@@ -90,7 +90,7 @@ TEST_CASE("Themes: text is readable on everything it is drawn on") {
 
 // Only Linux lets a test move the user config folder (XDG_CONFIG_HOME).
 #ifdef ECHELON_PLATFORM_LINUX
-TEST_CASE("Themes: the choice is kept per user, and anything unusable means Classic") {
+TEST_CASE("Themes: the choice is kept per user, and anything unusable means the default") {
     struct Config {
         Config() {
             if (const char* old = std::getenv("XDG_CONFIG_HOME")) Previous = old;
@@ -105,15 +105,18 @@ TEST_CASE("Themes: the choice is kept per user, and anything unusable means Clas
     } config;
     REQUIRE(ThemeFile() == config.Dir.Path() / "Echelon/editor.yaml");
 
-    CHECK(LoadThemeChoice().Name == "Classic");   // nothing saved yet
+    CHECK(FindTheme(kDefaultTheme).Name == kDefaultTheme);
+    CHECK(LoadThemeChoice().Name == kDefaultTheme);   // nothing saved yet
+    SaveThemeChoice("Classic");
+    CHECK(LoadThemeChoice().Name == "Classic");       // a saved choice wins
     SaveThemeChoice(Themes().back().Name);
     CHECK(LoadThemeChoice().Name == Themes().back().Name);
     SaveThemeChoice("From a newer editor");
-    CHECK(LoadThemeChoice().Name == "Classic");
+    CHECK(LoadThemeChoice().Name == kDefaultTheme);
     for (const char* broken : { "Theme: [unclosed", "Theme: [a, list]", "just text", "- a\n- list", "" }) {
         CAPTURE(broken);
         config.Dir.Write("Echelon/editor.yaml", broken);
-        CHECK(LoadThemeChoice().Name == "Classic");
+        CHECK(LoadThemeChoice().Name == kDefaultTheme);
     }
 }
 #endif

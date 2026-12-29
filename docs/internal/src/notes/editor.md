@@ -34,6 +34,7 @@ have none of their own. A theme is one file in `Themes/` that registers itself, 
 deleting the file removes it. `EditorLayer::ApplyTheme` runs in `OnUpdate`: ImGui's
 style must not change while a frame is being built.
 
+- `kDefaultTheme` (Graphite) is used until the user picks one, and for an unknown saved name.
 - **Classic** is the original look, built on the style `ImGuiManager` sets. `Theme::Classic`
   switches its old icons and row layout.
 - Sizes are for a 100 % display and scaled *half way* to the display's scale.

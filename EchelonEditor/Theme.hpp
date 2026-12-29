@@ -5,7 +5,7 @@
  * @brief The editor's look in one place: ImGui's style plus the colours and sizes the panels use.
  *
  * Each theme is one file in Themes/, listed under View > Theme; deleting the file removes the theme.
- * Classic is the original look and the default. The choice is kept per user, in editor.yaml.
+ * Classic is the original look, kDefaultTheme what a new user gets. The choice is kept per user, in editor.yaml.
  */
 
 #include "Echelon/Core/FileUtils.hpp"
@@ -162,11 +162,15 @@ inline fs::path ThemeFile() {
     return dir.empty() ? fs::path{} : dir / "editor.yaml";
 }
 
-/** @brief The theme of that name; Classic if there is none, e.g. when a newer editor saved it. */
+/** @brief Used until the user picks one; Classic if its file was removed. */
+inline constexpr const char* kDefaultTheme = "Graphite";
+
+/** @brief The theme of that name; the default if there is none, e.g. when a newer editor saved it. */
 inline const ThemeEntry& FindTheme(const std::string& name) {
     const auto& all = Themes();
     const auto it = std::find_if(all.begin(), all.end(), [&](const ThemeEntry& t) { return t.Name == name; });
-    return it == all.end() ? all.front() : *it;
+    if (it != all.end()) return *it;
+    return name == kDefaultTheme ? all.front() : FindTheme(kDefaultTheme);
 }
 
 inline const ThemeEntry& LoadThemeChoice() {
