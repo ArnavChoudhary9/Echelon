@@ -128,7 +128,8 @@ private:
 
     // ---- Breadcrumb ----------------------------------------------------
     void DrawBreadcrumb() {
-        if (ImGui::SmallButton(m_RootPath.filename().string().c_str()))
+        const fs::path name = m_RootPath.has_filename() ? m_RootPath.filename() : m_RootPath;   // "/" has none
+        if (ImGui::SmallButton((name.string() + "##root").c_str()))
             NavigateTo(m_RootPath);
 
         fs::path rel;

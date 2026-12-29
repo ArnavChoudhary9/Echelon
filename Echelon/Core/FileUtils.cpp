@@ -5,6 +5,12 @@
 #include <iterator>
 #include <string>
 
+#ifdef _WIN32
+    #include <io.h>
+#else
+    #include <unistd.h>
+#endif
+
 namespace Echelon {
 
     fs::path FollowSymlinks(fs::path path) {
@@ -15,6 +21,19 @@ namespace Echelon {
             path = path.parent_path() / target;   // an absolute target replaces the whole path
         }
         return path;
+    }
+
+    bool IsInside(const fs::path& path, const fs::path& directory) {
+        if (directory.empty()) return false;
+        return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
+    }
+
+    bool IsWritable(const fs::path& path) {
+#ifdef _WIN32
+        return ::_waccess(path.c_str(), 2) == 0;
+#else
+        return ::access(path.c_str(), W_OK) == 0;   // the permission bits don't show a read-only mount
+#endif
     }
 
     bool WriteFileAtomic(const fs::path& path, std::string_view text) {
@@ -50,6 +69,12 @@ namespace Echelon {
         }
         fs::remove(temp, ec);
         return false;
+    }
+
+    bool CopyWritable(const fs::path& from, const fs::path& to, std::error_code& ec) {
+        if (!fs::copy_file(from, to, ec)) return false;
+        fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);
+        return !ec;
     }
 
     static bool SameContent(const fs::path& a, const fs::path& b) {

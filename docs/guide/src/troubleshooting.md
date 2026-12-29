@@ -1,13 +1,13 @@
 # Troubleshooting
 
-Always check the [Console](editor/console.md) first, or `ECHELON.log` next to
-the executable if the editor doesn't open.
+Always check the [Console](editor/console.md) first, or
+`~/.local/state/Echelon/ECHELON.log` if the editor doesn't open.
 
 ### The viewport is tiny or missing
 
 The default layout needs a window of about 1920×1080 or larger, the size the
 editor opens at. On a smaller screen, maximize the editor window, drag
-the panel splitters, or delete `imgui.ini` next to the executable to reset the
+the panel splitters, or delete `~/.config/Echelon/imgui.ini` to reset the
 layout.
 
 ### The viewport says "No renderer loaded"

@@ -4,16 +4,30 @@
 #include "Application.hpp"
 #include "Echelon/Platform/OS.hpp"
 
+#include <cstdlib>
 #include <exception>
 #include <iostream>
+#include <string_view>
+
+// The trace grows with every frame, so a Release build records only on request (compiled out in Dist).
+static void BeginProfile([[maybe_unused]] const char* name, [[maybe_unused]] const char* file) {
+#ifndef ECHELON_DEBUG
+    const char* wanted = std::getenv("ECHELON_PROFILE");
+    if (!wanted || *wanted == '\0' || std::string_view(wanted) == "0") return;
+#endif
+    ECHELON_PROFILE_BEGIN_SESSION(name, Echelon::OS::GetUserStateDir() / file);
+}
 
 int main(int argc, char** argv) {
+    Echelon::ApplicationCommandLineArgs args(argc, argv);
+    if (Echelon::CheckCommandLine)
+        if (const auto exitCode = Echelon::CheckCommandLine(args)) return *exitCode;
+
     // ------ Startup ------ //
-    ECHELON_PROFILE_BEGIN_SESSION("Startup", "profile_startup.json");
+    BeginProfile("Startup", "profile_startup.json");
     INIT_ECHELON_LOGGER()
 
     ECHELON_LOG_TRACE("Creating Application . . .");
-    Echelon::ApplicationCommandLineArgs args(argc, argv);
     Echelon::Scope<Echelon::Application> app;
     try {
         ECHELON_PROFILE_SCOPE("CreateApplication");
@@ -26,7 +40,7 @@ int main(int argc, char** argv) {
     ECHELON_PROFILE_END_SESSION(); // End startup profiling session
 
     // ------ Runtime ------ //
-    ECHELON_PROFILE_BEGIN_SESSION("Runtime", "profile_runtime.json");
+    BeginProfile("Runtime", "profile_runtime.json");
     ECHELON_LOG_TRACE("Running Application . . .");
     app->Run();
     ECHELON_PROFILE_END_SESSION(); // End runtime profiling session
@@ -36,7 +50,7 @@ int main(int argc, char** argv) {
     const std::vector<std::string> relaunchArgs = app->GetRelaunchArgs();
 
     // ------ Shutdown ------ //
-    ECHELON_PROFILE_BEGIN_SESSION("Shutdown", "profile_shutdown.json");
+    BeginProfile("Shutdown", "profile_shutdown.json");
     ECHELON_LOG_TRACE("Deleting Application . . .");
     app.reset();
     ECHELON_PROFILE_END_SESSION(); // End shutdown profiling session
