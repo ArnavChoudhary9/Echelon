@@ -4,6 +4,19 @@ A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, C
 
 **Platform: Linux only** (x86-64), with a GPU and driver that support **OpenGL 4.6**. Windows and macOS do not work yet.
 
+![The Echelon editor](docs/guide/src/images/editor-overview.png)
+
+## Features
+
+- **Editor:** docking panels, scene hierarchy, inspector, content browser with image and material previews,
+  viewport picking, play mode, console, project manager, five themes (*View > Theme*).
+- **Renderers are plugins:** Ray (PBR, shadows, image-based lighting, bloom), Toon and Compute are included, and
+  each project remembers its own (*File > Renderer*).
+- **Assets:** OBJ models, images, Slang shaders, materials and data-driven render pipelines, with hot reload.
+- **Safe saves:** saves are atomic, and after a crash the editor offers to restore your unsaved work.
+
+Echelon is early: there is no gameplay runtime yet, and file formats may still change.
+
 ## Download and run
 
 Download `Echelon-<version>-x86_64.AppImage` from the [releases page](https://github.com/ArnavChoudhary9/Echelon/releases), then:
@@ -16,6 +29,10 @@ chmod +x Echelon-*-x86_64.AppImage
 It is one file, nothing is installed, and FUSE libraries are not needed. It runs on distributions with glibc 2.34
 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and later). If it can't mount itself (in a container, for
 example), start it with `--appimage-extract-and-run`.
+
+With no arguments it opens your most recent project, or your own copy of the sample project in
+`~/.local/share/Echelon/DefaultProject`. Pass a folder to open a project there, or to create one. See
+[Launching the Editor](docs/guide/src/getting-started/launching.md).
 
 ## Architecture
 
@@ -120,6 +137,11 @@ scripts/build.sh --release
 `scripts/package.sh` (needs `podman`) compiles Release in a container with an old glibc and writes
 `dist/Echelon-<version>-x86_64.AppImage`. It packages the current commit, so commit your changes first.
 
+## Tests
+
+After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests` as a normal user (a few permission tests
+cannot work as root). GPU tests are skipped unless `ECHELON_GPU_TESTS=1` is set; they need a display.
+
 ## Output layout
 
 After a successful build the binaries land under `bin/`:
@@ -181,8 +203,3 @@ Echelon/
 Copyright (C) 2025 Arnav Choudhary. Echelon is free software under the GNU Affero General Public License,
 version 3: see [LICENSE](LICENSE). Third-party work keeps its own licences: see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## Tests
-
-After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests` as a normal user (a few permission tests
-cannot work as root). GPU tests are skipped unless `ECHELON_GPU_TESTS=1` is set; they need a display.
