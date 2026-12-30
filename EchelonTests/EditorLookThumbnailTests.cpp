@@ -48,6 +48,18 @@ TEST_CASE("Thumbnails: broken, missing and oversized files give nothing") {
     dir.Write("huge.ppm", "P6 30000 30000 255\n");   // refused by its header, before any memory is taken
     CHECK(Decode(dir.Path() / "huge.ppm").Width == 0);
 
+    // Whole files, so only the limit can refuse them. 13, 20 and 20 bytes per pixel, 256 MiB in all.
+    const auto flat = [&](const char* name, const std::string& header, size_t bytes) {
+        fs::resize_file(dir.Write(name, header), header.size() + bytes);   // sparse
+        return Decode(dir.Path() / name).Width;
+    };
+    CHECK(flat("large.pgm", "P5 4600 4600 255\n", 4600 * 4600) == 0);
+    CHECK(flat("fits.pgm", "P5 4000 4000 255\n", 4000 * 4000) == kThumbnailSide);
+    CHECK(flat("deep.pgm", "P5 4000 4000 65535\n", 4000 * 4000 * 2) == 0);
+    CHECK(flat("light.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4000 +X 4000\n", 4000 * 4000 * 4) == 0);
+    CHECK(flat("small.hdr", "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4 +X 4\n", 64) == 4);
+    CHECK(flat("empty.gif", std::string("GIF89a\x40\x1f\x40\x1f\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x40\x1f\x40\x1f\0\2\2D\1\0;", 35), 0) == 0);
+
     dir.Write("heavy.ppm", "P6 1 1 255\nabc");
     fs::resize_file(dir.Path() / "heavy.ppm", kMaxThumbnailFile + 1);
     CHECK(Decode(dir.Path() / "heavy.ppm").Width == 0);

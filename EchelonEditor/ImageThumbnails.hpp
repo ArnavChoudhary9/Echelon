@@ -26,8 +26,8 @@
 #include <memory>
 #include <vector>
 
-inline constexpr uintmax_t kMaxThumbnailFile = uintmax_t(64) << 20;
-inline constexpr int64_t   kMaxThumbnailArea = int64_t(8192) * 8192;   // 256 MiB decoded
+inline constexpr uintmax_t kMaxThumbnailFile   = uintmax_t(64) << 20;
+inline constexpr int64_t   kMaxThumbnailDecode = int64_t(256) << 20;   // memory stb_image takes for it, about
 
 /** @brief Decode an image and shrink it to fit maxSide, keeping its aspect. Worker threads only: it
  *         sets stb's per-thread flip flag, which would override the texture importer's on this thread. */
@@ -37,7 +37,10 @@ inline ThumbnailPixels DecodeThumbnail(const fs::path& file, uint32_t maxSide = 
     if (!fs::is_regular_file(file, ec) || fs::file_size(file, ec) > kMaxThumbnailFile) return {};
 
     int w = 0, h = 0, channels = 0;
-    if (!stbi_info(name.c_str(), &w, &h, &channels) || w <= 0 || h <= 0 || int64_t(w) * h > kMaxThumbnailArea) return {};
+    if (!stbi_info(name.c_str(), &w, &h, &channels) || w <= 0 || h <= 0) return {};
+    // Per pixel at the worst: a progressive JPEG's coefficients, planes and result; 16-bit or float buffers and the result.
+    const int64_t perPixel = stbi_is_hdr(name.c_str()) || stbi_is_16_bit(name.c_str()) ? 20 : 13;
+    if (int64_t(w) * h > kMaxThumbnailDecode / perPixel) return {};
 
     stbi_set_flip_vertically_on_load_thread(0);
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> source(
