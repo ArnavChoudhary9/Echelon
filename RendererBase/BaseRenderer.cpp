@@ -820,6 +820,7 @@ namespace Echelon {
         // wins), so bind pipeline/system + material set as they change along the sorted list.
         Pipeline*      lastPipe = nullptr;
         DescriptorSet* lastSet  = nullptr;
+        m_DrawingTransparent = true;
         for (const auto& td : m_RenderGraph.GetTransparentDraws()) {
             const auto& pipeline = td.PipelineRef ? td.PipelineRef : GetErrorPipeline();
             if (!pipeline) continue;
@@ -838,6 +839,7 @@ namespace Echelon {
             m_CurrentObjectId = td.EntityID;
             DrawMesh(td.VertexBuffer, td.IndexBuffer, td.VertexCount, td.IndexCount, td.Transform);
         }
+        m_DrawingTransparent = false;
     }
 
     // The shader may read g_Object.ObjectId, which is set per draw.
@@ -988,7 +990,7 @@ namespace Echelon {
         ObjectConstantsCPU oc;
         oc.Model        = transform;
         oc.NormalMatrix = glm::mat4(glm::inverseTranspose(glm::mat3(transform)));
-        oc.ObjectId     = glm::uvec4(m_CurrentObjectId, 0u, 0u, 0u);
+        oc.ObjectId     = glm::uvec4(m_CurrentObjectId, m_DrawingTransparent ? 1u : 0u, 0u, 0u);
         if (m_ObjectUBO) m_ObjectUBO->SetData(&oc, sizeof(oc));
 
         m_CommandBuffer->BindVertexBuffer(vertexBuffer);

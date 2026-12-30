@@ -25,7 +25,7 @@ namespace Echelon {
     struct ObjectConstantsCPU {
         glm::mat4  Model{ 1.0f };
         glm::mat4  NormalMatrix{ 1.0f };
-        glm::uvec4 ObjectId{ 0u };   // x = per-object id (renderer-assigned, e.g. entity id); yzw reserved
+        glm::uvec4 ObjectId{ 0u };   // x = per-object id (renderer-assigned, e.g. entity id); y = blended; zw reserved
     };
 
     // ---- Lighting scaffold: CPU mirror of Base.slang's g_Lights (std140). ----

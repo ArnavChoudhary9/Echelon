@@ -181,6 +181,7 @@ namespace Echelon {
 
         // Per-object id written into g_Object.ObjectId for the current draw (generic per-object metadata).
         uint32_t         m_CurrentObjectId = 0;
+        bool             m_DrawingTransparent = false;   ///< g_Object.ObjectId.y
 
         // One system descriptor set per shader — g_Frame/g_Object bindings are
         // assigned per-shader, so a shared set would leave stale bindings that could

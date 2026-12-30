@@ -94,7 +94,9 @@ float3 ApplyNormalMap(float3 N, float3 worldPos, float2 uv, float3 mapN)
     float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
     float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
 
-    float invmax = rsqrt(max(dot(T, T), dot(B, B)));
+    float len2 = max(dot(T, T), dot(B, B));
+    if (!(len2 > 0.0)) return N;   // no UVs: no tangent frame, and rsqrt(0) would make NaN pixels
+    float invmax = rsqrt(len2);
     return normalize(T * (mapN.x * invmax) + B * (mapN.y * invmax) + N * mapN.z);
 }
 
@@ -237,5 +239,7 @@ float4 fragmentMain(VertexOutput fin) : SV_Target
     if (g_Shadows.MapParams.w > 0.5)
         color = pow(saturate(color), float3(1.0 / 2.2));
 
-    return float4(color, g_Material.BaseColor.a);
+    // An opaque material must write alpha 1, or the editor shows the UI behind it through the object.
+    float alpha = g_Object.ObjectId.y != 0 ? g_Material.BaseColor.a : 1.0;
+    return float4(color, alpha);
 }
