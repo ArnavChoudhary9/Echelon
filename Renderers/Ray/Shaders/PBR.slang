@@ -232,5 +232,6 @@ float4 fragmentMain(VertexOutput fin) : SV_Target
         emissive *= u_Emissive.Sample(fin.TexCoord).rgb;
 
     float3 color = ambient + Lo + emissive;
+
     return float4(color, g_Material.BaseColor.a);
 }
