@@ -242,11 +242,7 @@ namespace Echelon {
             for (const auto& inst : group.Instances)
                 for (const auto& batch : inst.Batches)
                     for (const auto& t : batch.Transforms) {
-                        const glm::vec3 p = glm::vec3(t[3]);
-                        const float r = 0.87f * glm::max(glm::length(glm::vec3(t[0])),
-                                              glm::max(glm::length(glm::vec3(t[1])), glm::length(glm::vec3(t[2]))));
-                        bmin = glm::min(bmin, p - glm::vec3(r));
-                        bmax = glm::max(bmax, p + glm::vec3(r));
+                        ExtendBounds(bmin, bmax, t, batch.BoundsMin, batch.BoundsMax);
                         hasGeo = true;
                     }
         const glm::vec3 center = hasGeo ? (bmin + bmax) * 0.5f : glm::vec3(0.0f);

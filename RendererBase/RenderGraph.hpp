@@ -58,6 +58,7 @@ namespace Echelon {
         uint32_t     VertexCount  = 0;
         uint32_t     IndexCount   = 0;
         glm::mat4    Transform    = glm::mat4(1.0f);
+        glm::vec3    BoundsMin{ 0.0f }, BoundsMax{ 0.0f };   ///< of the mesh, in mesh space
 
         // Material: the resolved pipeline + this instance's parameter/texture set.
         // MaterialSet may be null (default pipeline / no material params).
@@ -75,6 +76,7 @@ namespace Echelon {
         Ref<Buffer>  IndexBuffer;
         uint32_t     VertexCount  = 0;
         uint32_t     IndexCount   = 0;
+        glm::vec3    BoundsMin{ 0.0f }, BoundsMax{ 0.0f };   ///< of the mesh, in mesh space
 
         // Per-instance data (parallel arrays: one entry per draw in this batch).
         std::vector<glm::mat4> Transforms;
@@ -131,6 +133,17 @@ namespace Echelon {
         const glm::vec3 d    = centroid - cameraPos;
         const float     dist = glm::dot(d, d);
         return std::isnan(dist) ? std::numeric_limits<float>::infinity() : dist;
+    }
+
+    /** @brief Grow [min, max] to hold a mesh-space box placed by `transform` (rotation, scale and offset). */
+    inline void ExtendBounds(glm::vec3& min, glm::vec3& max, const glm::mat4& transform,
+                             const glm::vec3& boxMin, const glm::vec3& boxMax) {
+        const glm::vec3 center = glm::vec3(transform * glm::vec4((boxMin + boxMax) * 0.5f, 1.0f));
+        const glm::vec3 half   = (boxMax - boxMin) * 0.5f;
+        const glm::vec3 reach  = glm::abs(glm::vec3(transform[0])) * half.x + glm::abs(glm::vec3(transform[1])) * half.y
+                               + glm::abs(glm::vec3(transform[2])) * half.z;
+        min = glm::min(min, center - reach);
+        max = glm::max(max, center + reach);
     }
 
     // ================================================================

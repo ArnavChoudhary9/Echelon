@@ -38,6 +38,12 @@ public:
         m_VertexCount = static_cast<uint32_t>(m_Vertices.size());
         m_IndexCount  = static_cast<uint32_t>(m_Indices.size());
 
+        m_BoundsMin = m_BoundsMax = m_Vertices.empty() ? glm::vec3(0.0f) : m_Vertices.front().Position;
+        for (const MeshVertex& v : m_Vertices) {
+            m_BoundsMin = glm::min(m_BoundsMin, v.Position);
+            m_BoundsMax = glm::max(m_BoundsMax, v.Position);
+        }
+
         m_VertexBufferDesc = {};
         m_VertexBufferDesc.Size      = m_Vertices.size() * sizeof(MeshVertex);
         m_VertexBufferDesc.Usage     = BufferUsage::VertexBuffer;
@@ -89,6 +95,9 @@ public:
     uint32_t GetIndexCount()  const { return m_IndexCount; }
     const std::vector<MeshVertex>& GetVertices() const { return m_Vertices; }
     const std::vector<uint32_t>&   GetIndices()  const { return m_Indices; }
+    /** @brief Corners of the box around the vertices, in mesh space. */
+    const glm::vec3& GetBoundsMin() const { return m_BoundsMin; }
+    const glm::vec3& GetBoundsMax() const { return m_BoundsMax; }
     const BufferDesc& GetVertexBufferDesc() const { return m_VertexBufferDesc; }
     const BufferDesc& GetIndexBufferDesc()  const { return m_IndexBufferDesc; }
 
@@ -100,6 +109,8 @@ private:
     Ref<Buffer> m_IndexBuffer  = nullptr;
     uint32_t    m_VertexCount  = 0;
     uint32_t    m_IndexCount   = 0;
+    glm::vec3   m_BoundsMin{ 0.0f };
+    glm::vec3   m_BoundsMax{ 0.0f };
     BufferDesc  m_VertexBufferDesc;
     BufferDesc  m_IndexBufferDesc;
 };
