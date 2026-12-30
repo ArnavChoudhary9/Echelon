@@ -158,8 +158,11 @@ namespace Echelon {
 
         SetDrawBuffers(static_cast<uint32_t>(m_ColorAttachments.size()));
 
-        GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        if (status != GL_FRAMEBUFFER_COMPLETE)
+        // A depth-only MSAA pass has nothing to resolve, so its resolve target is empty and never used.
+        const bool unused = msaa && m_ColorAttachments.empty();
+        GLenum status = unused ? GL_FRAMEBUFFER_COMPLETE : glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        m_Complete = status == GL_FRAMEBUFFER_COMPLETE;
+        if (!m_Complete)
             ECHELON_LOG_ERROR("OpenGL {} framebuffer incomplete: 0x{:X}",
                               msaa ? "resolve" : "single-sample", status);
 
@@ -201,8 +204,10 @@ namespace Echelon {
         SetDrawBuffers(static_cast<uint32_t>(m_ColorAttachments.size()));
 
         status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-        if (status != GL_FRAMEBUFFER_COMPLETE)
+        if (status != GL_FRAMEBUFFER_COMPLETE) {
+            m_Complete = false;
             ECHELON_LOG_ERROR("OpenGL MSAA framebuffer incomplete: 0x{:X}", status);
+        }
 
         glBindRenderbuffer(GL_RENDERBUFFER, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);

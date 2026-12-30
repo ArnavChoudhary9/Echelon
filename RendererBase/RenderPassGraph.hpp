@@ -79,8 +79,9 @@ namespace Echelon {
          *
          * Call before Execute(); cheap when nothing changed. Until the first call the graph is
          * compiled at 1x1 and passes that write `$backbuffer` are skipped.
+         * @return False if the driver refused a framebuffer for it: compile another description.
          */
-        void SetOutput(const Ref<Texture>& output);
+        bool SetOutput(const Ref<Texture>& output);
 
         /** @brief Register the work performed by a specific pass, keyed by pass name. */
         void SetExecuteCallback(const std::string& passName, ExecuteFn fn);

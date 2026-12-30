@@ -84,6 +84,7 @@ namespace {
     class FakeDevice : public Device {
     public:
         std::vector<FramebufferDesc> Framebuffers;
+        bool RefuseFramebuffers = false;
 
         Ref<Buffer>              CreateBuffer(const BufferDesc&) override { return nullptr; }
         Ref<Texture>             CreateTexture(const TextureDesc&) override { return nullptr; }
@@ -94,7 +95,7 @@ namespace {
         Ref<RenderPass>          CreateRenderPass(const RenderPassDesc&) override { return CreateRef<FakeRenderPass>(); }
         Ref<Framebuffer>         CreateFramebuffer(const FramebufferDesc& d) override {
             Framebuffers.push_back(d);
-            return CreateRef<FakeFramebuffer>(d);
+            return RefuseFramebuffers ? nullptr : CreateRef<FakeFramebuffer>(d);
         }
         Ref<CommandBuffer>       CreateCommandBuffer() override { return nullptr; }
         Ref<Swapchain>           CreateSwapchain(const SwapchainDesc&) override { return nullptr; }
@@ -198,6 +199,21 @@ TEST_CASE("RenderPassGraph: $backbuffer is the given output, only where a pass n
     REQUIRE(graph.CompileFrom(d, device));
     REQUIRE(device->Framebuffers.size() == 2);
     CHECK(device->Framebuffers[1].ColorAttachments[1].ExistingTexture == second);
+}
+
+TEST_CASE("RenderPassGraph: an output the driver refuses is reported to the caller") {
+    RenderPipelineDesc d;
+    d.Passes.push_back(Pass("forward", kBackbufferResource));
+    RenderPassGraph graph;
+    auto device = CreateRef<FakeDevice>();
+    REQUIRE(graph.CompileFrom(d, device));   // no framebuffer yet, so nothing to refuse
+
+    device->RefuseFramebuffers = true;
+    CHECK_FALSE(graph.SetOutput(CreateRef<FakeTexture>(8, 8)));
+    CHECK_FALSE(graph.CompileFrom(d, device));
+    device->RefuseFramebuffers = false;
+    CHECK(graph.CompileFrom(d, device));
+    CHECK(graph.SetOutput(CreateRef<FakeTexture>(16, 8)));
 }
 
 TEST_CASE("RenderPassGraph: later $backbuffer passes") {

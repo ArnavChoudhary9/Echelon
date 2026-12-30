@@ -27,7 +27,8 @@ there and it appears in the dialog; its leading `#` comment lines become the
 description.
 
 A pipeline with **no passes** is valid and draws nothing (black). Only a
-*missing* file, or one that fails to parse or compile, falls back to Basic. So
+*missing* file, or one that fails to parse or compile, falls back to Basic; the
+console says why. A mistyped `format:`, `size:`, `type:`, `load:` or `store:` counts as failing to parse. So
 does one that names a shader file that doesn't exist, such as a pipeline written
 for another renderer; the console says which, and your file is left as it is. A
 shader that exists but doesn't compile is not replaced: its pass draws nothing.

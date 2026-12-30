@@ -3,6 +3,11 @@
 Always check the [Console](editor/console.md) first, or `ECHELON.log` next to
 the executable if the editor doesn't open.
 
+### The editor exits with "OpenGL 4.6 is needed"
+
+The driver offers an older version, which the message names. Update the graphics
+driver, or start the editor on a GPU that supports OpenGL 4.6.
+
 ### The viewport is tiny or missing
 
 The default layout needs a window of about 1920×1080 or larger, the size the
