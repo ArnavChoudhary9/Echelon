@@ -2,7 +2,8 @@
 // Shaders/ folder, referenced as `shader:PBR.slang`). Physically based metallic-roughness
 // shading: Cook-Torrance direct lighting over g_Lights (with range attenuation + spot
 // cones + per-type shadow maps) and image-based ambient (irradiance + prefiltered
-// specular + BRDF LUT). Outputs LINEAR HDR — the pipeline tonemaps at the end.
+// specular + BRDF LUT). Outputs LINEAR HDR for the pipeline to tonemap; sRGB-encodes
+// itself only when the forward pass writes straight to $backbuffer.
 //
 // Texture slots (all optional; a Use* flag gates each so the white fallback the material
 // system binds for an absent map is never misinterpreted):
@@ -232,6 +233,9 @@ float4 fragmentMain(VertexOutput fin) : SV_Target
         emissive *= u_Emissive.Sample(fin.TexCoord).rgb;
 
     float3 color = ambient + Lo + emissive;
+    // No later pass to encode for the screen (Basic pipeline): do it here, as Tonemap.slang does.
+    if (g_Shadows.MapParams.w > 0.5)
+        color = pow(saturate(color), float3(1.0 / 2.2));
 
     return float4(color, g_Material.BaseColor.a);
 }

@@ -77,6 +77,9 @@ namespace Echelon {
         };
         std::vector<SceneLight> m_SceneLights;
 
+        /** @brief Whether scene shaders write straight to the screen, so must encode sRGB themselves. */
+        bool SceneDrawsToOutput() const { return m_PassGraph.DrawsToOutput("forward"); }
+
         Ref<Device>              m_Device;           ///< the engine's
         Ref<CommandBuffer>       m_CommandBuffer;
         Ref<Sampler>             m_LinearSampler;    ///< clamp+linear sampler for sampling attachments

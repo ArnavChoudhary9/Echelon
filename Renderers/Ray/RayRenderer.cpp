@@ -329,7 +329,8 @@ namespace Echelon {
 
         sc.MapParams = glm::vec4(1.0f / static_cast<float>(m_ShadowRes),
                                  1.0f / static_cast<float>(m_ShadowRes),
-                                 1.0f / static_cast<float>(m_PointShadowRes), 0.0f);
+                                 1.0f / static_cast<float>(m_PointShadowRes),
+                                 SceneDrawsToOutput() ? 1.0f : 0.0f);   // set each frame: previews swap the graph
         if (m_ShadowUBO) m_ShadowUBO->SetData(&sc, sizeof(sc));
     }
 
