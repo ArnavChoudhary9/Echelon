@@ -22,6 +22,7 @@
 #ifdef ECHELON_PLATFORM_LINUX
     #include <csignal>
     #include <sys/resource.h>
+    #include <unistd.h>
 #endif
 
 using namespace Echelon;
@@ -354,6 +355,7 @@ TEST_CASE_FIXTURE(Fixture, "SaveSafety: a path below an ordinary file gives no p
 
 #ifndef ECHELON_PLATFORM_WINDOWS
 TEST_CASE_FIXTURE(Fixture, "SaveSafety: a read-only project loads without its missing folders") {
+    if (geteuid() == 0) return;   // root ignores the mode
     Write("Scenes/Main.ehscene", kValid);
     Write("Scenes/Main.ehscene.meta", "Handle: 6ba7b811-9dad-11d1-80b4-00c04fd430c8\nType: Scene\n");
     std::string text = "Project:\n  Name: Game\n  StartScene: Main.ehscene\n";

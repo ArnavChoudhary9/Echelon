@@ -184,4 +184,5 @@ version 3: see [LICENSE](LICENSE). Third-party work keeps its own licences: see
 
 ## Tests
 
-After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests`.
+After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests` as a normal user (a few permission tests
+cannot work as root). GPU tests are skipped unless `ECHELON_GPU_TESTS=1` is set; they need a display.
