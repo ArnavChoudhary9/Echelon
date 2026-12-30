@@ -27,7 +27,8 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
-#include "MaterialSavePath.hpp"
+#include "MaterialEdits.hpp"
+#include "Theme.hpp"
 
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Asset/Material/Material.hpp"
@@ -40,6 +41,7 @@
 #include <entt/entt.hpp>
 #include <cstring>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -71,6 +73,9 @@ protected:
         Entity entity{ sel, CreateWeakRef(scene) };
         DrawComponents(entity);
     }
+
+public:
+    static inline ImFont* m_BoldFont = nullptr;   ///< component names, except in Classic; set by the EditorLayer
 
 private:
     // ==================================================================
@@ -175,6 +180,21 @@ private:
             if (!mat) return;
             Echelon::Ref<Echelon::MaterialTemplate> tmpl = mat->GetTemplate();
 
+            // The built-in default exists only in memory, so an edit could never be saved.
+            const bool builtIn = mat->Handle == Echelon::AssetManager::Get().GetHandle("DefaultMaterial");
+            if (builtIn) ImGui::TextDisabled("Built-in, read-only. Use + New for your own.");
+
+            // Whatever changed it below, notice it on every way out of this block.
+            const bool playing = m_Ctx->IsPlaying;
+            const auto beforePlay = playing ? MaterialEdits::Copy(mat) : nullptr;
+            const uint64_t version = mat->Version;
+            ImGui::BeginDisabled(builtIn);
+            const std::shared_ptr<void> done(nullptr, [&](void*) {
+                ImGui::EndDisabled();
+                if (mat->Version != version)
+                    m_Ctx->Materials.Edited(mat, c.MaterialHandle, c.MaterialSource, beforePlay);
+            });
+
             // Template (BRDF) name — read-only; change the template by editing the .ehmaterial.
             ImGui::Spacing();
             ImGui::TextDisabled("Template");
@@ -193,9 +213,9 @@ private:
                 return;
             }
 
-            constexpr ImGuiTableFlags kTF =
-                ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerV;
-            const float kLabelW = ImGui::GetFontSize() * 6.0f;
+            const ImGuiTableFlags kTF = ImGuiTableFlags_SizingFixedFit |
+                (g_Theme.Classic ? ImGuiTableFlags_BordersInnerV : ImGuiTableFlags_None);
+            const float kLabelW = g_Theme.ParamWidth;
 
             // Reflection/schema-driven: iterate the TEMPLATE's parameter schema, editing the
             // shared instance's values directly (affects every object using this material).
@@ -228,15 +248,17 @@ private:
                                     src.compare(src.size() - 11, 11, ".ehmaterial") == 0;
             if (fileBacked) {
                 ImGui::Spacing();
+                ImGui::BeginDisabled(playing);   // Stop takes Play's changes back
                 if (ImGui::Button("Save Material")) {
-                    const fs::path path = MaterialSavePath(c.MaterialHandle, src);
-                    if (path.empty() || !Echelon::SaveMaterial(mat, path)) {
-                        Console::Print(LogLevel::Error, path.empty()
-                            ? "The material was not saved: its file is not in the project's Assets folder."
-                            : "The material was not saved. Couldn't write " + path.string());
+                    const bool wasUnsaved = mat->Unsaved;
+                    std::string error;
+                    if (!MaterialEdits::Save(m_Ctx->Materials.Edited(mat, c.MaterialHandle, src), error)) {
+                        mat->Unsaved = wasUnsaved;
+                        Console::Print(LogLevel::Error, error);
                         PublishEvent(ShowConsoleEvent{});
                     }
                 }
+                ImGui::EndDisabled();
             }
         });
     }
@@ -277,39 +299,47 @@ private:
      *        Clicking an axis letter resets that component to @p resetValue.
      */
     static void DrawVec3Control(const std::string& label, glm::vec3& values,
-                                float resetValue = 0.0f, float columnWidth = 90.0f) {
+                                float resetValue = 0.0f) {
         ImGui::PushID(label.c_str());
 
-        ImGui::Columns(2);
-        ImGui::SetColumnWidth(0, columnWidth);
+        const float left = ImGui::GetCursorPosX();
+        if (g_Theme.Classic) {
+            ImGui::Columns(2);
+            ImGui::SetColumnWidth(0, g_Theme.LabelWidth);
+        }
+        AlignLabel();
         ImGui::TextUnformatted(label.c_str());
-        ImGui::NextColumn();
-
-        ImGui::PushMultiItemsWidths(3, ImGui::CalcItemWidth());
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        if (g_Theme.Classic) ImGui::NextColumn();
+        else ImGui::SameLine(left + g_Theme.LabelWidth + ImGui::GetStyle().CellPadding.x * 2.0f);   // as in the tables
 
         const float  lineHeight = ImGui::GetFontSize() + ImGui::GetStyle().FramePadding.y * 2.0f;
-        const ImVec2 buttonSize(lineHeight + 3.0f, lineHeight);
+        const ImVec2 buttonSize(g_Theme.Classic ? lineHeight + 3.0f : ImGui::GetFontSize(), lineHeight);
+        const float  gap = g_Theme.AxisGap;   // after each button; twice that after each field
 
-        AxisButton("X", ImVec4(0.80f, 0.15f, 0.20f, 1.0f), buttonSize, values.x, resetValue);
-        ImGui::SameLine();
+        ImGui::PushMultiItemsWidths(3, g_Theme.Classic ? ImGui::CalcItemWidth()
+            : std::max(ImGui::GetContentRegionAvail().x - (buttonSize.x + gap) * 3.0f - gap * 4.0f
+                       + ImGui::GetStyle().ItemInnerSpacing.x * 2.0f, 3.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, g_Theme.Classic ? 0.0f : ImGui::GetStyle().ItemSpacing.y));
+
+        AxisButton("X", g_Theme.Axis[0], buttonSize, values.x, resetValue);
+        ImGui::SameLine(0.0f, gap);
         ImGui::DragFloat("##X", &values.x, 0.1f, 0.0f, 0.0f, "%.2f");
         ImGui::PopItemWidth();
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, gap * 2.0f);
 
-        AxisButton("Y", ImVec4(0.20f, 0.65f, 0.25f, 1.0f), buttonSize, values.y, resetValue);
-        ImGui::SameLine();
+        AxisButton("Y", g_Theme.Axis[1], buttonSize, values.y, resetValue);
+        ImGui::SameLine(0.0f, gap);
         ImGui::DragFloat("##Y", &values.y, 0.1f, 0.0f, 0.0f, "%.2f");
         ImGui::PopItemWidth();
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, gap * 2.0f);
 
-        AxisButton("Z", ImVec4(0.15f, 0.30f, 0.80f, 1.0f), buttonSize, values.z, resetValue);
-        ImGui::SameLine();
+        AxisButton("Z", g_Theme.Axis[2], buttonSize, values.z, resetValue);
+        ImGui::SameLine(0.0f, gap);
         ImGui::DragFloat("##Z", &values.z, 0.1f, 0.0f, 0.0f, "%.2f");
         ImGui::PopItemWidth();
 
         ImGui::PopStyleVar();
-        ImGui::Columns(1);
+        if (g_Theme.Classic) ImGui::Columns(1);
         ImGui::PopID();
     }
 
@@ -332,18 +362,29 @@ private:
         ImGui::PushID(name.c_str());   // scope the "..." button + settings popup per component
 
         const ImVec2 avail = ImGui::GetContentRegionAvail();
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 4.0f));
-        const float lineHeight = ImGui::GetFontSize() + ImGui::GetStyle().FramePadding.y * 2.0f;
-        ImGui::Separator();
-        const bool open = ImGui::TreeNodeEx(reinterpret_cast<void*>(typeid(T).hash_code()),
-                                            treeNodeFlags, "%s", name.c_str());
-        ImGui::PopStyleVar();
+        const ImVec2 framePadding = g_Theme.Classic ? ImVec2(4.0f, 4.0f) : ImGui::GetStyle().FramePadding;
+        const float  lineHeight   = ImGui::GetFontSize() + framePadding.y * 2.0f;
+        void* const  id           = reinterpret_cast<void*>(typeid(T).hash_code());
+        bool open;
+        if (g_Theme.Classic) {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, framePadding);
+            ImGui::Separator();
+            open = ImGui::TreeNodeEx(id, treeNodeFlags, "%s", name.c_str());
+            ImGui::PopStyleVar();
+        } else {
+            open = DrawSectionHeader(id, name);
+        }
 
         bool removeComponent = false;
         if (allowRemove) {
-            ImGui::SameLine(avail.x - lineHeight * 0.5f);
+            ImGui::SameLine(g_Theme.Classic ? avail.x - lineHeight * 0.5f
+                                            : avail.x + ImGui::GetStyle().WindowPadding.x - lineHeight);
+            ImGui::PushStyleColor(ImGuiCol_Button, g_Theme.Classic ? ImGui::GetStyle().Colors[ImGuiCol_Button] : ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
             if (ImGui::Button("...", ImVec2(lineHeight, lineHeight)))
                 ImGui::OpenPopup("ComponentSettings");
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
             if (ImGui::BeginPopup("ComponentSettings")) {
                 if (ImGui::MenuItem("Remove Component"))
                     removeComponent = true;
@@ -360,6 +401,29 @@ private:
 
         if (removeComponent)
             entity.RemoveComponent<T>();
+    }
+
+    /** @brief The header of a component in all themes but Classic: as wide as the fields under it. */
+    static bool DrawSectionHeader(const void* id, const std::string& name) {
+        if (g_Theme.SectionLines) ImGui::Separator();
+        else                      ImGui::Spacing();
+
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImVec2 max(min.x + ImGui::GetContentRegionAvail().x, min.y + ImGui::GetFrameHeight());
+        const bool hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max);
+        ImGui::GetWindowDrawList()->AddRectFilled(min, max, ImGui::GetColorU32(!hovered ? g_Theme.Section
+            : ImGui::IsMouseDown(ImGuiMouseButton_Left) ? g_Theme.SectionActive : g_Theme.SectionHovered),
+            ImGui::GetStyle().FrameRounding);
+
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));   // drawn above
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive,  ImVec4(0, 0, 0, 0));
+        ImGui::PushFont(m_BoldFont, 0.0f);
+        const bool open = ImGui::TreeNodeEx(id, ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth |
+                                                ImGuiTreeNodeFlags_AllowOverlap | ImGuiTreeNodeFlags_FramePadding,
+                                            "%s", name.c_str());
+        ImGui::PopFont();
+        ImGui::PopStyleColor(2);
+        return open;
     }
 
     /** @brief Menu item that attaches component T when the entity doesn't have it. */
@@ -380,10 +444,11 @@ private:
         ImGui::PushID(dndType);
 
         if (ImGui::BeginTable("##sf", 2, ImGuiTableFlags_SizingFixedFit)) {
-            ImGui::TableSetupColumn("##L", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+            ImGui::TableSetupColumn("##L", ImGuiTableColumnFlags_WidthFixed, g_Theme.LabelWidth);
             ImGui::TableSetupColumn("##V", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
+            AlignLabel();
             ImGui::TextUnformatted("Source");
             ImGui::TableSetColumnIndex(1);
 
@@ -450,7 +515,7 @@ private:
                     const fs::path rel = fs::relative(e.path(), base);
                     if (rel.begin() != rel.end() && rel.begin()->string() == "..") continue;
                     const std::string relStr = rel.string();
-                    if (ext == ".obj" || ext == ".fbx" || ext == ".gltf")
+                    if (ext == ".obj")
                         m_MeshOptions.push_back(relStr);
                     else if (ext == ".ehmaterial")
                         m_MaterialOptions.push_back(relStr);
@@ -484,9 +549,8 @@ private:
         ImGui::TableSetColumnIndex(0);
         ImGui::PushID(name.c_str());
 
-        ImGui::PushStyleColor(ImGuiCol_Text,
-            hasValue ? ImVec4(0.90f, 0.78f, 0.30f, 1.0f)
-                     : ImVec4(0.75f, 0.75f, 0.75f, 1.0f));
+        AlignLabel();
+        ImGui::PushStyleColor(ImGuiCol_Text, hasValue ? g_Theme.ParamSet : g_Theme.ParamDefault);
         ImGui::TextUnformatted(name.c_str());
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", name.c_str());
@@ -496,6 +560,8 @@ private:
         const float fh     = ImGui::GetFrameHeight();
         const float resetW = hasValue ? (fh + ImGui::GetStyle().ItemSpacing.x) : 0.0f;
 
+        // The shader ignores Emissive's alpha, and its default 0 would draw the swatch as empty.
+        const bool noAlpha = name == "Emissive";
         const bool colorField = (pd.Hint == ParamUi::Color) &&
                                 (pd.Type == MaterialParamType::Float3 ||
                                  pd.Type == MaterialParamType::Float4);
@@ -526,7 +592,8 @@ private:
             case MaterialParamType::Float4: {
                 glm::vec4 v(current.Data[0], current.Data[1], current.Data[2], current.Data[3]);
                 bool edit = colorField
-                    ? ImGui::ColorEdit4("##v", &v.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview)
+                    ? (noAlpha ? ImGui::ColorEdit3("##v", &v.x, ImGuiColorEditFlags_NoInputs)
+                               : ImGui::ColorEdit4("##v", &v.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview))
                     : ImGui::DragFloat4("##v", &v.x, 0.01f);
                 if (edit) { mat.Params[name] = MaterialParam::Make(v); changed = true; }
                 break;
@@ -544,16 +611,20 @@ private:
 
         if (hasValue) {
             ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.50f, 0.12f, 0.12f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.70f, 0.20f, 0.20f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.50f, 0.10f, 0.10f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button,        g_Theme.Reset);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_Theme.ResetHovered);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive,  g_Theme.ResetActive);
+            ImGui::PushStyleColor(ImGuiCol_Text,          g_Theme.ResetText);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
             if (ImGui::Button("x", ImVec2(fh, fh))) {
                 mat.Params.erase(name); changed = true;
             }
-            ImGui::PopStyleColor(3);
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(4);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Reset to template default");
         }
 
+        if (changed && name == "Emissive") mat.AutoEmissive = false;   // now the user's colour
         if (changed) mat.Invalidate();
         ImGui::PopID();
     }
@@ -568,7 +639,8 @@ private:
         ImGui::PushID(slotName.c_str());
 
         ImGui::TableSetColumnIndex(0);
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.75f, 0.75f, 0.75f, 1.0f));
+        AlignLabel();
+        ImGui::PushStyleColor(ImGuiCol_Text, g_Theme.ParamDefault);
         ImGui::TextUnformatted(slotName.c_str());
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", slotName.c_str());
@@ -577,15 +649,24 @@ private:
         auto it = mat.Textures.find(slotName);
         std::string path = (it != mat.Textures.end()) ? it->second : std::string();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::InputText("##t", &path))
-            { mat.Textures[slotName] = path; mat.Invalidate(); }
+        bool changed = ImGui::InputText("##t", &path);
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("DND_IMAGE"))
-                { mat.Textures[slotName] = static_cast<const char*>(p->Data); mat.Invalidate(); }
+                { path = static_cast<const char*>(p->Data); changed = true; }
             ImGui::EndDragDropTarget();
+        }
+        if (changed) {
+            mat.Textures[slotName] = path;
+            mat.Invalidate();
+            if (slotName == "u_Emissive") ApplyEmissiveMap(mat);
         }
 
         ImGui::PopID();
+    }
+
+    // On the line of the field beside it; the original labels sit higher.
+    static void AlignLabel() {
+        if (!g_Theme.Classic) ImGui::AlignTextToFramePadding();
     }
 
     /** @brief One colored, resettable axis button used by DrawVec3Control. */
@@ -595,9 +676,13 @@ private:
         ImGui::PushStyleColor(ImGuiCol_Button,        color);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hovered);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive,  color);
+        ImGui::PushStyleColor(ImGuiCol_Text,          g_Theme.AxisText);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(g_Theme.Classic ? ImGui::GetStyle().FramePadding.x : 0.0f,
+                                                               ImGui::GetStyle().FramePadding.y));
         if (ImGui::Button(label, size))
             value = resetValue;
-        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(4);
     }
 
     Ref<EditorContext>       m_Ctx;

@@ -242,11 +242,7 @@ namespace Echelon {
             for (const auto& inst : group.Instances)
                 for (const auto& batch : inst.Batches)
                     for (const auto& t : batch.Transforms) {
-                        const glm::vec3 p = glm::vec3(t[3]);
-                        const float r = 0.87f * glm::max(glm::length(glm::vec3(t[0])),
-                                              glm::max(glm::length(glm::vec3(t[1])), glm::length(glm::vec3(t[2]))));
-                        bmin = glm::min(bmin, p - glm::vec3(r));
-                        bmax = glm::max(bmax, p + glm::vec3(r));
+                        ExtendBounds(bmin, bmax, t, batch.BoundsMin, batch.BoundsMax);
                         hasGeo = true;
                     }
         const glm::vec3 center = hasGeo ? (bmin + bmax) * 0.5f : glm::vec3(0.0f);
@@ -329,7 +325,8 @@ namespace Echelon {
 
         sc.MapParams = glm::vec4(1.0f / static_cast<float>(m_ShadowRes),
                                  1.0f / static_cast<float>(m_ShadowRes),
-                                 1.0f / static_cast<float>(m_PointShadowRes), 0.0f);
+                                 1.0f / static_cast<float>(m_PointShadowRes),
+                                 SceneDrawsToOutput() ? 1.0f : 0.0f);   // set each frame: previews swap the graph
         if (m_ShadowUBO) m_ShadowUBO->SetData(&sc, sizeof(sc));
     }
 
@@ -440,6 +437,7 @@ namespace Echelon {
                 fb.ColorAttachments.push_back(att);
                 fb.CompatiblePass = iblCubePass;
                 auto fbo = m_Device->CreateFramebuffer(fb);
+                if (!fbo) continue;   // null would be the window
 
                 vp.Width = vp.Height = static_cast<float>(size);
                 m_CommandBuffer->SetViewport(vp);
@@ -471,14 +469,15 @@ namespace Echelon {
             att.Format = TextureFormat::RG16_FLOAT;
             fb.ColorAttachments.push_back(att);
             fb.CompatiblePass = iblLutPass;
-            auto fbo = m_Device->CreateFramebuffer(fb);
-            vp.Width = vp.Height = static_cast<float>(lutSize);
-            m_CommandBuffer->SetViewport(vp);
-            m_CommandBuffer->BeginRenderPass(iblLutPass, fbo);
-            m_CommandBuffer->BindPipeline(lutPipe);
-            m_CommandBuffer->BindVertexBuffer(m_FullscreenVBO);
-            m_CommandBuffer->Draw(3, 1, 0, 0);
-            m_CommandBuffer->EndRenderPass();
+            if (auto fbo = m_Device->CreateFramebuffer(fb)) {
+                vp.Width = vp.Height = static_cast<float>(lutSize);
+                m_CommandBuffer->SetViewport(vp);
+                m_CommandBuffer->BeginRenderPass(iblLutPass, fbo);
+                m_CommandBuffer->BindPipeline(lutPipe);
+                m_CommandBuffer->BindVertexBuffer(m_FullscreenVBO);
+                m_CommandBuffer->Draw(3, 1, 0, 0);
+                m_CommandBuffer->EndRenderPass();
+            }
         }
 
         // Enable IBL for PBR.

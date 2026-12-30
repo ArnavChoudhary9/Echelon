@@ -44,13 +44,12 @@ Be aware of these before you plan a project:
 - **OpenGL only.** The graphics layer is designed for more back ends, but only
   OpenGL 4.6 is implemented.
 - **Play mode is a preview.** Pressing Play runs a throw-away copy of the scene
-  with a placeholder spin animation; there is no gameplay runtime yet.
-- **Windows support is untested.** The build scripts exist, but
-  Linux is the primary platform.
+  without moving anything; there is no gameplay runtime yet.
+- **Linux only.** Windows and macOS do not work yet.
 
 ## Conventions in this guide
 
-- `bin/<config>-<os>-x86_64/` is the build output folder, for example
+- `bin/<config>-linux-x86_64/` is the build output folder, for example
   `bin/Debug-linux-x86_64/`.
 - Asset paths such as `Materials/Gold.ehmaterial` are **relative to the
   project's `Assets/` folder** unless stated otherwise.

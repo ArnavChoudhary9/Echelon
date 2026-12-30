@@ -14,6 +14,7 @@
 #include "Echelon/Logger/LogBuffer.hpp"
 #include "ConsoleHistory.hpp"
 #include "EditorContext.hpp"
+#include "Theme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -59,7 +60,9 @@ public:
             m_FocusRequested = false;
         }
 
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, g_Theme.Well);
         const bool draw = ImGui::Begin(Title().c_str(), &m_Open);
+        ImGui::PopStyleColor();
         // On its first frame a docked window draws even if its tab is behind another one.
         m_Visible = draw && !ImGui::IsWindowAppearing();
         if (m_Visible) m_UnseenWarnings = m_UnseenErrors = 0;
@@ -187,11 +190,11 @@ private:
 
     static ImVec4 LevelColor(LogLevel level) {
         switch (level) {
-            case LogLevel::Trace: return ImVec4(0.70f, 0.70f, 0.73f, 1.0f);
-            case LogLevel::Debug: return ImVec4(0.50f, 0.75f, 0.90f, 1.0f);
-            case LogLevel::Warn:  return ImVec4(1.00f, 0.80f, 0.30f, 1.0f);
-            case LogLevel::Error: return ImVec4(1.00f, 0.40f, 0.35f, 1.0f);
-            case LogLevel::Fatal: return ImVec4(1.00f, 0.35f, 0.75f, 1.0f);
+            case LogLevel::Trace: return g_Theme.Trace;
+            case LogLevel::Debug: return g_Theme.Debug;
+            case LogLevel::Warn:  return g_Theme.Warn;
+            case LogLevel::Error: return g_Theme.Error;
+            case LogLevel::Fatal: return g_Theme.Fatal;
             default:              return ImGui::GetStyleColorVec4(ImGuiCol_Text);
         }
     }
@@ -211,7 +214,9 @@ private:
         NextItem(ButtonWidth(label));
         ImGui::PushStyleColor(ImGuiCol_Button, on ? ImGui::GetStyleColorVec4(ImGuiCol_Button) : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_Text, on ? color : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, on ? ImGui::GetStyle().FrameBorderSize : 0.0f);
         const bool clicked = ImGui::Button(label);
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);
         if (clicked) on = !on;
         return clicked;

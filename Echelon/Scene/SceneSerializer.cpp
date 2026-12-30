@@ -3,6 +3,7 @@
 #include "ECS/Components.hpp"
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
 
 #include "yaml-cpp/yaml.h"
 
@@ -138,6 +139,7 @@ namespace Echelon {
     bool SceneSerializer::Serialize(const fs::path& filepath) const {
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "Version"  << YAML::Value << kFileVersion;
         out << YAML::Key << "Scene"    << YAML::Value << m_Scene->GetName();
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
@@ -156,7 +158,7 @@ namespace Echelon {
         out << YAML::EndSeq;
         out << YAML::EndMap;
 
-        if (!WriteFileAtomic(filepath, out.c_str())) {
+        if (!BackupIfNewer(filepath) || !WriteFileAtomic(filepath, out.c_str())) {
             ECHELON_LOG_ERROR("[SceneSerializer] Could not write to {}", filepath.string());
             return false;
         }
@@ -181,6 +183,7 @@ namespace Echelon {
             ECHELON_LOG_ERROR("[SceneSerializer] YAML error: {}", e.what());
             return false;
         }
+        WarnIfNewer(data, filepath);
 
         // An empty or cut-off file must not pass for an empty scene (Serialize writes `Entities: []`).
         if (!data.IsMap() || !data["Scene"] || (data["Entities"] && !data["Entities"].IsSequence())) {

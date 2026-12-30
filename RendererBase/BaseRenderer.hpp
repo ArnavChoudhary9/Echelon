@@ -39,6 +39,7 @@ namespace Echelon {
         std::optional<entt::entity> Pick(uint32_t x, uint32_t y) override;
 
         RenderStats  GetStats() const override;
+        bool RenderMaterialPreview(const Ref<Material>& material, const Ref<Texture>& output) override;
 
     protected:
         // ---- Overridable steps. A subclass that overrides ReleaseResources() calls
@@ -76,6 +77,9 @@ namespace Echelon {
         };
         std::vector<SceneLight> m_SceneLights;
 
+        /** @brief Whether scene shaders write straight to the screen, so must encode sRGB themselves. */
+        bool SceneDrawsToOutput() const { return m_PassGraph.DrawsToOutput("forward"); }
+
         Ref<Device>              m_Device;           ///< the engine's
         Ref<CommandBuffer>       m_CommandBuffer;
         Ref<Sampler>             m_LinearSampler;    ///< clamp+linear sampler for sampling attachments
@@ -109,6 +113,9 @@ namespace Echelon {
 
         /** @brief Bind g_Frame / g_Object (resolved by name) for the given pipeline's shader. */
         void BindSystemConstants(const Ref<Pipeline>& pipeline);
+
+        /** @brief Write a view into g_Frame. */
+        void UploadView(const RenderView& view);
 
         /** @brief Gather the scene's lights into g_Lights and m_SceneLights. */
         void UploadLights(const Ref<Scene>& scene);
@@ -146,7 +153,7 @@ namespace Echelon {
         std::string m_LogTag;
         bool        m_Initialized = false;
 
-        glm::mat4 m_ViewMatrix = glm::mat4(1.0f);
+        RenderView m_View;   ///< of the last picture
 
         RenderStats m_Stats;
 
@@ -174,6 +181,7 @@ namespace Echelon {
 
         // Per-object id written into g_Object.ObjectId for the current draw (generic per-object metadata).
         uint32_t         m_CurrentObjectId = 0;
+        bool             m_DrawingTransparent = false;   ///< g_Object.ObjectId.y
 
         // One system descriptor set per shader — g_Frame/g_Object bindings are
         // assigned per-shader, so a shared set would leave stale bindings that could
@@ -189,6 +197,11 @@ namespace Echelon {
 
         // ---- Multipass pass graph (named passes, attachments, execution order) ----
         RenderPassGraph m_PassGraph;
+
+        // ---- Material previews: swapped with m_PassGraph and m_RenderGraph while one is drawn ----
+        Ref<Scene>      m_PreviewScene;       ///< sphere + lights, made by the first preview
+        RenderPassGraph m_PreviewPassGraph;   ///< a copy of m_PassGraph; invalid once that is recompiled
+        RenderGraph     m_PreviewRenderGraph;
 
         // ---- Render pipeline asset (project-authored pass graph; hot-reloadable) ----
         Ref<RenderPipelineAsset> m_PipelineAsset;             ///< null → built-in default graph

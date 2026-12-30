@@ -17,11 +17,13 @@
 #include "Echelon/Project/Project.hpp"
 #include "Echelon/Scene/Scene.hpp"
 #include "Echelon/ECS/Components.hpp"
+#include "Echelon/ECS/Entity.hpp"
 #include "Echelon/Renderer/RendererService.hpp"   // GetFile()
 #include "ShaderConstants.hpp"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include "glm/gtc/matrix_inverse.hpp"             // inverseTranspose
+#include "glm/gtc/matrix_transform.hpp"           // lookAt / perspective
 
 #include <algorithm>
 #include <cstring>
@@ -136,6 +138,9 @@ namespace Echelon {
         // Both hold GPU objects, which must go before the device does.
         m_RenderGraph      = {};
         m_PassGraph        = {};
+        m_PreviewScene       = nullptr;
+        m_PreviewPassGraph   = {};
+        m_PreviewRenderGraph = {};
         m_PipelineResolved = false;
         m_MissingShader.clear();
 
@@ -182,7 +187,8 @@ namespace Echelon {
 
     UUID BaseRenderer::ResolveShader(const std::string& name) {
         const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
-        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
+        std::error_code ec;   // an over-long name must not throw out of Render()
+        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin, ec))
             return AssetManager::Get().GetHandle(builtin.string(), false);   // built-in of this renderer
         return AssetManager::Get().GetHandle(name, false);                   // project-relative or "shader:" handle
     }
@@ -449,7 +455,8 @@ namespace Echelon {
 
         const uint64_t epoch = AssetManager::Get().GetEpoch();
         // Creating a missing file bumps no epoch, and the fallback graph never asks for it.
-        const bool found = !m_MissingShader.empty() && !ResolveShader(m_MissingShader).IsNull();
+        const bool found = (!m_MissingShader.empty() && !ResolveShader(m_MissingShader).IsNull())
+                        || m_MaterialCache.FoundMissing();
         if (epoch == m_LastAssetEpoch && !found)
             return;
 
@@ -460,6 +467,7 @@ namespace Echelon {
         m_FailedShaders.clear();
         m_SystemSets.clear();
         m_MaterialCache.Clear();                                     // material pipelines/sets rebuilt lazily
+        m_RenderGraph.Invalidate();                                  // its draws hold the old ones
         m_FullscreenPipelines.clear();                               // rebuilt lazily
         m_ComputeShaders.clear();
         m_OverridePipelines.clear();                                 // rebuilt lazily against new passes
@@ -478,7 +486,8 @@ namespace Echelon {
         if (!Project::GetActive()) return false;   // no project → keep the built-in default
 
         // A project without a pipeline file is a valid opt-out, not an error.
-        if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath)) {
+        std::error_code ec;
+        if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath, ec)) {
             RENDERER_LOG_INFO("no project pipeline asset; using built-in basic pipeline");
             return false;
         }
@@ -503,6 +512,7 @@ namespace Echelon {
         m_FullscreenPipelines.clear();
         m_ComputeShaders.clear();
         m_OverridePipelines.clear();
+        m_PreviewPassGraph = {};
 
         const std::string previous = std::exchange(m_MissingShader, {});
         if (m_PipelineAsset && m_PipelineAsset->IsValid()) {
@@ -516,8 +526,13 @@ namespace Echelon {
                                        "drawing with the built-in forward pass", m_PipelinePath, m_MissingShader);
                 return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
             }
-            if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device))
+            if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device)) {
+                // No passes at all is the "None" preset: drawing nothing is meant.
+                if (!GetScenePass() && !m_PipelineAsset->GetDescription().Passes.empty())
+                    RENDERER_LOG_WARN("render pipeline '{}' has no pass named 'forward': no objects are drawn",
+                                      m_PipelinePath);
                 return true;
+            }
             RENDERER_LOG_ERROR("pipeline asset failed to compile; using built-in default");
         }
         return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
@@ -558,18 +573,15 @@ namespace Echelon {
     // ------------------------------------------------------------------
 
     void BaseRenderer::Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) {
-        m_ViewMatrix = view.View;
-        m_Stats      = {};
-        m_PassGraph.SetOutput(output);
+        m_View  = view;
+        m_Stats = {};
 
-        // Upload per-frame constants once. (view.ClearColor is unused: the pipeline sets its own.)
-        FrameConstantsCPU fc;
-        fc.View           = view.View;
-        fc.Projection     = view.Projection;
-        fc.ViewProjection = view.Projection * view.View;
-        fc.CameraPosition = glm::inverse(view.View)[3];
-        fc.TimeParams     = glm::vec4(0.0f);
-        if (m_FrameUBO) m_FrameUBO->SetData(&fc, sizeof(fc));
+        // Passes that write the output get their framebuffers only now, so a pipeline can still turn out
+        // to be unusable. Recompiling, in EnsureUpToDate() below, falls back to the built-in pass.
+        if (!m_PassGraph.SetOutput(output))
+            m_LastAssetEpoch = UINT64_MAX;
+
+        UploadView(view);   // once per frame
 
         m_CommandBuffer->Begin();
 
@@ -597,6 +609,97 @@ namespace Echelon {
         m_HasPicture = true;
     }
 
+    // view.ClearColor is unused: the pipeline sets its own.
+    void BaseRenderer::UploadView(const RenderView& view) {
+        FrameConstantsCPU fc;
+        fc.View           = view.View;
+        fc.Projection     = view.Projection;
+        fc.ViewProjection = view.Projection * view.View;
+        fc.CameraPosition = glm::inverse(view.View)[3];
+        fc.TimeParams     = glm::vec4(0.0f);
+        if (m_FrameUBO) m_FrameUBO->SetData(&fc, sizeof(fc));
+    }
+
+    // ------------------------------------------------------------------
+    // Material preview: an ordinary Render() of a small scene of its own, through a copy of the
+    // project's passes, so it looks the way the material does in the viewport.
+    // ------------------------------------------------------------------
+
+    bool BaseRenderer::RenderMaterialPreview(const Ref<Material>& material, const Ref<Texture>& output) {
+        if (!m_Initialized || !material || !output) return false;
+
+        EnsureUpToDate();   // before the swap: a pending hot reload is the main graph's
+
+        // Without a pipeline it would be drawn pink; the caller can show something better.
+        const Ref<RenderPass> scenePass = GetScenePass();
+        if (!scenePass || !m_MaterialCache.GetOrBuild(material, m_Device, scenePass, m_Inputs).PipelineRef) {
+            m_MaterialCache.Forget(material.get());
+            return false;
+        }
+
+        constexpr float kRadius = 0.5f, kDistance = 3.0f;   // the "Sphere" primitive, seen from +Z
+        if (!m_PreviewScene) {
+            m_PreviewScene = CreateRef<Scene>("Material preview");
+            Entity ball = m_PreviewScene->AddEntity("Ball");
+            ball.AddComponent<MeshComponent>().RuntimeMesh = AssetManager::Get().GetMesh("Sphere");
+            ball.AddComponent<MaterialComponent>();
+
+            const auto addLight = [&](const glm::vec3& rotation, float intensity) {
+                Entity entity = m_PreviewScene->AddEntity("Light");
+                entity.GetComponent<TransformComponent>().Rotation = rotation;
+                auto& light = entity.AddComponent<LightComponent>();
+                light.Type         = LightType::Directional;
+                light.Intensity    = intensity;
+                light.CastsShadows = false;
+            };
+            addLight({ -40.0f, -40.0f, 0.0f }, 3.0f);   // from the upper left
+            addLight({ -10.0f, 120.0f, 0.0f }, 0.6f);   // a weak rim from behind, right
+        }
+        const auto registry = m_PreviewScene->GetEntityRegistry().lock();
+        for (auto&& [entity, component] : registry->view<MaterialComponent>().each()) {
+            component.RuntimeMaterial = material;
+            component.Invalidate();
+        }
+
+        // The angle under which the sphere's outline is seen; a little less, as it is made of flat faces.
+        RenderView view;
+        view.View       = glm::lookAt(glm::vec3(0.0f, 0.0f, kDistance), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        view.Projection = glm::perspective(2.0f * glm::asin(kRadius / kDistance) * 0.98f, 1.0f, 0.1f, 10.0f);
+
+        if (!m_PreviewPassGraph.IsValid()) m_PreviewPassGraph = m_PassGraph;
+        // Gives the copy framebuffers of its own. Render() must not find out that this fails: it would recompile.
+        if (!m_PreviewPassGraph.SetOutput(output)) {
+            m_PreviewPassGraph = {};
+            for (auto&& [entity, component] : registry->view<MaterialComponent>().each())
+                component.RuntimeMaterial = nullptr;
+            m_MaterialCache.Forget(material.get());
+            return false;
+        }
+        m_PreviewRenderGraph.Invalidate();
+
+        const RenderView  mainView   = m_View;
+        const RenderStats mainStats  = m_Stats;
+        const bool        hasPicture = m_HasPicture;
+        const int         lightCount = std::exchange(m_LastLightCount, 2);   // a change is logged
+
+        std::swap(m_PassGraph, m_PreviewPassGraph);
+        std::swap(m_RenderGraph, m_PreviewRenderGraph);
+        Render(m_PreviewScene, view, output);
+        std::swap(m_PassGraph, m_PreviewPassGraph);
+        std::swap(m_RenderGraph, m_PreviewRenderGraph);
+
+        m_View           = mainView;
+        m_Stats          = mainStats;
+        m_HasPicture     = hasPicture;
+        m_LastLightCount = lightCount;
+        UploadView(m_View);   // Pick() draws with it
+
+        for (auto&& [entity, component] : registry->view<MaterialComponent>().each())
+            component.RuntimeMaterial = nullptr;
+        m_MaterialCache.Forget(material.get());
+        return true;
+    }
+
     // Gather scene lights into the g_Lights UBO and m_SceneLights (same order). Direction and
     // position come from each light entity's TransformComponent.
     void BaseRenderer::UploadLights(const Ref<Scene>& scene) {
@@ -608,12 +711,12 @@ namespace Echelon {
         m_SceneLights.clear();
 
         if (auto registry = scene->GetEntityRegistry().lock()) {
-            int count = 0;
+            int count = 0, enabled = 0;
             auto view = registry->view<LightComponent, TransformComponent>();
             for (auto entity : view) {
-                if (count >= ECHELON_MAX_LIGHTS) break;
                 const auto& light = view.get<LightComponent>(entity);
                 if (!light.Enabled) continue;   // soft-disabled lights contribute nothing
+                if (++enabled > ECHELON_MAX_LIGHTS) continue;
                 const auto& tc    = view.get<TransformComponent>(entity);
 
                 // Rotation (euler radians) → forward direction; default facing -Z. This
@@ -628,14 +731,17 @@ namespace Echelon {
                 // light's world position is the world-matrix translation, and its world
                 // facing is the parent's world rotation applied to the local forward.
                 // Root (unparented) lights are unaffected (parentWorld == identity).
-                Entity    lightEntity = scene->FindEntityByUUID(registry->get<IDComponent>(entity).ID);
+                Entity    lightEntity(entity, scene);
                 glm::vec3 pos = glm::vec3(scene->GetWorldTransform(lightEntity)[3]);
                 glm::vec3 dir = localDir;
                 if (const auto* rel = registry->try_get<RelationshipComponent>(entity);
                         rel && rel->Parent.has_value()) {
                     Entity parentEntity = scene->FindEntityByUUID(*rel->Parent);
-                    if (parentEntity)
-                        dir = glm::normalize(glm::mat3(scene->GetWorldTransform(parentEntity)) * localDir);
+                    if (parentEntity) {
+                        const glm::vec3 turned = glm::mat3(scene->GetWorldTransform(parentEntity)) * localDir;
+                        if (glm::dot(turned, turned) > 0.0f)   // zero-scale parent: keep the local facing, not NaN
+                            dir = glm::normalize(turned);
+                    }
                 }
 
                 GpuLightCPU& g = lc.Lights[count];
@@ -648,11 +754,13 @@ namespace Echelon {
                 ++count;
             }
             lc.Count.x = count;
-        }
 
-        if (lc.Count.x != m_LastLightCount) {
-            m_LastLightCount = lc.Count.x;
-            RENDERER_LOG_INFO("gathered {} light(s) into g_Lights", lc.Count.x);
+            if (enabled != m_LastLightCount) {
+                m_LastLightCount = enabled;
+                RENDERER_LOG_INFO("gathered {} light(s) into g_Lights", count);
+                if (enabled > count)
+                    RENDERER_LOG_WARN("{} lights are enabled; only {} are used", enabled, count);
+            }
         }
 
         m_LightUBO->SetData(&lc, sizeof(lc));
@@ -684,7 +792,7 @@ namespace Echelon {
     void BaseRenderer::ExecuteDrawList(const PassContext& ctx) {
         // Keep the transparent bucket ordered back-to-front for the current camera (cheap
         // per-frame sort of an already-built list; the camera can move without a rebuild).
-        const glm::vec3 camPos = glm::vec3(glm::inverse(m_ViewMatrix)[3]);
+        const glm::vec3 camPos = glm::vec3(glm::inverse(m_View.View)[3]);
         m_RenderGraph.SortTransparent(camPos);
 
         // Override-shader pass: one pipeline for all geometry (a generic capability: depth
@@ -724,6 +832,7 @@ namespace Echelon {
         // wins), so bind pipeline/system + material set as they change along the sorted list.
         Pipeline*      lastPipe = nullptr;
         DescriptorSet* lastSet  = nullptr;
+        m_DrawingTransparent = true;
         for (const auto& td : m_RenderGraph.GetTransparentDraws()) {
             const auto& pipeline = td.PipelineRef ? td.PipelineRef : GetErrorPipeline();
             if (!pipeline) continue;
@@ -742,6 +851,7 @@ namespace Echelon {
             m_CurrentObjectId = td.EntityID;
             DrawMesh(td.VertexBuffer, td.IndexBuffer, td.VertexCount, td.IndexCount, td.Transform);
         }
+        m_DrawingTransparent = false;
     }
 
     // The shader may read g_Object.ObjectId, which is set per draw.
@@ -892,7 +1002,7 @@ namespace Echelon {
         ObjectConstantsCPU oc;
         oc.Model        = transform;
         oc.NormalMatrix = glm::mat4(glm::inverseTranspose(glm::mat3(transform)));
-        oc.ObjectId     = glm::uvec4(m_CurrentObjectId, 0u, 0u, 0u);
+        oc.ObjectId     = glm::uvec4(m_CurrentObjectId, m_DrawingTransparent ? 1u : 0u, 0u, 0u);
         if (m_ObjectUBO) m_ObjectUBO->SetData(&oc, sizeof(oc));
 
         m_CommandBuffer->BindVertexBuffer(vertexBuffer);

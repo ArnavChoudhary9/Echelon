@@ -12,6 +12,7 @@ Reopen a closed panel from the **View** menu.
 | File | Save Scene (`Ctrl+S`) | Writes the current scene to its `.ehscene` file |
 | File | Exit | Asks whether to save, then quits |
 | View | Hierarchy / Inspector / Stats / Content Browser / Console / Toolbar | Show or hide a panel |
+| View | Theme | Change the editor's look (Graphite at first; Classic is the original one). It applies at once and is remembered in `~/.config/Echelon/editor.yaml` |
 
 Closing the window with the title-bar **X** shows the same *Save & Exit /
 Exit without Saving / Cancel* dialog. Echelon **never saves silently**, so press
@@ -69,6 +70,8 @@ The **Content Browser** is a file browser rooted at your project folder.
 
 - Double-click a folder to open it. Use **◀ ▶ ^** to go back, forward and up,
   or click a breadcrumb.
+- Images show a thumbnail, and materials a lit sphere drawn by the project's
+  renderer from the **saved** file. Hover any file for its full name and type.
 - **+ New → Material** creates a copy of the renderer's default material in the current folder.
 - **+ New → Material Template** creates a copy of the default material's
   template that you can customise.

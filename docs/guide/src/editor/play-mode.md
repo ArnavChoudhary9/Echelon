@@ -22,9 +22,8 @@ Play Mode previews the scene through its **primary camera**.
 
 ## Current limitations
 
-There is no gameplay runtime yet. While playing, every mesh except one tagged
-`Ground` slowly **spins** (a placeholder that shows the simulation is running).
-Real behaviour has to come from C++. See
+There is no gameplay runtime yet, so nothing moves while playing: Play shows the
+scene through its primary camera. Real behaviour has to come from C++. See
 [Building Your Own Application](../programming/application.md).
 
 You can't open a different scene or spawn meshes by drag-and-drop during Play

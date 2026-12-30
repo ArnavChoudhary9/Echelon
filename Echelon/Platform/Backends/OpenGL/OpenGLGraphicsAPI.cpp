@@ -6,6 +6,8 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 
+#include <iostream>
+
 namespace Echelon {
 
     // ---- GL debug callback (OpenGL 4.3+) ----
@@ -38,6 +40,7 @@ namespace Echelon {
 
     OpenGLGraphicsAPI::~OpenGLGraphicsAPI()
     {
+        if (m_BlitSource) glDeleteFramebuffers(1, &m_BlitSource);   // shut down before the window is
     }
 
     bool OpenGLGraphicsAPI::InitGlad()
@@ -47,6 +50,18 @@ namespace Echelon {
         int version = gladLoadGL((GLADloadfunc)glfwGetProcAddress);
         if (!version) {
             ECHELON_LOG_ERROR("Failed to initialise glad (OpenGL loader)");
+            return false;
+        }
+
+        // Below 4.6 the functions the engine calls are null. No other GL call before this.
+        if (version < GLAD_MAKE_VERSION(4, 6)) {
+            const std::string message = "OpenGL 4.6 is needed, but this graphics driver offers only " +
+                std::to_string(GLAD_VERSION_MAJOR(version)) + "." + std::to_string(GLAD_VERSION_MINOR(version)) +
+                ". Update the driver, or use a GPU that supports OpenGL 4.6.";
+            ECHELON_LOG_ERROR("{}", message);
+#ifdef ECHELON_DIST
+            std::cerr << message << '\n';   // the log macros are empty there
+#endif
             return false;
         }
 
@@ -61,6 +76,9 @@ namespace Echelon {
         glDebugMessageCallback(GLDebugCallback, nullptr);
         glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
 #endif
+
+        // Without it cube maps (reflections, ambient, point shadows) filter each face alone and show its edges.
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
         m_GladInitialized = true;
         return true;
@@ -106,15 +124,13 @@ namespace Echelon {
         int width = 0, height = 0;
         glfwGetFramebufferSize(glfwGetCurrentContext(), &width, &height);
 
-        GLuint source = 0;
-        glGenFramebuffers(1, &source);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+        if (!m_BlitSource) glGenFramebuffers(1, &m_BlitSource);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BlitSource);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                                std::static_pointer_cast<OpenGLTexture>(image)->GetHandle(), 0);
         glBlitFramebuffer(0, 0, static_cast<GLint>(image->GetWidth()), static_cast<GLint>(image->GetHeight()),
                           0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &source);
     }
 
 } // namespace Echelon

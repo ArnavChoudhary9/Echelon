@@ -2,7 +2,8 @@
 // Shaders/ folder, referenced as `shader:PBR.slang`). Physically based metallic-roughness
 // shading: Cook-Torrance direct lighting over g_Lights (with range attenuation + spot
 // cones + per-type shadow maps) and image-based ambient (irradiance + prefiltered
-// specular + BRDF LUT). Outputs LINEAR HDR — the pipeline tonemaps at the end.
+// specular + BRDF LUT). Outputs LINEAR HDR for the pipeline to tonemap; sRGB-encodes
+// itself only when the forward pass writes straight to $backbuffer.
 //
 // Texture slots (all optional; a Use* flag gates each so the white fallback the material
 // system binds for an absent map is never misinterpreted):
@@ -93,7 +94,9 @@ float3 ApplyNormalMap(float3 N, float3 worldPos, float2 uv, float3 mapN)
     float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
     float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
 
-    float invmax = rsqrt(max(dot(T, T), dot(B, B)));
+    float len2 = max(dot(T, T), dot(B, B));
+    if (!(len2 > 0.0)) return N;   // no UVs: no tangent frame, and rsqrt(0) would make NaN pixels
+    float invmax = rsqrt(len2);
     return normalize(T * (mapN.x * invmax) + B * (mapN.y * invmax) + N * mapN.z);
 }
 
@@ -232,5 +235,11 @@ float4 fragmentMain(VertexOutput fin) : SV_Target
         emissive *= u_Emissive.Sample(fin.TexCoord).rgb;
 
     float3 color = ambient + Lo + emissive;
-    return float4(color, g_Material.BaseColor.a);
+    // No later pass to encode for the screen (Basic pipeline): do it here, as Tonemap.slang does.
+    if (g_Shadows.MapParams.w > 0.5)
+        color = pow(saturate(color), float3(1.0 / 2.2));
+
+    // An opaque material must write alpha 1, or the editor shows the UI behind it through the object.
+    float alpha = g_Object.ObjectId.y != 0 ? g_Material.BaseColor.a : 1.0;
+    return float4(color, alpha);
 }

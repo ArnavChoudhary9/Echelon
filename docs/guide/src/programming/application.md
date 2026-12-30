@@ -120,7 +120,9 @@ cd bin/Debug-linux-x86_64/MyGame
 ./MyGame /path/to/MyGameProject
 ```
 
-Without the argument, the app opens (or creates) `./DefaultProject`.
+Without the argument, the app opens (or creates) `./DefaultProject`. To decide that yourself,
+set `config.OpenDefaultProject` to a function that returns the project. Logs go to
+`~/.local/state/Echelon/`.
 
 ## Frame order
 

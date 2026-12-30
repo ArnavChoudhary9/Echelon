@@ -72,8 +72,8 @@ tooltip shows the file and line of the call. In **Dist** builds every logging ma
 
 ## Profiling
 
-Debug and Release builds record Chrome-trace profiles of startup, runtime and
-shutdown (`profile_*.json` next to the executable). Add your own scopes:
+Debug builds, and Release builds started with `ECHELON_PROFILE=1`, record Chrome-trace profiles of
+startup, runtime and shutdown (`~/.local/state/Echelon/profile_*.json`). Add your own scopes:
 
 ```cpp
 void OnUpdate(float dt) override {

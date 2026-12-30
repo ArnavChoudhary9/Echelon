@@ -2,7 +2,38 @@
 
 A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, Compute or your own) is a separately compiled shared library loaded at startup, so a project can change renderer without rebuilding the engine.
 
-**Platform: Linux only**, with a GPU and driver that support **OpenGL 4.6**. Windows and macOS do not work yet.
+**Platform: Linux only** (x86-64), with a GPU and driver that support **OpenGL 4.6**. Windows and macOS do not work yet.
+
+![The Echelon editor](docs/guide/src/images/editor-overview.png)
+
+## Features
+
+- **Editor:** docking panels, scene hierarchy, inspector, content browser with image and material previews,
+  viewport picking, play mode, console, project manager, five themes (*View > Theme*).
+- **Renderers are plugins:** Ray (PBR, shadows, image-based lighting, bloom), Toon and Compute are included, and
+  each project remembers its own (*File > Renderer*).
+- **Assets:** OBJ models, images, Slang shaders, materials and data-driven render pipelines, with hot reload.
+- **Safe saves:** saves are atomic, and after a crash the editor offers to restore your unsaved work.
+
+Echelon is early: there is no gameplay runtime yet, and file formats may still change.
+
+## Download and run
+
+Download `Echelon-<version>-x86_64.AppImage` from the [releases page](https://github.com/ArnavChoudhary9/Echelon/releases), then:
+
+```bash
+chmod +x Echelon-*-x86_64.AppImage
+./Echelon-*-x86_64.AppImage
+```
+
+It is one file, nothing is installed, and FUSE libraries are not needed. It runs on distributions with glibc 2.34
+or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and later). If it can't mount itself (in a container, for
+example), set `APPIMAGE_EXTRACT_AND_RUN=1`
+before starting it (untested).
+
+With no arguments it opens your most recent project, or your own copy of the sample project in
+`~/.local/share/Echelon/DefaultProject`. Pass a folder to open a project there, or to create one. See
+[Launching the Editor](docs/guide/src/getting-started/launching.md).
 
 ## Architecture
 
@@ -38,7 +69,7 @@ at build time (it is **not** committed):
 ```bash
 git clone https://github.com/ArnavChoudhary9/Echelon.git
 cd Echelon
-git submodule update --init --recursive
+git submodule update --init --depth 1
 ```
 
 The build scripts run `scripts/setup.py` automatically to download the correct Slang SDK for
@@ -47,13 +78,17 @@ can also fetch it by hand at any time: `python3 scripts/setup.py` (`--force` to 
 
 ## Prerequisites
 
-| Tool                  | Install                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| GCC 12+ or Clang 14+  | `sudo apt install build-essential`                                                   |
-| GNU Make              | Included with `build-essential`                                                      |
-| Python 3              | `sudo apt install python3` (fetches the Slang SDK)                                   |
-| X11 dev headers       | `sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev` |
-| OpenGL dev headers    | `sudo apt install libgl-dev`                                                         |
+GCC 13 or newer, GNU Make, Python 3, git, and the X11 and OpenGL headers.
+
+```bash
+# Ubuntu 24.04, Debian 13 or newer
+sudo apt install build-essential python3 git libdbus-1-3 libgl-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+
+# Fedora
+sudo dnf install gcc-c++ make python3 git dbus-libs mesa-libGL-devel \
+    libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+```
 
 `Vendor/premake5` (Linux x86-64 binary) is included; no separate install needed.
 
@@ -76,7 +111,10 @@ scripts/build.sh [OPTIONS]
 
 Passing no flags builds both Debug and Release.
 
-Run the editor from its own folder, where it finds the sample project:
+`make` uses one CPU core unless told otherwise: `MAKEFLAGS=-j4 scripts/build.sh` is much faster (allow about
+1 GB of RAM per job).
+
+Run the editor:
 
 ```bash
 cd bin/Release-linux-x86_64/EchelonEditor && ./EchelonEditor
@@ -95,6 +133,16 @@ scripts/build.sh --debug
 scripts/build.sh --release
 ```
 
+### Building the AppImage
+
+`scripts/package.sh` (needs `podman`) compiles Release in a container with an old glibc and writes
+`dist/Echelon-<version>-x86_64.AppImage`. It packages the current commit, so commit your changes first.
+
+## Tests
+
+After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests` as a normal user (a few permission tests
+cannot work as root). GPU tests are skipped unless `ECHELON_GPU_TESTS=1` is set; they need a display.
+
 ## Output layout
 
 After a successful build the binaries land under `bin/`:
@@ -111,6 +159,7 @@ bin/<config>-linux-x86_64/
 │   │   └── Templates/         render-pipeline presets
 │   ├── DefaultProject/        starter project (seeded only if absent)
 │   ├── EditorResources/       icons + fonts
+│   ├── LICENSE, THIRD_PARTY_NOTICES.md
 │   └── imgui.ini              default layout (seeded only if absent)
 └── Echelon/
     └── libEchelon.so
@@ -132,7 +181,7 @@ Install mdBook with `cargo install mdbook` (or your package manager).
 
 ```text
 Echelon/
-├── scripts/            build.sh + setup.py (fetches Slang)
+├── scripts/            build.sh, setup.py (fetches Slang), package.sh (AppImage)
 ├── docs/               guide/ (User Guide) + internal/ (Internals book), both mdBook
 ├── Echelon/            Engine core (shared library)
 │   ├── Application/
@@ -153,8 +202,5 @@ Echelon/
 ## License
 
 Copyright (C) 2025 Arnav Choudhary. Echelon is free software under the GNU Affero General Public License,
-version 3: see [LICENSE](LICENSE). Third-party libraries in `Vendor/` keep their own licences.
-
-## Tests
-
-After building, run `./bin/Debug-linux-x86_64/EchelonTests/EchelonTests`.
+version 3: see [LICENSE](LICENSE). Third-party work keeps its own licences: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
