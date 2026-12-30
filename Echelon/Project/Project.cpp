@@ -2,6 +2,7 @@
 
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneSerializer.hpp"
 #include "Asset/AssetManager.hpp"
@@ -163,6 +164,7 @@ namespace Echelon {
             std::ofstream(pipelinePath) <<
                 "# Basic render pipeline: one forward pass straight to the backbuffer.\n"
                 "# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.\n"
+                "Version: " << kFileVersion << "\n"
                 "RenderPipeline:\n"
                 "  resources:\n"
                 "    - { name: depth, format: D32_FLOAT, size: swapchain }\n"
@@ -209,6 +211,7 @@ namespace Echelon {
 
         try {
             YAML::Node data = YAML::LoadFile(projectFilePath.string());
+            WarnIfNewer(data, projectFilePath);
             auto projectNode = data["Project"];   // throws when the file is plain text
             if (!projectNode) {
                 ECHELON_LOG_ERROR("[Project] Missing 'Project' root key in {}", projectFilePath.string());
@@ -302,6 +305,7 @@ namespace Echelon {
 
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
         out << YAML::Key << "Project" << YAML::Value << YAML::BeginMap;
 
         out << YAML::Key << "Name"       << YAML::Value << m_Config.Name;
@@ -312,7 +316,7 @@ namespace Echelon {
         out << YAML::EndMap; // Project
         out << YAML::EndMap; // root
 
-        if (!WriteFileAtomic(GetProjectFilePath(), out.c_str())) {
+        if (!BackupIfNewer(GetProjectFilePath()) || !WriteFileAtomic(GetProjectFilePath(), out.c_str())) {
             ECHELON_LOG_ERROR("[Project] Could not write to {}", GetProjectFilePath().string());
             return false;
         }
@@ -333,10 +337,11 @@ namespace Echelon {
             if (!projectNode || !projectNode.IsMap())
                 throw std::runtime_error("it has no 'Project' section");
             projectNode["Renderer"] = name;
+            if (!data["Version"]) data["Version"] = kFileVersion;   // unknown keys stay, so a newer one does too
 
             YAML::Emitter out;
             out << data;
-            if (!WriteFileAtomic(file, out.c_str()))
+            if (!BackupIfNewer(file) || !WriteFileAtomic(file, out.c_str()))
                 throw std::runtime_error("the file can't be written");
         }
         catch (const std::exception& e) {

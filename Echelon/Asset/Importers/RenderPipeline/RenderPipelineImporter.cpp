@@ -1,4 +1,5 @@
 #include "Asset/Importers/RenderPipeline/RenderPipelineImporter.hpp"
+#include "Core/FileUtils.hpp"
 #include "Asset/RenderPipeline/RenderPipelineAsset.hpp"
 #include "Core/Log.hpp"
 
@@ -151,6 +152,7 @@ namespace Echelon {
         const std::string path = ctx.GetPathString();
         try {
             YAML::Node root = YAML::LoadFile(path);
+            WarnIfNewer(root, path);
             YAML::Node node = root["RenderPipeline"] ? root["RenderPipeline"] : root;
 
             RenderPipelineDesc d;

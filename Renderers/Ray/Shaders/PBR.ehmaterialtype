@@ -1,3 +1,4 @@
+Version: 1
 MaterialTemplate:
   # The standard PBR BRDF (Cook-Torrance metallic-roughness). Material instances
   # reference this template (Template: PBR.ehmaterialtype) and set their own values.

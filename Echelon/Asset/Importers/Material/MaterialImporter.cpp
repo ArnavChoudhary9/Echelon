@@ -2,6 +2,7 @@
 #include "Asset/Material/Material.hpp"
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
 
 #include "yaml-cpp/yaml.h"
 
@@ -55,6 +56,7 @@ namespace Echelon {
             if (!in) throw std::runtime_error("the file can't be read");
             const std::string text{ std::istreambuf_iterator<char>(in), {} };   // read once: the hash matches what is parsed
             YAML::Node root = YAML::Load(text);
+            WarnIfNewer(root, path);
             YAML::Node node = root["Material"] ? root["Material"] : root;
 
             auto mat = CreateRef<Material>();
@@ -95,6 +97,7 @@ namespace Echelon {
 
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
         out << YAML::Key << "Material" << YAML::Value << YAML::BeginMap;
         if (!material->RendererName.empty())   // an older file stays without the key
             out << YAML::Key << "Renderer" << YAML::Value << material->RendererName;
@@ -119,7 +122,7 @@ namespace Echelon {
         out << YAML::EndMap; // Material
         out << YAML::EndMap;
 
-        if (!WriteFileAtomic(path, out.c_str())) {
+        if (!BackupIfNewer(path) || !WriteFileAtomic(path, out.c_str())) {
             ECHELON_LOG_ERROR("[MaterialImporter] Could not write '{}'", path.string());
             return false;
         }

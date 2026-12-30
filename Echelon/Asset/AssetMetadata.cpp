@@ -1,6 +1,7 @@
 #include "Asset/AssetMetadata.hpp"
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
 
 #include "yaml-cpp/yaml.h"
 
@@ -11,11 +12,12 @@ namespace Echelon {
     bool SaveMeta(const AssetMetadata& meta, const fs::path& metaPath) {
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
         out << YAML::Key << "Handle" << YAML::Value << meta.Handle.ToString();
         out << YAML::Key << "Type"   << YAML::Value << AssetTypeToString(meta.Type);
         out << YAML::EndMap;
 
-        if (!WriteFileAtomic(metaPath, out.c_str())) {
+        if (!BackupIfNewer(metaPath) || !WriteFileAtomic(metaPath, out.c_str())) {
             ECHELON_LOG_ERROR("[Asset] Could not write meta file: {}", metaPath.string());
             return false;
         }
@@ -34,6 +36,7 @@ namespace Echelon {
 
         try {
             YAML::Node node = YAML::LoadFile(metaPath.string());
+            WarnIfNewer(node, metaPath);
             AssetMetadata meta;
 
             std::string handleStr = node["Handle"] ? node["Handle"].as<std::string>("") : "";

@@ -1,3 +1,4 @@
+Version: 1
 MaterialTemplate:
   Shader: shader:Toon.slang
   Cull: Back

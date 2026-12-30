@@ -1,3 +1,4 @@
+Version: 1
 Material:
   # Standard PBR material — flat orange dielectric.
   Template: PBR.ehmaterialtype

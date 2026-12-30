@@ -9,6 +9,7 @@
 #include "MaterialEdits.hpp"
 
 #include "Echelon/Core/UUID.hpp"
+#include "Echelon/Core/Version.hpp"
 #include "Echelon/Scene/SceneSerializer.hpp"
 
 #include "yaml-cpp/yaml.h"
@@ -100,6 +101,7 @@ namespace Recovery {
         fs::create_directories(temp);
 
         YAML::Node manifest;
+        manifest["Version"] = kFileVersion;
         bool complete = true;
         const path scenePath = project.GetCurrentScenePath();
         if (const auto scene = project.GetCurrentScene()) {
@@ -163,6 +165,8 @@ namespace Recovery {
         try {
             const YAML::Node manifest = YAML::LoadFile((folder / kManifest).string());
             if (!manifest["Scene"] && !manifest["Materials"]) return " (the list of copies is empty or damaged)";
+            // Failing keeps the folder: a newer editor may have stored more than is restored here.
+            if (WarnIfNewer(manifest, folder / kManifest)) failed += " (parts made by a newer version of Echelon)";
             if (const YAML::Node target = manifest["Scene"]) {
                 scene = project.RestoreScene(folder / "scene.ehscene", target.as<std::string>());
                 if (!scene) failed += " " + target.as<std::string>();

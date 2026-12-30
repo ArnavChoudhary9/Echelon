@@ -2,6 +2,7 @@
 #include "Asset/Material/MaterialTemplate.hpp"
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
 
 #include "yaml-cpp/yaml.h"
 
@@ -90,6 +91,7 @@ namespace Echelon {
         const std::string path = ctx.GetPathString();
         try {
             YAML::Node root = YAML::LoadFile(path);
+            WarnIfNewer(root, path);
             YAML::Node node = root["MaterialTemplate"] ? root["MaterialTemplate"] : root;
 
             auto tmpl = CreateRef<MaterialTemplate>();
@@ -137,6 +139,7 @@ namespace Echelon {
 
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "Version" << YAML::Value << kFileVersion;
         out << YAML::Key << "MaterialTemplate" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Shader"     << YAML::Value << tmpl->ShaderSource;
         out << YAML::Key << "Cull"       << YAML::Value << CullToString(tmpl->Cull);
@@ -166,7 +169,7 @@ namespace Echelon {
         out << YAML::EndMap; // MaterialTemplate
         out << YAML::EndMap;
 
-        if (!WriteFileAtomic(path, out.c_str())) {
+        if (!BackupIfNewer(path) || !WriteFileAtomic(path, out.c_str())) {
             ECHELON_LOG_ERROR("[MaterialTemplateImporter] Could not write '{}'", path.string());
             return false;
         }

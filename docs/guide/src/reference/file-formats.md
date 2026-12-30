@@ -3,6 +3,14 @@
 All Echelon files are YAML. Paths inside them are relative to the project's
 `Assets/` folder unless noted.
 
+## `Version:`
+
+Saved files carry a top-level `Version: 1`, the number of the file format (not
+of the engine; the examples below leave it out). A file without it is from
+0.1.0 and loads as before. A file with a higher number, from a newer Echelon,
+loads with a warning, and is copied to `<name>.bak` before being saved over,
+because saving drops what this version doesn't know.
+
 ## `.ehproj`
 
 ```yaml
