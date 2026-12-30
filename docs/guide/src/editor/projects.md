@@ -119,6 +119,8 @@ Echelon tries hard to always open:
   **without saving** and fix the original file.
 - If the scene file was changed by another program (`git pull`, a text editor) since you
   opened or saved it, saving first keeps that version as `<name>.ehscene.bak` and says so in the Console.
+- Files that a link leads outside the project are not written: no new project files, renderer
+  change, new material or `.meta` there. A linked scene or start scene is saved after you confirm.
 - A save that fails (disk full, read-only file) leaves the old file as it was.
   The exit, switch-project and open-scene prompts then stay open and show the error.
 

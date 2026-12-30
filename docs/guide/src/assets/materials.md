@@ -36,10 +36,13 @@ Material:
 | `Renderer`    | The renderer the material was made for. New materials get it; without it the material is Ray's |
 | `Template`    | The template this material uses |
 | `Transparent` | Optional, `true` for alpha-blended rendering (default `false`) |
+| `AutoEmissive` | Written by the editor when it turned `Emissive` white for an emissive map, so clearing the map turns it off again |
 | `Params`      | Parameter values. Each has a `Type` and a `Value` list |
 | `Textures`    | Shader texture slot name → image path |
 
 Parameters you leave out use the template's default.
+
+When the editor saves a material it rewrites the file: your YAML comments are dropped.
 
 ## PBR parameters (Ray)
 

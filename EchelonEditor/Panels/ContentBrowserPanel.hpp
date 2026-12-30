@@ -13,6 +13,7 @@
 #include "Echelon/Asset/Material/MaterialTemplate.hpp"
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"          // SaveMaterial
+#include "../MaterialEdits.hpp"   // WriteInProject
 #include "Echelon/Asset/Importers/Material/MaterialTemplateImporter.hpp"  // SaveMaterialTemplate
 #include "Theme.hpp"
 
@@ -106,8 +107,8 @@ private:
     void CreateMaterial() {
         if (auto mat = DefaultMaterialFor("material")) {
             const fs::path path = UniquePath("NewMaterial", ".ehmaterial");
-            if (!Echelon::SaveMaterial(mat, path))
-                Report("Couldn't write " + path.string());
+            if (const auto error = WriteInProject(path, [&] { return Echelon::SaveMaterial(mat, path); }); !error.empty())
+                Report(error);
         }
     }
 
@@ -117,8 +118,8 @@ private:
         if (!mat) return;
         if (auto tmpl = mat->GetTemplate()) {
             const fs::path path = UniquePath("NewMaterialTemplate", ".ehmaterialtype");
-            if (!Echelon::SaveMaterialTemplate(tmpl, path))
-                Report("Couldn't write " + path.string());
+            if (const auto error = WriteInProject(path, [&] { return Echelon::SaveMaterialTemplate(tmpl, path); }); !error.empty())
+                Report(error);
         } else
             Report("No material template was created: the default material's template '"
                    + mat->TemplateSource + "' could not be loaded.");

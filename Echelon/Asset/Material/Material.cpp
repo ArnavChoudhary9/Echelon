@@ -58,6 +58,7 @@ namespace Echelon {
         RendererName   = other->RendererName;
         Unsaved        = other->Unsaved;
         OnDisk         = other->OnDisk;
+        AutoEmissive   = other->AutoEmissive;
         m_Template     = nullptr;   // re-resolved lazily against the new data
         m_MissingReported = false;
         ++Version;                  // force the renderer's per-instance cache to re-pack

@@ -359,9 +359,8 @@ namespace Echelon {
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
         const auto project = Project::GetActive();
-        const bool outsideScene = meta.Type == AssetType::Scene && project &&
-                                  !IsInside(path, fs::weakly_canonical(project->GetRootDirectory(), ec));
-        if (shipped.IsNull() && !outsideScene && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
+        const bool outside = project && !project->UnconfirmedTarget(metaPath).empty();
+        if (shipped.IsNull() && !outside && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
             if (m_LookOnly == 0) SaveMeta(meta, metaPath);
             else                 m_WithoutMeta.insert(meta.Handle);
         }

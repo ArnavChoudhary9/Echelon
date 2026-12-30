@@ -35,6 +35,7 @@ namespace Echelon {
         for (const fs::path& dir : { m_Config.RootDirectory, m_Config.ScenesDirectory, m_Config.AssetsDirectory,
                                      m_Config.ResourcesDirectory, m_Config.BuildsDirectory }) {
             std::error_code ec;   // not fatal: a read-only project can still be opened
+            if (dir != m_Config.RootDirectory && !UnconfirmedTarget(dir).empty()) continue;
             fs::create_directories(dir, ec);
             if (ec)
                 ECHELON_LOG_ERROR("[Project] Could not create folder {}: {}", dir.string(), ec.message());
@@ -119,6 +120,13 @@ namespace Echelon {
         project->EnsureDirectories();
 
         std::error_code ec;
+        // A link can lead anything here out of the project: then nothing is written there.
+        const auto inside = [&](const fs::path& file) {
+            const fs::path outside = project->UnconfirmedTarget(file);
+            if (!outside.empty())
+                ECHELON_LOG_WARN("[Project] Not written: {} is outside the project", outside.string());
+            return outside.empty();
+        };
 
         // Create a default empty scene if one does not already exist, and adopt
         // it as the current scene so a freshly-created project is immediately
@@ -126,7 +134,7 @@ namespace Echelon {
         auto defaultSceneRelative = std::string("Default.ehscene");
         auto defaultScenePath     = project->m_Config.ScenesDirectory / defaultSceneRelative;
         // symlink_status: a dangling link counts as existing, so nothing is written through it.
-        if (!fs::exists(fs::symlink_status(defaultScenePath, ec))) {
+        if (!fs::exists(fs::symlink_status(defaultScenePath, ec)) && inside(defaultScenePath)) {
             auto scene = CreateRef<Scene>("Default Scene");
             SceneSerializer serializer(scene);
             if (!serializer.Serialize(defaultScenePath))
@@ -141,8 +149,9 @@ namespace Echelon {
         // Seed the render pipeline from the chosen template, else (or if the copy fails)
         // the basic one below (create only: deleting it later is a valid opt-out).
         auto pipelinePath = project->m_Config.AssetsDirectory / "Pipelines" / "Forward.ehpipeline";
-        fs::create_directories(pipelinePath.parent_path(), ec);
-        if (!pipelineTemplate.empty() && !fs::exists(pipelinePath, ec)) {
+        const bool seed = inside(pipelinePath);
+        if (seed) fs::create_directories(pipelinePath.parent_path(), ec);
+        if (seed && !pipelineTemplate.empty() && !fs::exists(pipelinePath, ec)) {
             if (CopyWritable(pipelineTemplate, pipelinePath, ec))
                 ECHELON_LOG_INFO("[Project] Created render pipeline from template {}: {}",
                                  pipelineTemplate.string(), pipelinePath.string());
@@ -150,7 +159,7 @@ namespace Echelon {
                 ECHELON_LOG_ERROR("[Project] Could not copy pipeline template {} ({}); using the basic pipeline",
                                   pipelineTemplate.string(), ec.message());
         }
-        if (!fs::exists(pipelinePath, ec)) {
+        if (seed && !fs::exists(pipelinePath, ec)) {
             std::ofstream(pipelinePath) <<
                 "# Basic render pipeline: one forward pass straight to the backbuffer.\n"
                 "# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.\n"
@@ -171,7 +180,7 @@ namespace Echelon {
         // when resolved and leave the start scene unloadable.
         project->m_Config.StartScene = defaultSceneRelative;
 
-        if (!project->Save())
+        if (inside(project->m_ProjectFile) && !project->Save())
             return nullptr;   // already logged
 
         s_ActiveProject = project;
@@ -286,6 +295,11 @@ namespace Echelon {
     // Save
     // ------------------------------------------------------------------
     bool Project::Save() const {
+        if (const fs::path outside = UnconfirmedTarget(GetProjectFilePath()); !outside.empty()) {
+            ECHELON_LOG_ERROR("[Project] Not saved: {} is outside the project", outside.string());
+            return false;
+        }
+
         YAML::Emitter out;
         out << YAML::BeginMap;
         out << YAML::Key << "Project" << YAML::Value << YAML::BeginMap;
@@ -309,6 +323,10 @@ namespace Echelon {
     bool Project::SetRenderer(const std::string& name) {
         // Not Save(): it would drop unknown keys and a start scene that Load() ignored.
         const fs::path file = GetProjectFilePath();
+        if (const fs::path outside = UnconfirmedTarget(file); !outside.empty()) {
+            ECHELON_LOG_ERROR("[Project] Could not save the renderer: {} is outside the project", outside.string());
+            return false;
+        }
         try {
             YAML::Node data = YAML::LoadFile(file.string());
             YAML::Node projectNode = data["Project"];

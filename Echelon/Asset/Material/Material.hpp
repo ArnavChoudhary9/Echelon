@@ -48,6 +48,7 @@ namespace Echelon {
         // ---- Transient ----
         uint64_t    Version = 0;                     ///< Bumped on edit; invalidates the renderer's per-instance GPU cache.
         bool        Unsaved = false;                 ///< Edited in memory: a reload from disk must not replace it.
+        bool        AutoEmissive = false;            ///< The white Emissive was set for a map, not chosen: clearing the map removes it.
         std::optional<size_t> OnDisk;                ///< Content hash of the file these values were read from or saved to.
         bool        ForeignLogged = false;           ///< "Belongs to another renderer" was logged for this material.
 

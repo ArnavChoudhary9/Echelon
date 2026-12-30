@@ -624,6 +624,7 @@ private:
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Reset to template default");
         }
 
+        if (changed && name == "Emissive") mat.AutoEmissive = false;   // now the user's colour
         if (changed) mat.Invalidate();
         ImGui::PopID();
     }

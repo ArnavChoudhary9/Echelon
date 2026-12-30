@@ -61,6 +61,7 @@ namespace Echelon {
             mat->OnDisk         = std::hash<std::string>{}(text);
             mat->TemplateSource = node["Template"].as<std::string>("");
             mat->Transparent    = node["Transparent"].as<bool>(false);
+            mat->AutoEmissive   = node["AutoEmissive"].as<bool>(false);
             // An empty value or `~` is no value; as<std::string>() would call it "null".
             if (const YAML::Node renderer = node["Renderer"]; renderer && !renderer.IsNull())
                 mat->RendererName = renderer.IsScalar() ? renderer.Scalar() : Material::kUnreadableRenderer;
@@ -100,6 +101,8 @@ namespace Echelon {
         out << YAML::Key << "Template" << YAML::Value << material->TemplateSource;
         if (material->Transparent)
             out << YAML::Key << "Transparent" << YAML::Value << true;
+        if (material->AutoEmissive)
+            out << YAML::Key << "AutoEmissive" << YAML::Value << true;
 
         out << YAML::Key << "Params" << YAML::Value << YAML::BeginMap;
         for (const auto& [name, p] : material->Params)

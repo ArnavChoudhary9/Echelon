@@ -92,8 +92,10 @@ public:
         m_Ctx->ActiveScene = m_Ctx->EditScene;
 
         if (project) {
-            m_RecoveryFolder = Recovery::Folder(OS::GetUserStateDir(), project->GetRootDirectory());
-            m_OfferRecovery  = Recovery::Exists(m_RecoveryFolder);
+            const fs::path base = Recovery::Folder(OS::GetUserStateDir(), project->GetRootDirectory());
+            m_OwnRecovery     = Recovery::New(base);
+            m_OfferedRecovery = Recovery::Find(base);
+            m_OfferRecovery   = !m_OfferedRecovery.empty();
         }
 
         Renderer::Get().SetWindowOutput(false);   // the Viewport panel shows the picture
@@ -134,6 +136,15 @@ public:
             m_PendingProjectSwitch = e.Project;
         });
         m_RendererSwitchSub = OnMessage<RendererSwitchRequestedEvent>([this](const RendererSwitchRequestedEvent& e) {
+            // Refused here, before the prompt saves and restarts for nothing.
+            auto project = Application::Get().GetProject();
+            if (const fs::path outside = project ? project->UnconfirmedTarget(project->GetProjectFilePath()) : fs::path{};
+                !outside.empty()) {
+                Console::Print(LogLevel::Error, "The renderer was not changed: the project file is outside the project: " +
+                                                outside.string());
+                PublishEvent(ShowConsoleEvent{});
+                return;
+            }
             m_PendingRenderer = e.Renderer;
         });
 
@@ -184,12 +195,7 @@ public:
         }
         m_Ctx->LastDeltaTime = deltaTime;
 
-#ifndef ECHELON_DIST
-        // For testing recovery: creating the named file makes the main loop throw.
-        std::error_code ec;
-        if (const char* trigger = std::getenv("ECHELON_TEST_CRASH_FILE"); trigger && fs::remove(trigger, ec))
-            throw std::runtime_error("test crash (ECHELON_TEST_CRASH_FILE)");
-#endif
+        if (Recovery::TestCrashRequested()) throw std::runtime_error("test crash (ECHELON_TEST_CRASH_FILE)");
 
         SyncViewportSize();
 
@@ -212,11 +218,10 @@ public:
     }
 
     virtual void OnCrash() override {
-        // An unanswered offer is older work that this run has not taken over yet.
         auto project = Application::Get().GetProject();
-        if (!m_Ctx || !project || m_OfferRecovery) return;
-        if (Recovery::Write(m_RecoveryFolder, *project, m_Ctx->Materials))
-            std::fprintf(stderr, "Unsaved work was copied to %s\n", m_RecoveryFolder.string().c_str());
+        if (!m_Ctx || !project) return;
+        if (Recovery::Write(m_OwnRecovery, *project, m_Ctx->Materials, m_RestoredRecovery))
+            std::fprintf(stderr, "Unsaved work was copied to %s\n", m_OwnRecovery.string().c_str());
     }
 
     virtual void OnEvent(Event& event) override {
@@ -453,7 +458,7 @@ private:
         const bool materials = m_Ctx->Materials.SaveAll(materialError);
         if (project && project->SaveScene()) {
             if (materials) {
-                Recovery::Discard(m_RecoveryFolder);   // nothing left to recover
+                Recovery::Discard(m_RestoredRecovery);   // nothing left to recover
                 return true;
             }
             m_SaveError = materialError;
@@ -520,7 +525,7 @@ private:
         ImGui::SameLine();
         const bool discard = ImGui::Button("Discard");
         if (restore) RestoreRecovery();
-        if (discard) Recovery::Discard(m_RecoveryFolder);
+        if (discard) Recovery::Discard(m_OfferedRecovery);
         if (restore || discard) {
             m_OfferRecovery = false;
             ImGui::CloseCurrentPopup();
@@ -532,15 +537,13 @@ private:
         auto project = Application::Get().GetProject();
         if (!project) return;
         Ref<Scene> scene;
-        const std::string failed = Recovery::Restore(m_RecoveryFolder, *project, m_Ctx->Materials, scene);
+        const std::string failed = Recovery::Restore(m_OfferedRecovery, *project, m_Ctx->Materials, scene);
         if (scene) ShowScene(scene);
-        if (!failed.empty()) {
-            // Set aside: it keeps the copies without being offered again.
-            const fs::path aside = m_RecoveryFolder.string() + "-" + UUID().ToString();
-            std::error_code ec;
-            fs::rename(m_RecoveryFolder, aside, ec);
+        if (failed.empty())
+            m_RestoredRecovery = m_OfferedRecovery;
+        else {
             Console::Print(LogLevel::Error, "Not restored:" + failed + ". The copies stay in " +
-                                            (ec ? m_RecoveryFolder : aside).string());
+                                            Recovery::SetAside(m_OfferedRecovery).string());
             PublishEvent(ShowConsoleEvent{});
         }
     }
@@ -592,7 +595,7 @@ private:
             if (ImGui::Button(discard)) {
                 // Opening another scene keeps the materials in memory, so the copy stays too.
                 // The user chose to lose the changes: don't bring them back at the next launch.
-                if (std::string_view(title) != "Open Scene?") Recovery::Discard(m_RecoveryFolder);
+                if (std::string_view(title) != "Open Scene?") Recovery::Discard(m_RestoredRecovery);
                 choice = Choice::Proceed;
             }
             ImGui::SameLine();
@@ -991,7 +994,9 @@ private:
     // Exit-confirmation modal state (set by the menu "Exit" or a window-close veto).
     bool     m_ExitRequested = false;
     bool     m_ConfirmSave   = false;   // Ctrl+S on a scene file outside the project awaits an answer
-    fs::path m_RecoveryFolder;          // this project's, under the user's state folder
+    fs::path m_OwnRecovery;             // where this editor writes if it crashes
+    fs::path m_OfferedRecovery;         // a crashed editor's, found at startup
+    fs::path m_RestoredRecovery;        // the one taken over: removed once saved or given up
     bool     m_OfferRecovery = false;   // found at startup, not answered yet
     std::string m_SaveError;   // last failed save, shown in the exit / switch prompts
 };

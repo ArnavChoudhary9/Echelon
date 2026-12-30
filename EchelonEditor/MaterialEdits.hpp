@@ -11,8 +11,17 @@
 #include "Echelon/Asset/Material/Material.hpp"
 #include "Echelon/Core/FileUtils.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
+
+/** @brief Run @p write for the file @p path unless that is outside the project. Empty, or why it failed. */
+inline std::string WriteInProject(const Echelon::fs::path& path, const std::function<bool()>& write) {
+    const auto project = Echelon::Project::GetActive();
+    if (const auto outside = project ? project->UnconfirmedTarget(path) : Echelon::fs::path{}; !outside.empty())
+        return "Not written: " + outside.string() + " is outside the project.";
+    return write() ? std::string() : "Couldn't write " + path.string();
+}
 
 class MaterialEdits {
 public:
@@ -114,11 +123,14 @@ inline void ApplyEmissiveMap(Echelon::Material& material) {
         return colour && colour->Data[0] == v && colour->Data[1] == v && colour->Data[2] == v;
     };
     if (!map.empty() && !Echelon::AssetManager::Get().GetHandle(map, false).IsNull()) {
-        if (!colour || is(0.0f))
+        if (!colour || is(0.0f)) {
             material.Params["Emissive"] = MaterialParam::Make(glm::vec4(1.0f, 1.0f, 1.0f, 0.0f));
+            material.AutoEmissive = true;
+        }
         material.Params["UseEmissiveMap"] = MaterialParam::Make(1.0f);
-    } else if (material.Params.erase("UseEmissiveMap") && is(1.0f)) {
+    } else if (material.Params.erase("UseEmissiveMap") && material.AutoEmissive && is(1.0f)) {
         material.Params.erase("Emissive");   // a missing map reads as white: the whole surface would glow
+        material.AutoEmissive = false;
     }
     material.Invalidate();
 }

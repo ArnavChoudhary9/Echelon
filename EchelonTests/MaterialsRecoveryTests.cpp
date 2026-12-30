@@ -12,7 +12,9 @@ using namespace Echelon;   // the editor headers expect their includer to do thi
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"
 #include "Echelon/Asset/Importers/Scene/SceneImporter.hpp"
 #include "Echelon/Scene/Scene.hpp"
+#include "Echelon/Scene/SceneAssets.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 
@@ -109,21 +111,21 @@ TEST_CASE_FIXTURE(Fixture, "MaterialEdits: Play's changes are never saved and St
 }
 
 TEST_CASE_FIXTURE(Fixture, "Recovery: unsaved work is copied aside and restored into memory only") {
-    const fs::path folder = Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory());
+    const fs::path folder = Recovery::New(Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory()));
     const fs::path scene  = Game->GetCurrentScenePath();
     const std::string sceneText = Text(scene);
     const auto material = Load();
     MaterialEdits edits;
 
     CHECK_FALSE(Recovery::Write(folder, *Game, edits));   // nothing unsaved
-    CHECK_FALSE(Recovery::Exists(folder));
+    CHECK_FALSE(fs::exists(folder));
     CHECK(Recovery::Folder({}, Game->GetRootDirectory()).empty());
 
     Game->GetCurrentScene()->AddEntity("Unsaved");
     Set(material, 0.5f);
     edits.Edited(material, Handle, "Materials/a.ehmaterial");
     REQUIRE(Recovery::Write(folder, *Game, edits));
-    CHECK(Recovery::Exists(folder));
+    CHECK(fs::exists(folder));
     CHECK(Text(scene) == sceneText);
     CHECK(Text(File) == kFile);
 
@@ -150,22 +152,91 @@ TEST_CASE_FIXTURE(Fixture, "Recovery: unsaved work is copied aside and restored 
     CHECK(Text(scene).find("Unsaved") != std::string::npos);
 
     Recovery::Discard(folder);
-    CHECK_FALSE(Recovery::Exists(folder));
+    CHECK_FALSE(fs::exists(folder));
 }
 
-TEST_CASE_FIXTURE(Fixture, "Recovery: an incomplete copy does not replace an older one") {
-    const fs::path folder = Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory());
+TEST_CASE_FIXTURE(Fixture, "Recovery: another editor of the project leaves a crashed one's copy alone") {
+    const fs::path base = Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory());
+    const fs::path crashed = Recovery::New(base), other = Recovery::New(base);
+    CHECK(crashed != other);
+    Game->GetCurrentScene()->AddEntity("Unsaved");
+    REQUIRE(Recovery::Write(crashed, *Game, {}));
+
+    REQUIRE(Game->SaveScene());   // the other editor saves, then crashes with nothing unsaved
+    CHECK_FALSE(Recovery::Write(other, *Game, {}));
+    CHECK(Recovery::Find(base) == crashed);
+
+    CHECK(Recovery::SetAside(crashed) != crashed);
+    CHECK(Recovery::Find(base).empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "Recovery: a deleted material's edits are kept, and only a whole copy replaces the restored one") {
+    const fs::path base = Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory());
+    const fs::path first = Recovery::New(base), second = Recovery::New(base);
     const auto material = Load();
     MaterialEdits edits;
     Set(material, 0.5f);
     edits.Edited(material, Handle, "Materials/a.ehmaterial");
-    REQUIRE(Recovery::Write(folder, *Game, edits));
-    const std::string copy = Text(folder / "material0.ehmaterial");
+    fs::remove(File);
+    REQUIRE(Recovery::Write(first, *Game, edits));
+    CHECK(Text(first / "material0.ehmaterial").find("0.5") != std::string::npos);
 
-    fs::remove(File);   // the material can no longer be copied
+    Ref<Scene> scene;
+    MaterialEdits restored;
+    CHECK(Recovery::Restore(first, *Game, restored, scene).find("a.ehmaterial") != std::string::npos);
+    CHECK_FALSE(fs::exists(File));
+
     Game->GetCurrentScene()->AddEntity("Unsaved");
-    CHECK_FALSE(Recovery::Write(folder, *Game, edits));
-    CHECK(Text(folder / "material0.ehmaterial") == copy);
+    const std::string renderer = material->RendererName;
+    material->RendererName = Material::kUnreadableRenderer;   // can't be copied
+    REQUIRE(Recovery::Write(second, *Game, edits, first));
+    CHECK(fs::exists(first));
+    material->RendererName = renderer;
+    REQUIRE(Recovery::Write(Recovery::New(base), *Game, edits, first));
+    CHECK_FALSE(fs::exists(first));   // everything is in the new one
+}
+
+TEST_CASE_FIXTURE(Fixture, "Recovery: empty or damaged copies change nothing and say so") {
+    const fs::path base = Recovery::Folder(Dir.Path() / "state", Game->GetRootDirectory());
+    const fs::path folder = Recovery::New(base);
+    const auto material = Load();
+    MaterialEdits edits;
+    Set(material, 0.5f);
+    edits.Edited(material, Handle, "Materials/a.ehmaterial");
+    Game->GetCurrentScene()->AddEntity("Unsaved");
+    REQUIRE(Recovery::Write(folder, *Game, edits));
+    material->Unsaved = false;
+    const auto live = Game->GetCurrentScene();
+
+    std::ofstream(folder / "material0.ehmaterial", std::ios::trunc);
+    std::ofstream(folder / "scene.ehscene", std::ios::trunc);
+    Ref<Scene> scene;
+    MaterialEdits restored;
+    const std::string failed = Recovery::Restore(folder, *Game, restored, scene);
+    CHECK(failed.find("a.ehmaterial") != std::string::npos);
+    CHECK(failed.find(".ehscene") != std::string::npos);
+    CHECK(Game->GetCurrentScene() == live);
+    CHECK(Metallic(material) == 0.5f);
+    CHECK(material->IsValid());
+    CHECK(restored.All().empty());
+
+    std::ofstream(folder / Recovery::kManifest, std::ios::trunc);
+    CHECK(Recovery::Find(base) == folder);
+    CHECK_FALSE(Recovery::Restore(folder, *Game, restored, scene).empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "Recovery: a scene without handles is not unsaved work once they are filled in") {
+    const fs::path file = Dir.Write("Game/Scenes/Hand.ehscene",
+        "Scene: Hand\nEntities:\n  - IDComponent:\n      ID: 11111111-1111-4111-8111-111111111111\n"
+        "    MaterialComponent:\n      MaterialSource: Materials/a.ehmaterial\n");
+    const auto scene = Game->OpenScene(file);
+    REQUIRE(scene);
+    ResolveSceneAssets(*scene);   // what drawing it does
+    CHECK_FALSE(Recovery::Write(Recovery::New(Dir.Path() / "state"), *Game, {}));
+
+    Game->NewScene("Untouched");   // no file yet, and nothing in it
+    fs::remove(Game->GetCurrentScenePath());
+    CHECK_FALSE(Recovery::Write(Recovery::New(Dir.Path() / "state"), *Game, {}));
 }
 
 TEST_CASE_FIXTURE(Fixture, "Recovery: what cannot be restored is reported, without throwing") {
@@ -210,6 +281,25 @@ TEST_CASE("Emissive: setting a map in the Inspector turns it on") {
     ApplyEmissiveMap(material);
     CHECK(material.Params.empty());
 
+    // A white chosen by the user survives a map that comes and goes.
+    material.Params["Emissive"] = MaterialParam::Make(glm::vec4(1.0f, 1.0f, 1.0f, 0.0f));
+    material.Textures["u_Emissive"] = "glow.png";
+    ApplyEmissiveMap(material);
+    material.Textures["u_Emissive"].clear();
+    ApplyEmissiveMap(material);
+    CHECK(material.Params.size() == 1);
+    material.Params.clear();
+
+    // The automatic white is still known as such after a save and reload.
+    material.Textures["u_Emissive"] = "glow.png";
+    ApplyEmissiveMap(material);
+    const fs::path saved = dir.Path() / "Game/Assets/glow.ehmaterial";
+    REQUIRE(SaveMaterial(CreateRef<Material>(material), saved));
+    CHECK(MaterialImporter().Import(ImportContext(saved)).GetAs<Material>()->AutoEmissive);
+    material.Textures["u_Emissive"].clear();
+    ApplyEmissiveMap(material);
+    CHECK(material.Params.empty());
+
     // A white chosen before any map stays.
     material.Params["Emissive"] = MaterialParam::Make(glm::vec4(1.0f, 1.0f, 1.0f, 0.0f));
     ApplyEmissiveMap(material);
@@ -222,6 +312,20 @@ TEST_CASE("Emissive: setting a map in the Inspector turns it on") {
     CHECK(material.Params.at("Emissive").Data[1] == 0.5f);
     Project::SetActive(previous);
 }
+
+#ifndef ECHELON_PLATFORM_WINDOWS
+TEST_CASE("The test crash exists in Debug builds only") {
+    TempDir dir;
+    const fs::path trigger = dir.Write("crash", "");
+    setenv("ECHELON_TEST_CRASH_FILE", trigger.c_str(), 1);
+#ifdef ECHELON_DEBUG
+    CHECK(Recovery::TestCrashRequested());
+#else
+    CHECK_FALSE(Recovery::TestCrashRequested());
+#endif
+    unsetenv("ECHELON_TEST_CRASH_FILE");
+}
+#endif
 
 TEST_CASE("New Project starts in the home folder when the current project is a shipped one") {
     CHECK(NewProjectLocation("/opt/ed/DefaultProject", "/opt/ed", "/d/DefaultProject", "/home/u") == "/home/u");
@@ -247,5 +351,51 @@ TEST_CASE_FIXTURE(Fixture, "Linked scene: nothing is written outside the project
     Game->ConfirmOutsideSave(fs::canonical(shared));
     REQUIRE(Game->SaveScene());
     CHECK(Text(shared) != "Scene: [");
+}
+
+TEST_CASE_FIXTURE(Fixture, "Linked project file: it is not rewritten") {
+    const fs::path file = Game->GetProjectFilePath();
+    const fs::path shared = Dir.Path() / "Shared/Game.ehproj";
+    fs::create_directories(shared.parent_path());
+    fs::rename(file, shared);
+    fs::create_symlink(shared, file);
+    const std::string before = Text(shared);
+    const auto project = Project::Load(file);
+    REQUIRE(project);
+    CHECK_FALSE(project->SetRenderer("Toon"));
+    CHECK_FALSE(project->Save());
+    CHECK(Text(shared) == before);
+    CHECK(project->GetConfig().Renderer != "Toon");
+}
+
+TEST_CASE("Linked folders: opening or creating a project writes nothing through them") {
+    TempDir dir;
+    const auto previous = Project::GetActive();
+    const fs::path shared = dir.Path() / "Shared";
+    fs::create_directories(shared / "Scenes");
+    fs::create_directories(shared / "Assets");
+    fs::create_directories(dir.Path() / "Game");
+    fs::create_symlink(shared / "Scenes", dir.Path() / "Game/Scenes");
+    fs::create_symlink(shared / "Assets", dir.Path() / "Game/Assets");
+
+    const auto project = Project::LoadOrCreate(dir.Path() / "Game");
+    REQUIRE(project);
+    CHECK(fs::is_empty(shared / "Scenes"));
+    CHECK(fs::is_empty(shared / "Assets"));
+    project->OpenStartScene();
+    CHECK_FALSE(project->SaveScene());
+
+    // + New in a linked folder.
+    bool wrote = false;
+    const auto error = WriteInProject(project->GetAssetsDirectory() / "New.ehmaterial", [&] { return wrote = true; });
+    CHECK(error.find("outside") != std::string::npos);
+    CHECK_FALSE(wrote);
+
+    // Assets behind the link are refused altogether, so there is nothing to save back there.
+    dir.Write("Shared/Assets/a.ehmaterial", kFile);
+    AssetManager::Get().RegisterImporter(CreateRef<MaterialImporter>());
+    CHECK(AssetManager::Get().GetHandle("a.ehmaterial", false).IsNull());
+    CHECK_FALSE(fs::exists(shared / "Assets/a.ehmaterial.meta"));
+    Project::SetActive(previous);
 }
 #endif
