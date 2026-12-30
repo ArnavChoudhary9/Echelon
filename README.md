@@ -28,7 +28,8 @@ chmod +x Echelon-*-x86_64.AppImage
 
 It is one file, nothing is installed, and FUSE libraries are not needed. It runs on distributions with glibc 2.34
 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and later). If it can't mount itself (in a container, for
-example), start it with `--appimage-extract-and-run`.
+example), set `APPIMAGE_EXTRACT_AND_RUN=1`
+before starting it.
 
 With no arguments it opens your most recent project, or your own copy of the sample project in
 `~/.local/share/Echelon/DefaultProject`. Pass a folder to open a project there, or to create one. See

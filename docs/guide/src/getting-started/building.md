@@ -16,8 +16,8 @@ chmod +x Echelon-*-x86_64.AppImage
 
 It is one file and nothing is installed. It runs on distributions with glibc
 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and later). If it
-can't mount itself, for example in a container, start it with
-`--appimage-extract-and-run`. Then go on to [Launching the Editor](launching.md):
+can't mount itself, for example in a container, set
+`APPIMAGE_EXTRACT_AND_RUN=1` before starting it. Then go on to [Launching the Editor](launching.md):
 wherever this guide runs `./EchelonEditor`, use the AppImage file instead.
 
 To write C++ code or your own renderer you need a source build instead.
