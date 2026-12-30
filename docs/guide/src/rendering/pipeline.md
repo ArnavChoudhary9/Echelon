@@ -18,7 +18,7 @@ The New Project dialog copies a preset of the chosen renderer into
 | Preset | What you get |
 | ------ | ------------ |
 | **None** | No passes at all. The viewport is black until you write your own pipeline. For people who want to build rendering from scratch. |
-| **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping. |
+| **Basic** (default) | One forward pass straight to the screen, plus depth. No HDR, MSAA, bloom or tone mapping; `PBR.slang` gamma-encodes itself. |
 | **HDR** | 4× MSAA forward into a linear HDR target, the renderer's bloom, then ACES tone mapping to the screen. The look of the sample project. |
 
 The presets are plain files in `Renderers/<Name>/Templates/Pipelines/` next to
@@ -48,6 +48,8 @@ RenderPipeline:
 ```
 
 It draws the scene straight to the screen, with no HDR, bloom or tone mapping.
+`PBR.slang` notices this and gamma-encodes its own output; highlights above 1
+are clipped.
 If you delete the file, the renderer uses an identical built-in version. For
 the full look, replace it with the 3-pass example below. (The sample project's own
 `Forward.ehpipeline` also uses its `Shaders/BloomTint.slang`, so if you copy
@@ -137,7 +139,8 @@ to the nearest limit, with a warning in the Console.
 ### Pass types
 
 - **graphics**: draws every mesh in the scene with its own material. The scene
-  is only drawn when one graphics pass is named `forward`. If you
+  is only drawn when one graphics pass is named `forward` (the Console
+  warns if none is). If you
   give it a `shader`, every mesh is drawn with **that** shader instead, which
   is useful for depth-only, normals or ID passes.
 - **fullscreen**: runs a shader once over the whole output, for post-processing.

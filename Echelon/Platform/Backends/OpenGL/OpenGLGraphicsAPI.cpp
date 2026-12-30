@@ -40,6 +40,7 @@ namespace Echelon {
 
     OpenGLGraphicsAPI::~OpenGLGraphicsAPI()
     {
+        if (m_BlitSource) glDeleteFramebuffers(1, &m_BlitSource);   // shut down before the window is
     }
 
     bool OpenGLGraphicsAPI::InitGlad()
@@ -75,6 +76,9 @@ namespace Echelon {
         glDebugMessageCallback(GLDebugCallback, nullptr);
         glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
 #endif
+
+        // Without it cube maps (reflections, ambient, point shadows) filter each face alone and show its edges.
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
         m_GladInitialized = true;
         return true;
@@ -120,15 +124,13 @@ namespace Echelon {
         int width = 0, height = 0;
         glfwGetFramebufferSize(glfwGetCurrentContext(), &width, &height);
 
-        GLuint source = 0;
-        glGenFramebuffers(1, &source);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
+        if (!m_BlitSource) glGenFramebuffers(1, &m_BlitSource);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_BlitSource);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                                std::static_pointer_cast<OpenGLTexture>(image)->GetHandle(), 0);
         glBlitFramebuffer(0, 0, static_cast<GLint>(image->GetWidth()), static_cast<GLint>(image->GetHeight()),
                           0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &source);
     }
 
 } // namespace Echelon
