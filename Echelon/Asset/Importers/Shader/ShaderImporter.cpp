@@ -1,10 +1,13 @@
 #include "Asset/Importers/Shader/ShaderImporter.hpp"
+#include "Core/FileUtils.hpp"               // IsInside()
 #include "Asset/Shader/ShaderAsset.hpp"
+#include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Core/Log.hpp"
 
 #include <slang.h>
 #include <slang-com-ptr.h>
+#include <slang-com-helper.h>
 
 #include <fstream>
 #include <sstream>
@@ -12,6 +15,9 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <utility>
 
 namespace Echelon {
 
@@ -28,6 +34,73 @@ namespace Echelon {
         }();
         return s_Global.get();
     }
+
+    // ------------------------------------------------------------------
+    // What a shader may #include and import. Slang asks this for every file, so a project from
+    // someone else can't read the rest of the disk. Resolved paths, or ".." and links would lead out.
+    // ------------------------------------------------------------------
+    class ShaderFiles final : public ISlangFileSystem {
+    public:
+        explicit ShaderFiles(const fs::path& shader) {
+            std::error_code ec;
+            Allow(fs::canonical(shader, ec).parent_path());
+            if (const auto project = Project::GetActive())
+                Allow(fs::current_path(ec) / project->GetRootDirectory());
+            for (const std::string& name : RendererLoader::InstalledRenderers())
+                Allow(RendererLoader::RenderersDir() / name / "Shaders");
+        }
+
+        SLANG_NO_THROW SlangResult SLANG_MCALL loadFile(const char* path, ISlangBlob** outBlob) override {
+            try {
+                const FileStamp stamp = FileStamp::Of(path);   // before reading, so a later change shows
+                std::error_code ec;
+                const fs::path file = fs::canonical(path, ec);
+                if (ec) {
+                    Inputs.push_back(stamp);
+                    return SLANG_E_NOT_FOUND;
+                }
+                if (fs::is_directory(file, ec)) return SLANG_E_NOT_FOUND;
+                if (!fs::is_regular_file(file, ec) ||
+                    std::none_of(m_Allowed.begin(), m_Allowed.end(),
+                                 [&](const fs::path& folder) { return IsInside(file, folder); })) {
+                    Refused = path;
+                    return SLANG_E_NOT_FOUND;
+                }
+                Inputs.push_back(stamp);
+                std::ifstream in(file, std::ios::binary);
+                if (!in.is_open()) return SLANG_E_CANNOT_OPEN;
+                std::stringstream text;
+                text << in.rdbuf();
+                const std::string bytes = text.str();
+                // An empty file is valid, an empty blob is not.
+                *outBlob = bytes.empty() ? slang_createBlob("\n", 1) : slang_createBlob(bytes.data(), bytes.size());
+                return *outBlob ? SLANG_OK : SLANG_FAIL;
+            } catch (...) {
+                return SLANG_FAIL;   // no exception may cross into Slang
+            }
+        }
+
+        // Only the plain interface: Slang then resolves paths itself and reads nothing any other way.
+        SLANG_NO_THROW void* SLANG_MCALL castAs(const SlangUUID& guid) override { return getInterface(guid); }
+        SLANG_IUNKNOWN_ALL
+
+        std::vector<FileStamp> Inputs;    // read, or looked for and missing; not the refused ones
+        std::string            Refused;   // the last file that exists but may not be read
+
+    private:
+        void Allow(const fs::path& folder) {
+            std::error_code ec;
+            const fs::path real = fs::canonical(folder, ec);
+            if (!ec) m_Allowed.push_back(real);
+        }
+        ISlangUnknown* getInterface(const SlangUUID& guid) {
+            return guid == ISlangUnknown::getTypeGuid() || guid == ISlangCastable::getTypeGuid() ||
+                   guid == ISlangFileSystem::getTypeGuid() ? this : nullptr;
+        }
+
+        std::vector<fs::path> m_Allowed;
+        std::atomic<uint32_t> m_refCount{ 0 };   // the name SLANG_IUNKNOWN_ALL uses
+    };
 
     // ------------------------------------------------------------------
     // Slang → engine enum/format mapping
@@ -226,10 +299,23 @@ namespace Echelon {
         }
     }
 
+    /** @brief True if the SPIR-V declares a push constant block, which is also where entry-point uniforms go. */
+    static bool UsesPushConstants(const std::vector<uint8_t>& spirv) {
+        constexpr size_t   kHeaderWords  = 5;
+        constexpr uint32_t kOpVariable   = 59;
+        constexpr uint32_t kPushConstant = 9;   // its storage class, the fourth word
+        std::vector<uint32_t> words(spirv.size() / sizeof(uint32_t));
+        std::memcpy(words.data(), spirv.data(), words.size() * sizeof(uint32_t));
+        for (size_t i = kHeaderWords; i < words.size() && (words[i] >> 16) != 0; i += words[i] >> 16)
+            if ((words[i] & 0xFFFF) == kOpVariable && i + 3 < words.size() && words[i + 3] == kPushConstant)
+                return true;
+        return false;
+    }
+
     // ------------------------------------------------------------------
     // Import
     // ------------------------------------------------------------------
-    ImportResult ShaderImporter::Import(const ImportContext& ctx) {
+    static ImportResult Compile(const ImportContext& ctx, ShaderFiles& files) {
         const std::string path = ctx.GetPathString();
 
         try {
@@ -266,6 +352,7 @@ namespace Echelon {
             sd.targetCount          = 1;
             sd.searchPaths          = searchPaths.data();
             sd.searchPathCount      = static_cast<SlangInt>(searchPaths.size());
+            sd.fileSystem           = &files;
             sd.compilerOptionEntries    = options;
             sd.compilerOptionEntryCount = 1;
             // Match glm's column-major storage so shaders use the natural mul(M, v).
@@ -290,12 +377,12 @@ namespace Echelon {
             ComPtr<slang::IBlob> diagnostics;
             slang::IModule* module = session->loadModuleFromSourceString(
                 moduleName.c_str(), path.c_str(), source.c_str(), diagnostics.writeRef());
-            if (diagnostics && diagnostics->getBufferSize())
-                ECHELON_LOG_WARN("[ShaderImporter] '{}': {}", path,
-                                 static_cast<const char*>(diagnostics->getBufferPointer()));
             if (!module)
                 return ImportResult("Slang: failed to load module '" + path + "': " +
                     (diagnostics ? static_cast<const char*>(diagnostics->getBufferPointer()) : "unknown"));
+            if (diagnostics && diagnostics->getBufferSize())
+                ECHELON_LOG_WARN("[ShaderImporter] '{}': {}", path,
+                                 static_cast<const char*>(diagnostics->getBufferPointer()));
 
             // Gather all [shader(...)] entry points defined in the module.
             const SlangInt32 epCount = module->getDefinedEntryPointCount();
@@ -365,6 +452,17 @@ namespace Echelon {
 
             ExtractReflection(layout, programStageMask, desc.Reflection);
 
+            // Refused here, before any upload: OpenGL has no push constants, and AMD's driver ends the
+            // process when it is handed one.
+            if (std::any_of(desc.Stages.begin(), desc.Stages.end(),
+                            [](const ShaderStageDesc& stage) { return UsesPushConstants(stage.Source); })) {
+                std::string names;
+                for (const auto& name : desc.Reflection.Unbindable)
+                    names += (names.empty() ? "'" : ", '") + name + "'";
+                return ImportResult("cannot bind " + names + ": entry-point uniforms and push constants are not "
+                                    "supported. Use a top-level ConstantBuffer<> instead.");
+            }
+
             auto asset = CreateRef<ShaderAsset>();
             asset->SetDesc(std::move(desc));
 
@@ -378,6 +476,16 @@ namespace Echelon {
             ECHELON_LOG_ERROR("[ShaderImporter] Exception compiling '{}': {}", path, e.what());
             return ImportResult(std::string("Exception: ") + e.what());
         }
+    }
+
+    ImportResult ShaderImporter::Import(const ImportContext& ctx) {
+        const ComPtr<ShaderFiles> files(new ShaderFiles(ctx.GetPath()));
+        ImportResult result = Compile(ctx, *files);
+        if (!result.IsSuccess() && !files->Refused.empty())
+            result = ImportResult("'" + files->Refused + "' is outside the project and the renderers' shader folders, "
+                                  "so a shader can't read it. " + result.GetMessage());
+        result.SetInputs(std::move(files->Inputs));
+        return result;
     }
 
 } // namespace Echelon

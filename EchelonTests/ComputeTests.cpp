@@ -385,13 +385,10 @@ TEST_CASE("Compute: declarations that cannot be bound by name are refused at loa
           "binding number");
 }
 
-// Needs a window and a GPU, so it only runs when asked:
+// Needs a window and a GPU, so it is skipped (and counted as skipped) unless asked for:
 //   ECHELON_GPU_TESTS=1 EchelonTests -tc="Compute*GPU*"
-TEST_CASE("Compute: fill and read back on the GPU with the virtual renderer") {
-    if (!std::getenv("ECHELON_GPU_TESTS")) {
-        MESSAGE("skipped: set ECHELON_GPU_TESTS=1 (opens a window)");
-        return;
-    }
+TEST_CASE("Compute: fill and read back on the GPU with the virtual renderer"
+          * doctest::skip(!std::getenv("ECHELON_GPU_TESTS"))) {
     const uint64_t logStart = LogBuffer::Get().LatestSeq();
 
     auto window = Window::Create();

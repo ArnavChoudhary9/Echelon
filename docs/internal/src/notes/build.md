@@ -5,8 +5,8 @@
 `scripts/setup.py` (stdlib only) downloads the pinned `SLANG_VERSION` for the
 host OS/arch into `Vendor/slang/{include,lib,runtime}` (+ `bin/` on Windows).
 `lib/` holds link-time libs and symlinks; `runtime/` holds only the real shared
-libs to ship. It is idempotent (it checks `slang-tag-version.h`), and `--force`
-re-fetches. The archive (downloaded or `--archive`) must match the platform's
+libs to ship. It is idempotent (it checks `slang-tag-version.h`, which is
+copied last so an interrupted run doesn't count), and `--force` re-fetches. The archive (downloaded or `--archive`) must match the platform's
 hash in `SLANG_SHA256`. To bump Slang, edit `SLANG_VERSION` and those hashes.
 
 **Only `Echelon` links Slang.** `readelf -d libRay.so` must not list libslang;
@@ -67,6 +67,28 @@ Only the shared-library file names and the **no-clobber** seeds
 (`DefaultProject/`, `imgui.ini`) differ per OS. "No-clobber" means the build dir's
 copy of `DefaultProject` is never refreshed from source. Delete it to reseed.
 
+## `assert` is off in Release and Dist
+
+Both define `NDEBUG`, vendored libraries included, so never put a needed side effect in an
+`assert`. Release builds made before 2026-12-29 need `make config=release clean` once.
+
+## The AppImage
+
+`scripts/package.sh` compiles Release in an AlmaLinux 9 container and packs the result.
+
+- **Only the current commit goes in**, with the submodule commits it names: the script uses `git archive`,
+  so ignored, untracked and uncommitted files stay out (it warns about them). The container downloads
+  the Slang SDK afresh and `setup.py` checks its hash; the copy in your `Vendor/slang` is never used.
+- **The floor is glibc 2.34 and GLIBCXX 3.4.29**, set by the prebuilt Slang libraries. The script
+  fails if any shipped file needs a newer glibc. `Vendor/premake5` is the official 5.0.0 "glibc 2.35"
+  build, which in fact needs 2.34; the "2.39" and "2.43" downloads would not run in the container.
+- **Nothing from the system is bundled.** GLFW and ImGui `dlopen` libGL and the X11 libraries, so
+  the engine doesn't link them. `libdbus-1`, `libstdc++` and `libgcc_s` are linked and come from the
+  system: every desktop has them, and an older bundled `libstdc++` would break the graphics driver.
+- `AppRun` is a symlink to the editor: `$ORIGIN` and `/proc/self/exe` find everything else.
+- There is no appimagetool: a type-2 AppImage is the (pinned) runtime followed by a squashfs.
+- After changing a vendored library or the runtime, update `THIRD_PARTY_NOTICES.md`.
+
 ## Dist strips more than logging
 
 `ECHELON_DIST` compiles out logging macros, instrumentation
@@ -105,6 +127,9 @@ engine: it changes struct layouts in `nfd.h`.
 A clean Debug build has 4 warnings, all inside the vendored
 `tinyobjloader` header (`-Winvalid-constexpr`, unused functions). Project
 code builds warning-free under `-Wall -Wextra -Wpedantic`.
+
+GCC 12 can't compile that header at all (it calls a non-`constexpr` function from a `constexpr`
+one, an error before GCC 13), so building needs GCC 13.
 
 ## Tests
 

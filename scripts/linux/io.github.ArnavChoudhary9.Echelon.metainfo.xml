@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ArnavChoudhary9.Echelon</id>
+  <name>Echelon</name>
+  <summary>Game engine and scene editor</summary>
+  <developer id="io.github.arnavchoudhary9">
+    <name>Arnav Choudhary</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>Echelon is a C++20 game engine with a built-in editor. Build scenes from entities and components, light them with physically based materials, and render them through a render pipeline you can extend with your own shaders.</p>
+    <p>It needs a graphics driver with OpenGL 4.6.</p>
+  </description>
+  <launchable type="desktop-id">io.github.ArnavChoudhary9.Echelon.desktop</launchable>
+  <url type="homepage">https://github.com/ArnavChoudhary9/Echelon</url>
+  <content_rating type="oars-1.1"/>
+</component>

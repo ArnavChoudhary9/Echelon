@@ -6,6 +6,8 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 
+#include <iostream>
+
 namespace Echelon {
 
     // ---- GL debug callback (OpenGL 4.3+) ----
@@ -47,6 +49,18 @@ namespace Echelon {
         int version = gladLoadGL((GLADloadfunc)glfwGetProcAddress);
         if (!version) {
             ECHELON_LOG_ERROR("Failed to initialise glad (OpenGL loader)");
+            return false;
+        }
+
+        // Below 4.6 the functions the engine calls are null. No other GL call before this.
+        if (version < GLAD_MAKE_VERSION(4, 6)) {
+            const std::string message = "OpenGL 4.6 is needed, but this graphics driver offers only " +
+                std::to_string(GLAD_VERSION_MAJOR(version)) + "." + std::to_string(GLAD_VERSION_MINOR(version)) +
+                ". Update the driver, or use a GPU that supports OpenGL 4.6.";
+            ECHELON_LOG_ERROR("{}", message);
+#ifdef ECHELON_DIST
+            std::cerr << message << '\n';   // the log macros are empty there
+#endif
             return false;
         }
 

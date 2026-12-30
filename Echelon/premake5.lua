@@ -101,15 +101,15 @@ project "Echelon"
         links { "ImGUI" }
         defines { "ECHELON_BUILD_DLL", "YAML_CPP_STATIC_DEFINE" }
 
-    -- Linux system libs: X11 for GLFW, dl for dlopen (RendererLoader).
+    -- dl: dlopen (RendererLoader). No X11 libraries: GLFW and the ImGui backend dlopen them.
     -- rpath=$ORIGIN lets libEchelon.so find its transitive dep libslang-*.so when
     -- both are copied into the runtime directory (DT_RUNPATH does not cascade from
     -- the executable to a library's own NEEDED deps, so the engine carries its own).
     filter "system:linux"
-        links { "dl", "X11", "Xrandr", "Xinerama", "Xcursor", "Xi" }
-        -- nfd's portal backend: link the runtime soname directly, since only the
+        -- libdbus: nfd's portal backend. Link the runtime soname directly, since only the
         -- headers are vendored and the unversioned libdbus-1.so dev symlink may be absent.
-        linkoptions { "-l:libdbus-1.so.3" }
+        -- In links, not linkoptions: it must follow libnfd.a, or Ubuntu's linker drops it.
+        links { "dl", ":libdbus-1.so.3" }
         defines { "NFD_PORTAL" }   -- must match the nfd lib: it changes nfd.h's struct layout
         linkoptions { "-Wl,-rpath,'$$ORIGIN'" }
         -- Whole-archive the ImGui core so ALL its symbols (widgets, docking,

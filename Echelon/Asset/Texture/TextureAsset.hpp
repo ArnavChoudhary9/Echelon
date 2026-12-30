@@ -92,6 +92,7 @@ namespace Echelon {
         uint32_t      GetWidth()  const { return m_Width; }
         uint32_t      GetHeight() const { return m_Height; }
         TextureFormat GetFormat() const { return m_Format; }
+        size_t        GetByteSize() const { return m_Pixels.size(); }
 
     private:
         /** @brief floor(log2(max(w,h))) + 1 — the full mip count down to 1×1. */

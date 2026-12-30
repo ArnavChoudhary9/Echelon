@@ -13,11 +13,14 @@
 static constexpr int    kMaxImageSide    = 16384;                  // the usual GPU texture limit
 static constexpr size_t kMaxDecodedBytes = size_t(512) << 20;      // e.g. 16384x8192 RGBA8 or 8192x4096 HDR
 
-// stb's working buffers follow the compressed stream, not the image size, so cap those too
-// (twice the pixels, for 16-bit PNGs, plus row filter bytes).
-static constexpr size_t kMaxStbAllocation = 2 * kMaxDecodedBytes + (size_t(1) << 20);
-static void* StbMalloc(size_t size)           { return size <= kMaxStbAllocation ? std::malloc(size) : nullptr; }
-static void* StbRealloc(void* p, size_t size) { return size <= kMaxStbAllocation ? std::realloc(p, size) : nullptr; }
+// stb's working buffers follow the compressed stream, not the image size, so a small image could
+// still inflate to anything: Import() sets what one buffer of the image at hand may need.
+// Other callers of stb_image, such as the editor's icons, keep the general limit.
+static constexpr size_t kStbSpare         = size_t(1) << 20;                 // tables, and tiny images
+static constexpr size_t kMaxStbAllocation = 2 * kMaxDecodedBytes + kStbSpare;
+static thread_local size_t s_StbLimit     = kMaxStbAllocation;
+static void* StbMalloc(size_t size)           { return size <= s_StbLimit ? std::malloc(size) : nullptr; }
+static void* StbRealloc(void* p, size_t size) { return size <= s_StbLimit ? std::realloc(p, size) : nullptr; }
 #define STBI_MALLOC(size)     StbMalloc(size)
 #define STBI_REALLOC(p, size) StbRealloc(p, size)
 #define STBI_FREE(p)          std::free(p)
@@ -26,7 +29,20 @@ static void* StbRealloc(void* p, size_t size) { return size <= kMaxStbAllocation
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+#ifndef ECHELON_PLATFORM_WINDOWS
+#include <unistd.h>   // sysconf
+#endif
+
 namespace Echelon {
+
+    size_t TextureImporter::DefaultMaxTotalBytes() {
+        size_t memory = 0;
+#ifndef ECHELON_PLATFORM_WINDOWS
+        const long pages = sysconf(_SC_PHYS_PAGES), pageSize = sysconf(_SC_PAGESIZE);
+        if (pages > 0 && pageSize > 0) memory = static_cast<size_t>(pages) * static_cast<size_t>(pageSize);
+#endif
+        return std::max(memory / 2, size_t(4) << 30);
+    }
 
     // ------------------------------------------------------------------
     // sRGB vs linear heuristic
@@ -71,16 +87,41 @@ namespace Echelon {
         int width = 0, height = 0, channels = 0;
         const bool isHDR = stbi_is_hdr(path.c_str()) != 0;
 
-        // A failure here falls through to the decoder, which reports the reason.
+        // A failure here falls through to the decoder, which reports the reason; it gets no big buffers.
+        struct Restore { ~Restore() { s_StbLimit = kMaxStbAllocation; } } restore;
+        s_StbLimit = kStbSpare;
         if (stbi_info(path.c_str(), &width, &height, &channels)) {
             const size_t bytes = static_cast<size_t>(width) * height * 4 * (isHDR ? sizeof(float) : 1);
             if (width > kMaxImageSide || height > kMaxImageSide || bytes > kMaxDecodedBytes)
                 return ImportResult("image too large: " + std::to_string(width) + "x" + std::to_string(height) +
                                     " (limits: " + std::to_string(kMaxImageSide) + " per side, " +
                                     std::to_string(kMaxDecodedBytes >> 20) + " MiB decoded)");
+
+            // The file's own previous version doesn't count: a hot reload replaces it. Nor does a deleted file.
+            size_t used = 0;
+            std::error_code ec;
+            std::vector<FileStamp> counted;
+            std::erase_if(m_Textures, [](const auto& entry) { return entry.second.expired(); });
+            for (const auto& [file, loaded] : m_Textures)
+                if (const auto other = loaded.lock(); other && file != path && fs::exists(file, ec)) {
+                    counted.push_back(FileStamp::Of(file));
+                    used += other->GetByteSize();
+                }
+            if (bytes > m_MaxTotalBytes || used > m_MaxTotalBytes - bytes) {
+                ImportResult refused("too much texture memory: this image decodes to " + std::to_string(bytes >> 20) +
+                                    " MiB and the project's other textures already take " + std::to_string(used >> 20) +
+                                    " of " + std::to_string(m_MaxTotalBytes >> 20) + " MiB; use smaller images");
+                refused.SetInputs(std::move(counted));   // tried again when one of them changes
+                return refused;
+            }
+
+            // Up to 4 channels of 2 bytes (4 for HDR), and buffers that grow by doubling. JPEG pads to whole blocks.
+            const size_t padded = (static_cast<size_t>(width) + 64) * (static_cast<size_t>(height) + 64);
+            s_StbLimit = std::min(padded * 16 + kStbSpare, kMaxStbAllocation);
         }
 
         auto texture = CreateRef<TextureAsset>();
+        m_Textures.emplace_back(path, texture);
 
         if (isHDR) {
             // HDR is always linear (scene-referred radiance); decode to float RGBA.
