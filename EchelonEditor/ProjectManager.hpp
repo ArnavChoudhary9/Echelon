@@ -236,10 +236,12 @@ private:
         const ImVec4 errorColor = g_Theme.Problem;
 
         ImGui::Spacing();
+        ImGui::PushTextWrapPos(0.0f);   // a long path
         if (problem.empty())
             ImGui::TextDisabled("Creates %s", target.string().c_str());
         else
             ImGui::TextColored(errorColor, "%s", problem.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::Separator();
 
         ImGui::BeginDisabled(!problem.empty() || m_Pick != nullptr);
