@@ -187,7 +187,8 @@ namespace Echelon {
 
     UUID BaseRenderer::ResolveShader(const std::string& name) {
         const fs::path builtin = Renderer::Get().GetFile(fs::path("Shaders") / name);
-        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin))
+        std::error_code ec;   // an over-long name must not throw out of Render()
+        if (name.rfind("shader:", 0) != 0 && fs::exists(builtin, ec))
             return AssetManager::Get().GetHandle(builtin.string(), false);   // built-in of this renderer
         return AssetManager::Get().GetHandle(name, false);                   // project-relative or "shader:" handle
     }
@@ -485,7 +486,8 @@ namespace Echelon {
         if (!Project::GetActive()) return false;   // no project → keep the built-in default
 
         // A project without a pipeline file is a valid opt-out, not an error.
-        if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath)) {
+        std::error_code ec;
+        if (!std::filesystem::exists(Project::GetActive()->GetAssetsDirectory() / m_PipelinePath, ec)) {
             RENDERER_LOG_INFO("no project pipeline asset; using built-in basic pipeline");
             return false;
         }
@@ -524,8 +526,13 @@ namespace Echelon {
                                        "drawing with the built-in forward pass", m_PipelinePath, m_MissingShader);
                 return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
             }
-            if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device))
+            if (m_PassGraph.CompileFrom(m_PipelineAsset->GetDescription(), m_Device)) {
+                // No passes at all is the "None" preset: drawing nothing is meant.
+                if (!GetScenePass() && !m_PipelineAsset->GetDescription().Passes.empty())
+                    RENDERER_LOG_WARN("render pipeline '{}' has no pass named 'forward': no objects are drawn",
+                                      m_PipelinePath);
                 return true;
+            }
             RENDERER_LOG_ERROR("pipeline asset failed to compile; using built-in default");
         }
         return m_PassGraph.CompileFrom(DefaultForwardDesc(), m_Device);
@@ -704,12 +711,12 @@ namespace Echelon {
         m_SceneLights.clear();
 
         if (auto registry = scene->GetEntityRegistry().lock()) {
-            int count = 0;
+            int count = 0, enabled = 0;
             auto view = registry->view<LightComponent, TransformComponent>();
             for (auto entity : view) {
-                if (count >= ECHELON_MAX_LIGHTS) break;
                 const auto& light = view.get<LightComponent>(entity);
                 if (!light.Enabled) continue;   // soft-disabled lights contribute nothing
+                if (++enabled > ECHELON_MAX_LIGHTS) continue;
                 const auto& tc    = view.get<TransformComponent>(entity);
 
                 // Rotation (euler radians) → forward direction; default facing -Z. This
@@ -724,14 +731,17 @@ namespace Echelon {
                 // light's world position is the world-matrix translation, and its world
                 // facing is the parent's world rotation applied to the local forward.
                 // Root (unparented) lights are unaffected (parentWorld == identity).
-                Entity    lightEntity = scene->FindEntityByUUID(registry->get<IDComponent>(entity).ID);
+                Entity    lightEntity(entity, scene);
                 glm::vec3 pos = glm::vec3(scene->GetWorldTransform(lightEntity)[3]);
                 glm::vec3 dir = localDir;
                 if (const auto* rel = registry->try_get<RelationshipComponent>(entity);
                         rel && rel->Parent.has_value()) {
                     Entity parentEntity = scene->FindEntityByUUID(*rel->Parent);
-                    if (parentEntity)
-                        dir = glm::normalize(glm::mat3(scene->GetWorldTransform(parentEntity)) * localDir);
+                    if (parentEntity) {
+                        const glm::vec3 turned = glm::mat3(scene->GetWorldTransform(parentEntity)) * localDir;
+                        if (glm::dot(turned, turned) > 0.0f)   // zero-scale parent: keep the local facing, not NaN
+                            dir = glm::normalize(turned);
+                    }
                 }
 
                 GpuLightCPU& g = lc.Lights[count];
@@ -744,11 +754,13 @@ namespace Echelon {
                 ++count;
             }
             lc.Count.x = count;
-        }
 
-        if (lc.Count.x != m_LastLightCount) {
-            m_LastLightCount = lc.Count.x;
-            RENDERER_LOG_INFO("gathered {} light(s) into g_Lights", lc.Count.x);
+            if (enabled != m_LastLightCount) {
+                m_LastLightCount = enabled;
+                RENDERER_LOG_INFO("gathered {} light(s) into g_Lights", count);
+                if (enabled > count)
+                    RENDERER_LOG_WARN("{} lights are enabled; only {} are used", enabled, count);
+            }
         }
 
         m_LightUBO->SetData(&lc, sizeof(lc));

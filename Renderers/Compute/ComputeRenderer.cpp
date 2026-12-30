@@ -118,8 +118,11 @@ namespace Echelon {
                                      std::sin(euler.x),
                                     -std::cos(euler.y) * std::cos(euler.x));
                 if (const auto* rel = registry->try_get<RelationshipComponent>(entity); rel && rel->Parent)
-                    if (Entity parent = scene->FindEntityByUUID(*rel->Parent))
-                        direction = glm::mat3(scene->GetWorldTransform(parent)) * direction;
+                    if (Entity parent = scene->FindEntityByUUID(*rel->Parent)) {
+                        const glm::vec3 turned = glm::mat3(scene->GetWorldTransform(parent)) * direction;
+                        if (glm::dot(turned, turned) > 0.0f)   // zero-scale parent: keep the local facing, not NaN
+                            direction = turned;
+                    }
 
                 frame.ToSun    = glm::vec4(-glm::normalize(direction), 0.0f);
                 frame.SunColor = glm::vec4(light.Color * light.Intensity, 0.0f);
