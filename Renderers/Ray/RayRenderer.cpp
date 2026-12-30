@@ -440,6 +440,7 @@ namespace Echelon {
                 fb.ColorAttachments.push_back(att);
                 fb.CompatiblePass = iblCubePass;
                 auto fbo = m_Device->CreateFramebuffer(fb);
+                if (!fbo) continue;   // null would be the window
 
                 vp.Width = vp.Height = static_cast<float>(size);
                 m_CommandBuffer->SetViewport(vp);
@@ -471,14 +472,15 @@ namespace Echelon {
             att.Format = TextureFormat::RG16_FLOAT;
             fb.ColorAttachments.push_back(att);
             fb.CompatiblePass = iblLutPass;
-            auto fbo = m_Device->CreateFramebuffer(fb);
-            vp.Width = vp.Height = static_cast<float>(lutSize);
-            m_CommandBuffer->SetViewport(vp);
-            m_CommandBuffer->BeginRenderPass(iblLutPass, fbo);
-            m_CommandBuffer->BindPipeline(lutPipe);
-            m_CommandBuffer->BindVertexBuffer(m_FullscreenVBO);
-            m_CommandBuffer->Draw(3, 1, 0, 0);
-            m_CommandBuffer->EndRenderPass();
+            if (auto fbo = m_Device->CreateFramebuffer(fb)) {
+                vp.Width = vp.Height = static_cast<float>(lutSize);
+                m_CommandBuffer->SetViewport(vp);
+                m_CommandBuffer->BeginRenderPass(iblLutPass, fbo);
+                m_CommandBuffer->BindPipeline(lutPipe);
+                m_CommandBuffer->BindVertexBuffer(m_FullscreenVBO);
+                m_CommandBuffer->Draw(3, 1, 0, 0);
+                m_CommandBuffer->EndRenderPass();
+            }
         }
 
         // Enable IBL for PBR.

@@ -23,13 +23,19 @@ namespace Echelon::OS {
      */
     fs::path GetUserConfigDir();
 
-    /** @brief Per-user folder for files that can be made again, not created here.
-     *         Linux: $XDG_CACHE_HOME/Echelon or ~/.cache/Echelon. Empty path on failure. */
+    /** @brief Same for the user's files that Echelon creates: $XDG_DATA_HOME or ~/.local/share. */
+    fs::path GetUserDataDir();
+
+    /** @brief Same for logs and traces: $XDG_STATE_HOME or ~/.local/state. */
+    fs::path GetUserStateDir();
+
+    /** @brief Same for files that can be made again: $XDG_CACHE_HOME or ~/.cache. */
     fs::path GetUserCacheDir();
 
     /**
      * @brief Replace the current process with a fresh run of the same executable.
      *        Call only after the Application is destroyed (see EntryPoint.cpp).
+     *        Inside an AppImage the AppImage file is started, because its mount goes away.
      * @param args Arguments after argv[0].
      * @return Only returns (false) on failure.
      */

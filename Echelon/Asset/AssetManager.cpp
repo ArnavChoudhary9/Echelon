@@ -20,11 +20,13 @@
 #include "GraphicsAPI/GraphicsAPI.hpp"
 #include "Renderer/RendererService.hpp"   // the selected renderer's shader folder
 #include "Project/Project.hpp"
+#include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <iterator>
 #include <tuple>
 
 namespace Echelon {
@@ -43,10 +45,14 @@ namespace Echelon {
         return assetPath;
     }
 
-    /** @brief Component-wise containment test; both paths must be canonical. */
-    static bool IsInside(const fs::path& path, const fs::path& directory) {
-        if (directory.empty()) return false;
-        return std::mismatch(directory.begin(), directory.end(), path.begin(), path.end()).first == directory.end();
+    /** @brief Handle of a file the selected renderer ships, or null for any other file. Derived from its
+     *         name, because the install folder can be read-only and so can't hold a .meta. */
+    static UUID ShippedHandle(const fs::path& path) {
+        std::error_code ec;
+        const fs::path shaders = fs::canonical(Renderer::Get().GetFile("Shaders"), ec);
+        if (!IsInside(path, shaders)) return UUID::Null();
+        return UUID::FromName("renderer:" + Renderer::Get().GetName() + "/" +
+                              path.lexically_relative(shaders).generic_string());
     }
 
     Ref<Material> AssetManager::LoadDefaultMaterial() {
@@ -110,21 +116,34 @@ namespace Echelon {
             if (asset) asset->ReleaseGPU();
         }
         m_Loaded.clear();
+        m_Failed.clear();
 
 #ifndef ECHELON_DIST
         m_Watcher.Stop();
 #endif
     }
 
-#ifndef ECHELON_DIST
     void AssetManager::Update() {
+#ifndef ECHELON_DIST
         for (const auto& path : m_Watcher.Poll()) {
             UUID handle = m_Registry.GetHandleFromPath(path.string());
             if (!handle.IsNull())
                 ReloadAsset(handle);
         }
-    }
 #endif
+
+        // A broken shader may only need a file it imports, which is no asset, or does not exist yet.
+        // One failed asset per frame, because this asks the file system about each of its files.
+        if (m_Failed.empty()) return;
+        const auto& [handle, failed] = *std::next(m_Failed.begin(), m_NextFailed++ % m_Failed.size());
+        if (std::none_of(failed.Files.begin(), failed.Files.end(),
+                         [](const FileStamp& file) { return FileStamp::Of(file.Path) != file; }))
+            return;
+        const UUID changed = handle;   // both calls below change m_Failed
+        const AssetMetadata* meta = m_Registry.GetMetadata(changed);
+        if (meta && meta->WatchForChanges) ReloadAsset(changed);
+        else                               m_Failed.erase(changed);   // scenes: tried when asked for
+    }
 
     void AssetManager::RefreshRegistry(const fs::path& directory) {
         std::error_code ec;
@@ -225,6 +244,14 @@ namespace Echelon {
         return ImportAsset(file);
     }
 
+    void AssetManager::ReleaseLookedAt() {
+        for (const UUID& handle : m_LookedAt) {
+            const auto it = m_Loaded.find(handle);
+            if (it != m_Loaded.end() && it->second.use_count() == 1) m_Loaded.erase(it);
+        }
+        m_LookedAt.clear();
+    }
+
     fs::path AssetManager::GetFilePath(const UUID& handle) const {
         const AssetMetadata* meta = m_Registry.GetMetadata(handle);
         return meta ? meta->FilePath : fs::path{};
@@ -265,7 +292,7 @@ namespace Echelon {
     bool AssetManager::IsHandleTaken(const UUID& handle, const fs::path& path) const {
         const AssetMetadata* owner = m_Registry.GetMetadata(handle);
         if (!owner || owner->FilePath == path) return false;
-        if (owner->IsMemoryOnly) return true;
+        if (owner->IsMemoryOnly || ShippedHandle(owner->FilePath) == handle) return true;
 
         // Gone, or its .meta went elsewhere: the asset was moved, so the handle moves with it.
         // Not ResolveAssetFile(): it refuses the real path of a scene reached through a link.
@@ -288,9 +315,12 @@ namespace Echelon {
 
         std::error_code ec;
         AssetMetadata meta;
-        const auto loaded = LoadMeta(metaPath);
+        const UUID shipped = ShippedHandle(path);
+        const auto loaded = shipped.IsNull() ? LoadMeta(metaPath) : std::nullopt;
         const bool isCopy = loaded && IsHandleTaken(loaded->Handle, path);
-        if (loaded && !isCopy) {
+        if (!shipped.IsNull()) {
+            meta.Handle = shipped;
+        } else if (loaded && !isCopy) {
             meta = *loaded;
             // The handle's previous file still exists, so what is cached is that file's content.
             const AssetMetadata* previous = m_Registry.GetMetadata(meta.Handle);
@@ -319,6 +349,7 @@ namespace Echelon {
         meta.LastWriteTime = fs::last_write_time(path, ec);
 
         m_Registry.SetMetadata(meta);
+        m_Failed.erase(meta.Handle);   // it may have failed at another path
 
 #ifndef ECHELON_DIST
         if (!meta.IsMemoryOnly && meta.WatchForChanges)
@@ -327,7 +358,7 @@ namespace Echelon {
 
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
-        if ((!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
+        if (shipped.IsNull() && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
             if (m_LookOnly == 0) SaveMeta(meta, metaPath);
             else                 m_WithoutMeta.insert(meta.Handle);
         }
@@ -346,6 +377,7 @@ namespace Echelon {
             return nullptr;
         }
 
+        const FileStamp own = FileStamp::Of(meta.FilePath);
         ImportContext ctx(meta.FilePath);
         ImportResult  result;
         try {
@@ -355,11 +387,22 @@ namespace Echelon {
         } catch (...) {
             result = ImportResult(std::string("Unknown exception"));
         }
+        FailedLoad attempt{ m_Epoch, result.GetInputs() };
+        attempt.Files.push_back(own);
+        m_Failed[meta.Handle] = std::move(attempt);
         if (!result.IsSuccess() || !result.GetAsset()) {
             ECHELON_LOG_ERROR("[Asset] Import failed for '{}': {}", meta.FilePath.string(), result.GetMessage());
             return nullptr;
         }
         return result.GetAsset();
+    }
+
+    void AssetManager::Upload(const UUID& handle, Asset& asset) {
+        // Before the device exists, UploadLoaded() does this later.
+        if (const auto device = GraphicsAPI::GetDevice())
+            asset.UploadGPU(*device);
+        if (asset.GetType() != AssetType::Shader || asset.IsValid())
+            m_Failed.erase(handle);
     }
 
     Ref<Asset> AssetManager::GetAsset(const UUID& handle, bool forceReload) {
@@ -385,20 +428,21 @@ namespace Echelon {
         } else {
             const AssetMetadata* meta = m_Registry.GetMetadata(handle);
             if (!meta) {
-                ECHELON_LOG_ERROR("[Asset] Unknown asset handle: {}", handle.ToString());
+                if (m_NullLogged.insert(handle).second)
+                    ECHELON_LOG_ERROR("[Asset] Unknown asset handle: {}", handle.ToString());
                 return nullptr;
             }
+            const auto failed = m_Failed.find(handle);
+            if (!forceReload && failed != m_Failed.end() && failed->second.Epoch == m_Epoch)
+                return nullptr;
             asset = LoadFromFile(*meta);
             if (!asset) return nullptr; // already logged
         }
 
         asset->Handle = handle;
-
-        // Before the device exists, UploadLoaded() does this later.
-        if (const auto device = GraphicsAPI::GetDevice())
-            asset->UploadGPU(*device);
-
+        Upload(handle, *asset);
         m_Loaded[handle] = asset;
+        if (m_LookOnly > 0 && asset->GetType() == AssetType::Texture) m_LookedAt.push_back(handle);
         return asset;
     }
 
@@ -422,17 +466,17 @@ namespace Echelon {
         // A shader can compile and still fail to link: try it before it replaces the working one.
         if (device && fresh->GetType() == AssetType::Shader) {
             fresh->UploadGPU(*device);
-            if (!fresh->IsValid()) return false;
+            if (!fresh->IsValid()) return false;   // stays in m_Failed
         }
 
         auto it = m_Loaded.find(handle);
         if (it != m_Loaded.end() && it->second) {
             // Update in place so any held Ref stays valid.
             it->second->ReloadFrom(fresh);
-            if (device) it->second->UploadGPU(*device);
+            Upload(handle, *it->second);
         } else {
             fresh->Handle = handle;
-            if (device) fresh->UploadGPU(*device);
+            Upload(handle, *fresh);
             m_Loaded[handle] = fresh;
         }
 
@@ -448,8 +492,11 @@ namespace Echelon {
     // GPU device
     // ------------------------------------------------------------------
     void AssetManager::UploadLoaded(Device& device) {
-        for (auto& [handle, asset] : m_Loaded)
-            if (asset) asset->UploadGPU(device);
+        for (auto& [handle, asset] : m_Loaded) {
+            if (!asset) continue;
+            asset->UploadGPU(device);
+            if (asset->IsValid()) m_Failed.erase(handle);
+        }
     }
 
     // ------------------------------------------------------------------

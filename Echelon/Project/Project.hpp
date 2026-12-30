@@ -13,13 +13,14 @@
  *  - Project files use the .ehproj extension and are serialized with YAML.
  *  - Sub-directories are lazily created on first save / explicit Init().
  *  - The project path can be supplied via command-line args; if missing,
- *    the engine defaults to "./DefaultProject/".
+ *    ApplicationConfig::OpenDefaultProject decides (unset: "./DefaultProject/").
  */
 
 #include "Core/Base.hpp"
 
 #include <string>
 #include <filesystem>
+#include <optional>
 
 namespace Echelon {
     class Scene;
@@ -93,6 +94,12 @@ namespace Echelon {
          * @return Ref<Project> The loaded project, or nullptr on failure.
          */
         static Ref<Project> Load(const fs::path& projectFilePath);
+
+        /**
+         * @brief Load the project at @p path like LoadOrCreate, but never create or change one.
+         * @return Ref<Project> The project, or nullptr if none there can be read.
+         */
+        static Ref<Project> Open(const fs::path& path);
 
         /**
          * @brief Load the project at @p path (a folder or a .ehproj file). If that file can't be
@@ -170,9 +177,8 @@ namespace Echelon {
         bool IsScenePathAllowed(const fs::path& path) const;
 
         /**
-         * @brief Save the current scene to its current path.
-         *        If the scene hasn't been saved before, this will fail.
-         *        Use SaveSceneAs() for new scenes.
+         * @brief Save the current scene to its current path. A file there that is not what this
+         *        project last loaded or saved is backed up first; if that fails, nothing is written.
          * 
          * @return true on success, false on failure.
          */
@@ -213,10 +219,14 @@ namespace Echelon {
         /** @brief Full path of a scene given relative to Scenes/ (or the root), or absolute. */
         fs::path ResolveScenePath(const fs::path& path) const;
 
+        /** @brief Back up the file at @p path unless its content hash is @p known. False if that fails. */
+        static bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known);
+
         ProjectConfig m_Config;
         fs::path m_ProjectFile;
         Ref<Scene> m_CurrentScene;
         fs::path m_CurrentScenePath;
+        std::optional<size_t> m_SceneOnDisk;   // content hash of that file as last loaded or saved here
 
         static Ref<Project> s_ActiveProject;
     };

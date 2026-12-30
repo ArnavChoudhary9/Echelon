@@ -8,6 +8,7 @@
 #include "Core/Base.hpp"
 
 #include <string_view>
+#include <system_error>
 
 namespace Echelon {
 
@@ -20,6 +21,12 @@ namespace Echelon {
      */
     fs::path FollowSymlinks(fs::path path);
 
+    /** @brief True if @p path is @p directory or below it, by name; both absolute, without ".." or links. */
+    bool IsInside(const fs::path& path, const fs::path& directory);
+
+    /** @brief True if this user can write to @p path; also false on a read-only file system. */
+    bool IsWritable(const fs::path& path);
+
     /**
      * @brief Replace @p path with @p text, or leave it exactly as it was.
      *        Writes a temporary file beside the target, then renames it over the target.
@@ -27,6 +34,9 @@ namespace Echelon {
      * @return false if anything failed (disk full, read-only, ...).
      */
     [[nodiscard]] bool WriteFileAtomic(const fs::path& path, std::string_view text);
+
+    /** @brief Copy one shipped file for the user: writable even if the original is not. Never overwrites. */
+    bool CopyWritable(const fs::path& from, const fs::path& to, std::error_code& ec);
 
     /**
      * @brief Copy @p file to "<file>.bak" (".bak1", ... if taken; older backups are kept).

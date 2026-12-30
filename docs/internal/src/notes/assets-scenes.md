@@ -3,7 +3,9 @@
 ## Handles, paths and `.meta`
 
 `AssetManager::ImportAsset` reads `<asset>.meta` for a stable `Handle`, or
-generates a fresh UUID and writes the sidecar. The asset **type always comes from
+generates a fresh UUID and writes the sidecar. Files the renderer ships are the exception: the install
+folder can be read-only, so their handle is derived from the renderer and file name (`ShippedHandle`)
+and a `.meta` beside them is ignored. The asset **type always comes from
 the importer registered for the extension**, never from the `.meta`.
 `RefreshRegistry(Assets/)` seeds handles from existing sidecars on project
 load, so scenes that store handles resolve without a path import first.
@@ -31,7 +33,22 @@ FSEvents, with a polling fallback). `AssetManager::Update()` polls it each frame
 calls `ReloadAsset`. Assets implement `ReloadFrom(fresh)` to absorb new data
 **in place**, so existing `Ref`s stay valid. The asset epoch increments, and
 `BaseRenderer::EnsureUpToDate` clears its material cache when the epoch
-changes. All of this is behind `#ifndef ECHELON_DIST`.
+changes. The watcher is behind `#ifndef ECHELON_DIST`.
+
+A load that fails is remembered (`m_Failed`), or every object would recompile a
+broken shader on every draw-list rebuild. So is a shader that compiles but does not
+link, although its asset exists. It is tried again when the epoch changes, or when
+`Update()`, which looks at one failed asset per frame, sees another time, size or mode
+on the asset's file or on any file its importer read *or looked for*
+(`ImportResult::GetInputs`). So a shader recovers when a missing import appears,
+although nothing watches that file. A material whose template or shader file does not exist has
+no failed asset; `MaterialCache::FoundMissing()` looks for those files.
+
+## What a shader may read
+
+Slang reads every `#include` and `import` through `ShaderFiles` (`ShaderImporter.cpp`),
+which allows the resolved path only inside the shader's own folder, the project or an
+installed renderer's `Shaders/`.
 
 ## Texture colour space is guessed from the file name
 
@@ -44,13 +61,17 @@ against hints like `normal`, `_orm`, `roughness`. The default is sRGB. A
 
 Scenes are written by `Project::SaveScene()` from Ctrl+S or a save prompt (exit, switch
 project, open scene).
+`Project` remembers a hash of the file as it last loaded or wrote it. If the file differs at the next
+save, `BackupFile` keeps it first; without a backup nothing is written.
 Killing the process (`timeout`, SIGKILL) skips everything. In automated runs, quit
 through `Application::Close()`.
 
 ## Project recovery
 
-`Application::InitializeProject`: argv[1] (dir or `.ehproj`), else
-`./DefaultProject` relative to the **CWD**. `Project::LoadOrCreate` creates a
+`Application::InitializeProject`: argv[1] (dir or `.ehproj`), else `ApplicationConfig::OpenDefaultProject`,
+else `./DefaultProject` relative to the **CWD**. The editor sets the callback (`StartupProject.hpp`): most
+recent project, else the user's copy of the sample. It uses `Project::Open`, which only loads, because
+`Project::LoadOrCreate` creates a
 new project in place if no `.ehproj` in the folder loads, after moving the
 unreadable ones to `.bak`. It returns null if nothing can be written: `GetProject()` can be null.
 

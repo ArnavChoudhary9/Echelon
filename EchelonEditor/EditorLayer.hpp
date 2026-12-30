@@ -15,6 +15,8 @@
  */
 
 #include "Echelon/Echelon.hpp"
+#include "Echelon/Core/FileUtils.hpp"
+#include "Echelon/Platform/OS.hpp"
 
 #include "EditorContext.hpp"
 #include "Panels/ToolbarPanel.hpp"
@@ -65,6 +67,14 @@ public:
         g_EngineStyle = ImGui::GetStyle();
         ApplyTheme(LoadThemeChoice());
 
+        // ---- Panel layout: per user, starting from the shipped one (ImGui reads it at the first BeginFrame) ----
+        if (const fs::path config = OS::GetUserConfigDir(); !config.empty()) {
+            m_LayoutFile = (config / "imgui.ini").string();
+            std::error_code ec;   // an existing layout stays; without either, the built-in one is used
+            CopyWritable(RendererLoader::ExecutableDir() / "imgui.ini", m_LayoutFile, ec);
+            ImGui::GetIO().IniFilename = m_LayoutFile.c_str();
+        }
+
         // ---- Load or create scene ----
         auto project = Application::Get().GetProject();
         if (project) {
@@ -78,7 +88,6 @@ public:
         }
         m_Ctx->ActiveScene = m_Ctx->EditScene;
 
-        window.SetVSync(false);
         Renderer::Get().SetWindowOutput(false);   // the Viewport panel shows the picture
 
         // ---- Editor camera ----
@@ -832,6 +841,7 @@ private:
     uint32_t m_LastViewportW = 0;
     uint32_t m_LastViewportH = 0;
     bool     m_DockLayoutInit = false;
+    std::string m_LayoutFile;   // ImGui keeps a pointer to it
 
     // Look (View > Theme).
     ImFont*           m_ClassicFont  = nullptr;

@@ -9,6 +9,7 @@
  * a checksum. Anything that doesn't match means the preview must be made again.
  */
 
+#include "Echelon/Asset/Importers/Texture/TextureImporter.hpp"
 #include "Echelon/Core/Base.hpp"
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Core/Log.hpp"
@@ -101,6 +102,7 @@ public:
         const auto* bytes = reinterpret_cast<const stbi_uc*>(png.data());
         if (!stbi_info_from_memory(bytes, static_cast<int>(png.size()), &w, &h, &channels)
             || w > int(kThumbnailSide) || h > int(kThumbnailSide)) return {};   // not made by Save()
+        Echelon::TextureImporter::LimitDecoder(w, h);
         stbi_set_flip_vertically_on_load_thread(0);
         const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
             stbi_load_from_memory(bytes, static_cast<int>(png.size()), &w, &h, &channels, 4), &stbi_image_free);

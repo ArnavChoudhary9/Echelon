@@ -394,20 +394,22 @@ namespace Echelon {
         }
     }
 
-    void RenderPassGraph::SetOutput(const Ref<Texture>& output) {
-        if (!output || output == m_Output) return;
+    bool RenderPassGraph::SetOutput(const Ref<Texture>& output) {
+        if (!output || output == m_Output) return true;
         m_Output = output;
 
         const bool resized = output->GetWidth() != m_Width || output->GetHeight() != m_Height;
         m_Width  = output->GetWidth();
         m_Height = output->GetHeight();
-        if (!m_Device) return;   // nothing compiled yet
+        if (!m_Device) return true;   // nothing compiled yet
 
-        if (!CreateFramebuffers(!resized))
+        const bool created = CreateFramebuffers(!resized);
+        if (!created)
             RENDERER_LOG_ERROR("RenderPassGraph: framebuffer creation failed for a new output ({}x{})",
                           m_Width, m_Height);
         if (resized)
             CreateComputeResources();
+        return created;
     }
 
     // ------------------------------------------------------------------

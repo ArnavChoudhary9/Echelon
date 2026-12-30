@@ -454,7 +454,8 @@ namespace Echelon {
 
         const uint64_t epoch = AssetManager::Get().GetEpoch();
         // Creating a missing file bumps no epoch, and the fallback graph never asks for it.
-        const bool found = !m_MissingShader.empty() && !ResolveShader(m_MissingShader).IsNull();
+        const bool found = (!m_MissingShader.empty() && !ResolveShader(m_MissingShader).IsNull())
+                        || m_MaterialCache.FoundMissing();
         if (epoch == m_LastAssetEpoch && !found)
             return;
 
@@ -465,6 +466,7 @@ namespace Echelon {
         m_FailedShaders.clear();
         m_SystemSets.clear();
         m_MaterialCache.Clear();                                     // material pipelines/sets rebuilt lazily
+        m_RenderGraph.Invalidate();                                  // its draws hold the old ones
         m_FullscreenPipelines.clear();                               // rebuilt lazily
         m_ComputeShaders.clear();
         m_OverridePipelines.clear();                                 // rebuilt lazily against new passes
@@ -566,7 +568,11 @@ namespace Echelon {
     void BaseRenderer::Render(const Ref<Scene>& scene, const RenderView& view, const Ref<Texture>& output) {
         m_View  = view;
         m_Stats = {};
-        m_PassGraph.SetOutput(output);
+
+        // Passes that write the output get their framebuffers only now, so a pipeline can still turn out
+        // to be unusable. Recompiling, in EnsureUpToDate() below, falls back to the built-in pass.
+        if (!m_PassGraph.SetOutput(output))
+            m_LastAssetEpoch = UINT64_MAX;
 
         UploadView(view);   // once per frame
 
@@ -654,7 +660,15 @@ namespace Echelon {
         view.Projection = glm::perspective(2.0f * glm::asin(kRadius / kDistance) * 0.98f, 1.0f, 0.1f, 10.0f);
 
         if (!m_PreviewPassGraph.IsValid()) m_PreviewPassGraph = m_PassGraph;
-        m_PreviewPassGraph.SetOutput(output);   // gives the copy framebuffers of its own
+        // Gives the copy framebuffers of its own. Render() must not find out that this fails: it would recompile.
+        if (!m_PreviewPassGraph.SetOutput(output)) {
+            m_PreviewPassGraph = {};
+            for (auto&& [entity, component] : registry->view<MaterialComponent>().each())
+                component.RuntimeMaterial = nullptr;
+            m_MaterialCache.Forget(material.get());
+            return false;
+        }
+        m_PreviewRenderGraph.Invalidate();
 
         const RenderView  mainView   = m_View;
         const RenderStats mainStats  = m_Stats;

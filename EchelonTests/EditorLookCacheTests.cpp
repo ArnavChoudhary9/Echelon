@@ -7,7 +7,7 @@ using namespace Echelon;   // the editor headers expect their includer to do thi
 #include <string>
 
 namespace {
-    FileStamp Stamp(uintmax_t size) { FileStamp s; s.Size = size; return s; }
+    PreviewStamp Stamp(uintmax_t size) { PreviewStamp s; s.Size = size; return s; }
 }
 
 TEST_CASE("Preview cache: asks once per state of a file, also when nothing could be made") {

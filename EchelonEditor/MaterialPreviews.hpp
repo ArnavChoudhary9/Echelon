@@ -111,6 +111,8 @@ public:
     /** @brief Take the next step for one material: show the kept picture, or draw it. Call once per frame. */
     void Update() {
         m_Cache.NextFrame();
+        if (!m_Lookup.valid() && !IsSaving())   // none is waiting; until then they may share textures
+            Echelon::AssetManager::Get().ReleaseLookedAt();
         if (!m_Lookup.valid() || m_Lookup.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
         const Found found = m_Lookup.get();
         if (found.Pixels.Width) {
@@ -128,12 +130,11 @@ public:
     }
 
     /** @brief The preview of a file that is on screen; null while it waits for its turn and when it can't be drawn. */
-    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, FileStamp stamp) {
+    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, PreviewStamp stamp) {
         stamp.Epoch = Echelon::AssetManager::Get().GetEpoch();   // its textures, template or shader may have changed
         bool wanted = false;
         auto picture = m_Cache.Get(file, stamp, wanted);
-        const bool saving = m_Save.valid() && m_Save.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
-        if (wanted && !m_Lookup.valid() && !saving) {   // busy: it is asked for again next frame
+        if (wanted && !m_Lookup.valid() && !IsSaving()) {   // busy: it is asked for again next frame
             m_File   = file;
             m_Stamp  = stamp;
             m_Lookup = std::async(std::launch::async, [file, files = m_Files, setup = PreviewSetup::Current()] {
@@ -174,6 +175,10 @@ private:
         if (!picture || !renderer->RenderMaterialPreview(material, picture)) return nullptr;
         ECHELON_LOG_DEBUG("[Preview] Drawn: '{}'", file.string());
         return picture;
+    }
+
+    bool IsSaving() const {
+        return m_Save.valid() && m_Save.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
     }
 
     // Write a drawn preview to the cache folder, unless one of its files can't be named for certain.
@@ -228,5 +233,5 @@ private:
     std::future<Found> m_Lookup;         // the one being looked up in the cache folder
     std::future<void>  m_Save;
     fs::path           m_File;           // of m_Lookup
-    FileStamp          m_Stamp;
+    PreviewStamp          m_Stamp;
 };

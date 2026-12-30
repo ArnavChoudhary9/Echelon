@@ -64,5 +64,5 @@ TEST_CASE("Thumbnails: broken, missing and oversized files give nothing") {
     fs::resize_file(dir.Path() / "heavy.ppm", kMaxThumbnailFile + 1);
     CHECK(Decode(dir.Path() / "heavy.ppm").Width == 0);
 
-    CHECK(FileStamp::Of(fs::directory_entry(dir.Path())) == FileStamp{});   // only regular files are opened
+    CHECK(PreviewStamp::Of(fs::directory_entry(dir.Path())) == PreviewStamp{});   // only regular files are opened
 }

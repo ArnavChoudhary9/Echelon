@@ -4,7 +4,10 @@ Supported formats: `.png`, `.jpg`/`.jpeg`, `.tga`, `.bmp`, `.psd`, `.gif`,
 `.hdr`. Textures get mipmaps automatically.
 
 Images can be up to 16384 pixels per side and 512 MiB once decoded (4 bytes per
-pixel, 16 for `.hdr`), for example 16384×8192, or 8192×4096 for `.hdr`.
+pixel, 16 for `.hdr`), for example 16384×8192, or 8192×4096 for `.hdr`. All
+textures loaded in one session can together take half of the computer's memory
+decoded, but always at least 4 GiB, which is 64 images of 4096×4096.
+Images over a limit are not loaded, and the Console names the file.
 
 ## Putting a texture on an object
 

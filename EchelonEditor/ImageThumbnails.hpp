@@ -30,17 +30,19 @@ inline constexpr uintmax_t kMaxThumbnailFile   = uintmax_t(64) << 20;
 inline constexpr int64_t   kMaxThumbnailDecode = int64_t(256) << 20;   // memory stb_image takes for it, about
 
 /** @brief Decode an image and shrink it to fit maxSide, keeping its aspect. Worker threads only: it
- *         sets stb's per-thread flip flag, which would override the texture importer's on this thread. */
+ *         sets stb's per-thread flip flag and buffer limit, which the texture importer's thread must keep. */
 inline ThumbnailPixels DecodeThumbnail(const fs::path& file, uint32_t maxSide = kThumbnailSide) try {
     std::error_code ec;
     const std::string name = file.string();
     if (!fs::is_regular_file(file, ec) || fs::file_size(file, ec) > kMaxThumbnailFile) return {};
 
     int w = 0, h = 0, channels = 0;
+    Echelon::TextureImporter::LimitDecoder(0, 0);
     if (!stbi_info(name.c_str(), &w, &h, &channels) || w <= 0 || h <= 0) return {};
     // Per pixel at the worst: a progressive JPEG's coefficients, planes and result; 16-bit or float buffers and the result.
     const int64_t perPixel = stbi_is_hdr(name.c_str()) || stbi_is_16_bit(name.c_str()) ? 20 : 13;
     if (int64_t(w) * h > kMaxThumbnailDecode / perPixel) return {};
+    Echelon::TextureImporter::LimitDecoder(w, h);
 
     stbi_set_flip_vertically_on_load_thread(0);
     const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> source(
@@ -122,7 +124,7 @@ public:
     }
 
     /** @brief The thumbnail of a file that is on screen; null while it is made and when it can't be. */
-    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, const FileStamp& stamp) {
+    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, const PreviewStamp& stamp) {
         bool wanted = false;
         auto picture = m_Cache.Get(file, stamp, wanted);
         if (wanted && !m_Job.valid()) {   // busy: it is asked for again next frame
@@ -138,5 +140,5 @@ private:
     PreviewCache                 m_Cache{ 256 };   // up to 100 KiB each
     std::future<ThumbnailPixels> m_Job;            // the one being decoded
     fs::path                     m_JobFile;
-    FileStamp                    m_JobStamp;
+    PreviewStamp                    m_JobStamp;
 };

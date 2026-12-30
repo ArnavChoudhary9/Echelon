@@ -51,7 +51,8 @@ namespace Echelon {
 
     Ref<Framebuffer> OpenGLDevice::CreateFramebuffer(const FramebufferDesc& desc)
     {
-        return CreateRef<OpenGLFramebuffer>(desc);
+        auto framebuffer = CreateRef<OpenGLFramebuffer>(desc);
+        return framebuffer->IsComplete() ? framebuffer : nullptr;   // null → callers use their fallback
     }
 
     Ref<CommandBuffer> OpenGLDevice::CreateCommandBuffer()

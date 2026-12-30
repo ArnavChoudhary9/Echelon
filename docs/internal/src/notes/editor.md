@@ -67,7 +67,9 @@ style must not change while a frame is being built.
 `ProjectSwitchRequestedEvent`. `EditorLayer` shows the save/discard/cancel
 prompt and calls `Application::RequestRelaunch({absPath})`; `EntryPoint.cpp`
 copies the args, destroys the app and logger, then `OS::Relaunch` execs the
-same binary. Nothing else in the engine supports swapping the active project
+same binary. In an AppImage it execs `$APPIMAGE` instead, with the variables and paths of the
+old mount removed and descriptors closed, so that mount can go away; `$APPIMAGE` counts only
+if `$APPDIR` contains our executable. Nothing else in the engine supports swapping the active project
 at runtime, so don't add an in-place path without auditing assets, the file
 watcher and the renderer's pipeline asset.
 
@@ -243,6 +245,6 @@ None of this needs a change to the console:
 
 The default layout is built with DockBuilder **before** `DockSpace()` and only
 if the node doesn't exist yet. Otherwise it overwrites the user's saved
-`imgui.ini`. The shipped default lives in `EchelonEditor/Resources/imgui.ini`
-and is seeded no-clobber. To change the default, copy a build-dir `imgui.ini`
-back into Resources.
+`imgui.ini`. That is `<OS::GetUserConfigDir()>/imgui.ini`, copied on first run from the one beside the
+executable, which the build seeds no-clobber from `EchelonEditor/Resources/imgui.ini`.
+To change the default, copy your own `imgui.ini` back into Resources.

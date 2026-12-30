@@ -141,7 +141,8 @@ private:
 
     // ---- Breadcrumb ----------------------------------------------------
     void DrawBreadcrumb() {
-        if (ImGui::SmallButton(m_RootPath.filename().string().c_str()))
+        const fs::path name = m_RootPath.has_filename() ? m_RootPath.filename() : m_RootPath;   // "/" has none
+        if (ImGui::SmallButton((name.string() + "##root").c_str()))
             NavigateTo(m_RootPath);
 
         fs::path rel;
@@ -321,8 +322,8 @@ private:
 
     // What a file on screen looks like, if that can be shown.
     Preview PreviewOf(const fs::directory_entry& entry, FileKind kind) {
-        const FileStamp stamp = FileStamp::Of(entry);
-        if (stamp == FileStamp{}) return {};
+        const PreviewStamp stamp = PreviewStamp::Of(entry);
+        if (stamp == PreviewStamp{}) return {};
         if (kind == FileKind::Image) return { m_Thumbnails.Get(entry.path(), stamp) };
 
         if (kind == FileKind::Material) return { m_MaterialPreviews.Get(entry.path(), stamp), true };

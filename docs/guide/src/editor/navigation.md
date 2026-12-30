@@ -43,5 +43,5 @@ search box. The command line has [its own keys](console.md#commands).
 ## Panel layout
 
 Panels dock anywhere. Drag a tab to move it, and drag the splitters to resize.
-The layout is stored in `imgui.ini` next to the executable. Delete that file to
+The layout is stored in `~/.config/Echelon/imgui.ini`. Delete that file to
 get the default layout back, or copy it between machines to share a layout.

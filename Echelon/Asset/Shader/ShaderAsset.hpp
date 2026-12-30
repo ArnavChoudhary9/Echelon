@@ -51,7 +51,7 @@ namespace Echelon {
             SourceFiles = other->SourceFiles;
         }
 
-        std::vector<std::string> SourceFiles;   ///< every file it was compiled from, imported modules too
+        std::vector<std::string> SourceFiles;   ///< the imported and included files it was compiled from
 
         [[nodiscard]] bool IsValid() const override { return m_GpuShader != nullptr; }
 

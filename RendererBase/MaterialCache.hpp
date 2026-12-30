@@ -22,7 +22,10 @@
 #include "MaterialResources.hpp"   // MaterialGpuResources, Build/PackMaterialResources
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace Echelon {
 
@@ -55,6 +58,12 @@ namespace Echelon {
         /** @brief Drop one instance's state. For a material that is about to be destroyed: the next one may get its address. */
         void Forget(const Material* material) { m_Materials.erase(material); }
 
+        /**
+         * @brief True if a template or shader file that a material lacked exists now: Clear() and build again.
+         *        Creating a file bumps no epoch. Looks for one file per call; call once per frame.
+         */
+        bool FoundMissing();
+
         /** @brief Drop all cached GPU state (asset epoch change / hot-reload). */
         void Clear();
 
@@ -74,6 +83,11 @@ namespace Echelon {
 
         std::unordered_map<uint64_t, Ref<Pipeline>>        m_Pipelines;  ///< key = (template ptr & ~1) | transparent
         std::unordered_map<const Material*, InstanceEntry> m_Materials;
+
+        std::unordered_set<std::string> m_Reported;   ///< problems already logged: every object asks again on every rebuild
+
+        std::vector<std::string> m_Missing;           ///< sources of templates and shaders that do not exist
+        size_t                   m_NextMissing = 0;   ///< the one FoundMissing() looks for next
 
         Ref<Texture> m_WhiteTexture;    ///< shared 1×1 white fallback for unbound samplers
         Ref<Sampler> m_DefaultSampler;  ///< shared LINEAR/REPEAT sampler

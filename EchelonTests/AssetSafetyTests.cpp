@@ -152,6 +152,25 @@ TEST_CASE("AssetSafety: only looking at an asset writes no .meta, using it later
     CHECK(HandleOnDisk(file) == handle);
 }
 
+TEST_CASE("AssetSafety: a texture loaded only to look at it is unloaded again") {
+    TestProject p;
+    const std::string dot("P6 1 1 255\n\x01\x02\x03", 14);
+    p.Write("Seen.png", dot);   // stb goes by the content
+    p.Write("Used.png", dot);
+    const Ref<Asset> used = p.Manager.GetAsset(p.Manager.GetHandle("Used.png"));
+    std::weak_ptr<Asset> seen;
+    {
+        const AssetManager::LookOnly lookOnly;
+        seen = p.Manager.GetAsset(p.Manager.GetHandle("Seen.png"));
+        p.Manager.GetAsset(p.Manager.GetHandle("Used.png"));
+    }
+    CHECK_FALSE(seen.expired());
+    p.Manager.ReleaseLookedAt();
+    CHECK(seen.expired());
+    CHECK(p.Manager.GetAsset(p.Manager.GetHandle("Used.png")) == used);
+    CHECK(p.Manager.GetAsset(p.Manager.GetHandle("Seen.png")));
+}
+
 TEST_CASE("AssetSafety: with equally old .meta files the shorter path keeps the handle") {
     TestProject p;
     const UUID handle;

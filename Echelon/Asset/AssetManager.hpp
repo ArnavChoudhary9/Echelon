@@ -22,6 +22,7 @@
 #include "Core/UUID.hpp"
 #include "Asset/Asset.hpp"
 #include "Asset/Registry.hpp"
+#include "Asset/Importers/ImportResult.hpp"
 
 #ifndef ECHELON_DIST
 #include "Platform/FileWatcher.hpp"
@@ -54,13 +55,11 @@ namespace Echelon {
         /** @brief Release cached assets' GPU resources. Call before renderer shutdown. */
         void Shutdown();
 
-#ifndef ECHELON_DIST
-        /** @brief Drain file-watcher events and hot-reload changed assets. Call once per frame. */
+        /**
+         * @brief Hot-reload changed assets (not in Dist builds), and retry the ones that failed to
+         *        load once a file they need has changed. Call once per frame.
+         */
         void Update();
-#else
-        /** @brief No-op in Dist builds — hot-reload is compiled out. */
-        void Update() {}
-#endif
 
         /**
          * @brief Seed the registry from `.meta` sidecars found under a directory.
@@ -106,7 +105,8 @@ namespace Echelon {
 
         /**
          * @brief Get (loading + GPU-uploading on first use) the asset for a handle.
-         * @return The cached asset, or nullptr on failure (logged — never throws).
+         * @return The cached asset, or nullptr on failure (never throws). A file that fails is logged
+         *         and not tried again until the epoch or a file it needs changes (see Update()).
          */
         Ref<Asset> GetAsset(const UUID& handle, bool forceReload = false);
 
@@ -135,6 +135,10 @@ namespace Echelon {
             LookOnly(const LookOnly&) = delete;
             LookOnly& operator=(const LookOnly&) = delete;
         };
+
+        /** @brief Unload the textures that were loaded while a LookOnly was alive, so they don't count
+         *         against the project's texture memory. Anything that needs one later loads it again. */
+        void ReleaseLookedAt();
 
         // ---- GPU device ----
 
@@ -170,8 +174,11 @@ namespace Echelon {
          *  @param path A path returned by ResolveAssetFile(). */
         UUID ImportAsset(const fs::path& path);
 
-        /** @brief Run the extension-matched importer for a file asset. */
+        /** @brief Run the extension-matched importer for a file asset. Files it under m_Failed until Upload(). */
         Ref<Asset> LoadFromFile(const AssetMetadata& meta);
+
+        /** @brief Upload a loaded file asset if there is a device; it only counts as failed if it is a shader that does not link. */
+        void Upload(const UUID& handle, Asset& asset);
 
         AssetRegistry                        m_Registry;
         std::unordered_map<UUID, Ref<Asset>> m_Loaded;
@@ -180,12 +187,21 @@ namespace Echelon {
         std::unordered_map<std::string, UUID>                  m_PrimitiveHandles;    // name -> handle
         std::unordered_map<UUID, std::function<Ref<Asset>()>>  m_PrimitiveGenerators; // handle -> generator
 
-        std::unordered_set<UUID> m_NullLogged;          // built-ins already reported as not creatable
+        /** @brief A load that failed: nothing to gain from trying again until one of these changes. */
+        struct FailedLoad {
+            uint64_t               Epoch = 0;
+            std::vector<FileStamp> Files;   // the asset's own, and what its importer read or looked for
+        };
+        std::unordered_map<UUID, FailedLoad> m_Failed;
+        size_t                               m_NextFailed = 0;   // the one Update() looks at next
+
+        std::unordered_set<UUID> m_NullLogged;          // unknown handles, and built-ins that can't be created, already reported
         uint64_t                 m_DefaultFailedEpoch = UINT64_MAX;  // epoch of a failed DefaultMaterial
         uint64_t m_Epoch = 0;
 
         int                      m_LookOnly = 0;   ///< LookOnly objects alive
         std::unordered_set<UUID> m_WithoutMeta;    ///< assets whose .meta one of them held back
+        std::vector<UUID>        m_LookedAt;       ///< textures loaded meanwhile
 
 #ifndef ECHELON_DIST
         FileWatcher m_Watcher;

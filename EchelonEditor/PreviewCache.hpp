@@ -14,15 +14,15 @@
 #include <unordered_map>
 
 /** @brief The state of a file a preview was made from; a different one means it is out of date. */
-struct FileStamp {
+struct PreviewStamp {
     fs::file_time_type Time{};
     uintmax_t          Size  = 0;
     uint64_t           Epoch = 0;   ///< for previews that also depend on other assets
 
-    bool operator==(const FileStamp&) const = default;
+    bool operator==(const PreviewStamp&) const = default;
 
     /** @brief Of a regular file; a default stamp for anything else (e.g. a pipe, which must never be opened). */
-    static FileStamp Of(const fs::directory_entry& entry) {
+    static PreviewStamp Of(const fs::directory_entry& entry) {
         std::error_code ec;
         if (!entry.is_regular_file(ec)) return {};
         return { entry.last_write_time(ec), entry.file_size(ec) };
@@ -41,7 +41,7 @@ public:
      * @brief The picture of a file; null if there is none (not made yet, or it could not be made).
      * @param wanted  set when it must be made (again): then call Put(). An outdated picture is still returned.
      */
-    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, const FileStamp& stamp, bool& wanted) {
+    Echelon::Ref<Echelon::Texture> Get(const fs::path& file, const PreviewStamp& stamp, bool& wanted) {
         const auto it = m_Entries.find(file.string());
         wanted = it == m_Entries.end() || it->second.Stamp != stamp;
         if (it == m_Entries.end()) return nullptr;
@@ -50,7 +50,7 @@ public:
     }
 
     /** @brief Remember a result; null is a failure, which is not asked for again until the file changes. */
-    void Put(const fs::path& file, const FileStamp& stamp, Echelon::Ref<Echelon::Texture> picture) {
+    void Put(const fs::path& file, const PreviewStamp& stamp, Echelon::Ref<Echelon::Texture> picture) {
         m_Entries[file.string()] = { stamp, std::move(picture), m_Frame };
         while (m_Entries.size() > m_Capacity) {
             const auto oldest = std::min_element(m_Entries.begin(), m_Entries.end(),
@@ -64,7 +64,7 @@ public:
 
 private:
     struct Entry {
-        FileStamp                      Stamp;
+        PreviewStamp                      Stamp;
         Echelon::Ref<Echelon::Texture> Picture;
         uint64_t                       LastUsed = 0;
     };

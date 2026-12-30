@@ -97,6 +97,12 @@ were inward. Nobody noticed until culling made the ground disappear. All
 primitives (and `Monkey.obj`) are now CCW-out. Shadow, Flat/Error and fullscreen
 pipelines keep `CullMode::None`.
 
+## A pipeline can fail after it compiled
+
+Passes that write `$backbuffer` get their framebuffers at the first `SetOutput`, so an
+incomplete one shows only then. `BaseRenderer::Render` recompiles in that case, which
+falls back to the built-in pass until an asset changes.
+
 ## Missing material = pink
 
 `RenderGraph::Rebuild` uses the renderer's error pipeline (`Error.slang`,

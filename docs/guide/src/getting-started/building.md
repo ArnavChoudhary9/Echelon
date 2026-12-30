@@ -1,87 +1,85 @@
 # Installing and Building
 
-Echelon builds from source. The build scripts fetch the one external SDK they
-need (the Slang shader compiler), generate project files with premake, and
-compile everything.
+Echelon runs on **Linux only** (x86-64), and needs a GPU driver that supports
+**OpenGL 4.6**. Mesa (AMD/Intel) and the NVIDIA proprietary driver both work.
+Windows and macOS do not work yet.
 
-## 1. Install the prerequisites
+## Option 1: the AppImage
 
-### Linux
-
-| Tool                  | Install (Debian/Ubuntu) |
-| --------------------- | ----------------------- |
-| GCC 12+ or Clang 14+  | `sudo apt install build-essential` |
-| GNU Make              | included in `build-essential` |
-| Python 3              | `sudo apt install python3` |
-| X11 headers           | `sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev` |
-| OpenGL headers        | `sudo apt install libgl-dev` |
-
-On Fedora the equivalents are `gcc-c++ make python3 libX11-devel libXrandr-devel
-libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel`.
-
-No other packages are needed: the file dialogs use the desktop's
-*xdg-desktop-portal* over D-Bus, and the D-Bus headers ship in `Vendor/dbus`.
-At runtime that needs `libdbus-1.so.3` (present on every desktop Linux) and a
-running portal (standard on GNOME and KDE).
-
-You also need a GPU driver that supports **OpenGL 4.6**. Mesa (AMD/Intel) and
-the NVIDIA proprietary driver both work.
-
-### macOS
-
-| Tool                     | Install |
-| ------------------------ | ------- |
-| Xcode Command Line Tools | `xcode-select --install` |
-| premake5                 | `brew install premake` |
-| Python 3                 | preinstalled, or `brew install python` |
-
-### Windows
-
-| Tool                             | Notes |
-| -------------------------------- | ----- |
-| Visual Studio 2022 or MinGW-w64  | C++20 compiler |
-| GNU Make                         | `choco install make` |
-| Python 3                         | fetches the Slang SDK |
-
-`premake5` ships in the repository for Linux and Windows (`Vendor/premake5`,
-`Vendor/premake5.exe`), so you don't install it separately there.
-
-## 2. Get the source
-
-The third-party libraries are git submodules, so clone recursively:
+Download `Echelon-<version>-x86_64.AppImage` from the
+[releases page](https://github.com/ArnavChoudhary9/Echelon/releases), then:
 
 ```bash
-git clone <repo-url> Echelon
-cd Echelon
-git submodule update --init --recursive
+chmod +x Echelon-*-x86_64.AppImage
+./Echelon-*-x86_64.AppImage
 ```
 
-## 3. Build
+It is one file and nothing is installed. It runs on distributions with glibc
+2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and later). If it
+can't mount itself, for example in a container, start it with
+`--appimage-extract-and-run`. Then go on to [Launching the Editor](launching.md):
+wherever this guide runs `./EchelonEditor`, use the AppImage file instead.
+
+To write C++ code or your own renderer you need a source build instead.
+
+## Option 2: build from source
+
+The build scripts fetch the one external SDK they need (the Slang shader
+compiler), generate project files with premake, and compile everything.
+
+### 1. Install the prerequisites
+
+You need GCC 13 or newer, GNU Make, Python 3, git, and the X11 and OpenGL headers.
 
 ```bash
-scripts/build.sh            # Linux / macOS: Debug and Release
+# Ubuntu 24.04, Debian 13 or newer
+sudo apt install build-essential python3 git libdbus-1-3 libgl-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+
+# Fedora
+sudo dnf install gcc-c++ make python3 git dbus-libs mesa-libGL-devel \
+    libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+```
+
+`premake5` ships in the repository (`Vendor/premake5`). File dialogs use the
+desktop's *xdg-desktop-portal* over D-Bus, which GNOME and KDE run by default.
+
+### 2. Get the source
+
+The third-party libraries are git submodules:
+
+```bash
+git clone https://github.com/ArnavChoudhary9/Echelon.git
+cd Echelon
+git submodule update --init --depth 1
+```
+
+### 3. Build
+
+```bash
+scripts/build.sh            # Debug and Release
 scripts/build.sh --debug    # Debug only (fastest to iterate with)
 scripts/build.sh --release  # Release only
 ```
 
-```bat
-scripts\build.bat --debug   :: Windows
-```
+`make` uses one CPU core unless told otherwise: `MAKEFLAGS=-j4 scripts/build.sh`
+is much faster (allow about 1 GB of RAM per job).
 
 The script does these steps for you:
 
-1. Runs `scripts/setup.py`, which downloads the Slang SDK for your OS into
+1. Runs `scripts/setup.py`, which downloads the Slang SDK into
    `Vendor/slang/` the first time (this needs network access). Later runs skip it.
 2. Runs premake to generate Makefiles.
 3. Runs `make` for each configuration you asked for.
 
-## 4. Find the output
+### 4. Find the output
 
 ```text
 bin/Debug-linux-x86_64/EchelonEditor/
 ├── EchelonEditor            the editor executable
 ├── libEchelon.so            the engine
 ├── libslang-*.so            shader compiler runtime
+├── LICENSE, THIRD_PARTY_NOTICES.md
 ├── Renderers/
 │   ├── Ray/                 the default renderer: one folder per installed renderer
 │   │   ├── libRay.so
@@ -90,7 +88,7 @@ bin/Debug-linux-x86_64/EchelonEditor/
 │   └── Toon/                a small cel-shading renderer, laid out the same way
 ├── EditorResources/         editor icons and fonts
 ├── DefaultProject/          a starter project (copied only if missing)
-└── imgui.ini                editor window layout (copied only if missing)
+└── imgui.ini                default window layout (copied only if missing)
 ```
 
 Everything the editor needs sits next to the executable, so you don't need to

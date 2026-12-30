@@ -2,8 +2,10 @@
 #include "Core/Clock.hpp"
 #include "Instrumentation/Instrumentation.hpp"
 #include "Core/Base.hpp"
+#include "Core/Version.hpp"
 #include "Platform/Window.hpp"
 #include "Platform/Input.hpp"
+#include "Platform/OS.hpp"
 #include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
 #include "GraphicsAPI/GraphicsAPI.hpp"
@@ -22,9 +24,10 @@ namespace Echelon {
     {
         s_Instance = this;
         m_Logger.AddSink(ConsoleSink);
-        m_Logger.AddSink(FileSink(config.Name + ".log"));
+        m_Logger.AddSink(FileSink(OS::GetUserStateDir() / (config.Name + ".log")));
         m_Logger.AddSink(LogBuffer::Get().GetSink());
 
+        m_Logger.Info("Echelon {}", kVersion);
         m_Logger.Info(
             "Application '{}' initialized with size {}x{}",
             m_Config.Name,
@@ -42,7 +45,7 @@ namespace Echelon {
 
         // ---- Create platform Window ----
         WindowDesc winDesc = config.WindowDescription;
-        winDesc.Title  = config.Name;
+        winDesc.Title  = config.WindowTitle.empty() ? config.Name : config.WindowTitle;
         winDesc.Width  = config.WindowDimensions.Width;
         winDesc.Height = config.WindowDimensions.Height;
         m_Window = Window::Create(winDesc);
@@ -228,10 +231,12 @@ namespace Echelon {
     void Application::InitializeProject() {
         // argv[0] = executable, argv[1] = project path (if present)
         fs::path projectPath = "./DefaultProject";
-        if (m_Config.Args.GetArgCount() > 1 && m_Config.Args.GetArg(1))
+        const bool requested = m_Config.Args.GetArgCount() > 1 && m_Config.Args.GetArg(1);
+        if (requested)
             projectPath = m_Config.Args.GetArg(1);
 
-        m_Project = Project::LoadOrCreate(projectPath);
+        m_Project = !requested && m_Config.OpenDefaultProject ? m_Config.OpenDefaultProject()
+                                                              : Project::LoadOrCreate(projectPath);
 
         // The one place that picks this run's renderer: before the start scene, whose shaders
         // and templates are looked up in that renderer's folder.
@@ -239,7 +244,8 @@ namespace Echelon {
         Renderer::Get().Select(saved.empty() ? m_Config.DefaultRenderer : saved);
 
         if (!m_Project) {
-            m_Logger.Error("Could not open or create a project at {}; nothing can be saved.", projectPath.string());
+            m_Logger.Error("Could not open or create a project{}; nothing can be saved.",
+                           !requested && m_Config.OpenDefaultProject ? "" : " at " + projectPath.string());
             return;
         }
         m_Logger.Info("Project '{}' opened.", m_Project->GetConfig().Name);

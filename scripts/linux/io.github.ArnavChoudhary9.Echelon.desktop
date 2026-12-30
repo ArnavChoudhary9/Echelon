@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Echelon
+GenericName=Game Engine Editor
+Comment=Build 3D scenes with the Echelon game engine
+Exec=EchelonEditor %f
+Icon=io.github.ArnavChoudhary9.Echelon
+Terminal=false
+Categories=Development;
+Keywords=game;engine;3d;editor;
