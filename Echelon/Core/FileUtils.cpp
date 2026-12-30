@@ -1,5 +1,7 @@
 #include "FileUtils.hpp"
 #include "Core/Log.hpp"
+#include "Core/Version.hpp"
+#include "yaml-cpp/yaml.h"
 
 #include <algorithm>
 #include <fstream>
@@ -102,6 +104,41 @@ namespace Echelon {
         }
         // Not only foreign changes: restored work never read the file it replaces.
         ECHELON_LOG_WARN("[File] The version of {} that is being replaced is kept as {}",
+                         path.string(), backup.string());
+        return true;
+    }
+
+    static bool IsNewer(const YAML::Node& root) {
+        if (!root.IsMap()) return false;
+        const YAML::Node version = root["Version"];
+        if (!version) return false;
+        int number = 0;   // one that can't be read is not one of ours, so it counts as newer
+        return !version.IsScalar() || !YAML::convert<int>::decode(version, number) || number > kFileVersion;
+    }
+
+    bool WarnIfNewer(const YAML::Node& root, const fs::path& path) {
+        if (!IsNewer(root)) return false;
+        ECHELON_LOG_WARN("[File] {} was saved by a newer version of Echelon: parts of it may be ignored. "
+                         "Saving over it keeps a .bak copy", path.string());
+        return true;
+    }
+
+    bool BackupIfNewer(const fs::path& path) {
+        std::error_code ec;
+        if (!fs::is_regular_file(path, ec)) return true;
+        try {
+            if (!IsNewer(YAML::LoadFile(path.string()))) return true;
+        } catch (const YAML::Exception&) {
+            return true;   // not readable as any version
+        }
+
+        const fs::path backup = BackupFile(path);
+        if (backup.empty()) {
+            ECHELON_LOG_ERROR("[File] Not saved: {} is from a newer version of Echelon and could not be backed up",
+                              path.string());
+            return false;
+        }
+        ECHELON_LOG_WARN("[File] {} is from a newer version of Echelon; it is kept as {}",
                          path.string(), backup.string());
         return true;
     }

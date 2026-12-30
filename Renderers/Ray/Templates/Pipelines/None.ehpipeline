@@ -1,5 +1,6 @@
 # None: an empty render pipeline. Nothing is drawn (the viewport stays black);
 # add your own resources and passes to build a pipeline from scratch.
+Version: 1
 RenderPipeline:
   resources: []
   passes: []

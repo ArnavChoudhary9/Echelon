@@ -11,6 +11,8 @@
 #include <string_view>
 #include <system_error>
 
+namespace YAML { class Node; }
+
 namespace Echelon {
 
     /** @brief Extension of the temporary file a save writes beside its target. */
@@ -47,6 +49,16 @@ namespace Echelon {
      * @return False if that fails; then nothing may be written.
      */
     [[nodiscard]] bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known);
+
+    /** @brief Call after parsing a saved file: true, with a warning, if a newer format wrote it. */
+    bool WarnIfNewer(const YAML::Node& root, const fs::path& path);
+
+    /**
+     * @brief Call before saving over @p path: a file in a newer format is backed up first, because
+     *        saving drops what this build doesn't know.
+     * @return False if that fails; then nothing may be written.
+     */
+    [[nodiscard]] bool BackupIfNewer(const fs::path& path);
 
     /**
      * @brief Copy @p file to "<file>.bak" (".bak1", ... if taken; older backups are kept).

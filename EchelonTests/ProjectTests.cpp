@@ -126,7 +126,7 @@ TEST_CASE("Project: the renderer is stored in the project file and only SetRende
     CHECK(project->GetConfig().Renderer.empty());
     CHECK(ReadFile(file) == old);
     REQUIRE(project->SetRenderer("Toon"));
-    CHECK(ReadFile(file) == old + "\n  Renderer: Toon");
+    CHECK(ReadFile(file) == old + "\n  Renderer: Toon\nVersion: 1");
 
     for (const std::string broken : { "Project: [unclosed", "plain text", "Other: 1" }) {
         CAPTURE(broken);

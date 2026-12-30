@@ -1,5 +1,6 @@
 # HDR render pipeline: 4x MSAA forward into a linear HDR target, renderer bloom,
 # then filmic tonemap (+ bloom composite) to the backbuffer.
+Version: 1
 RenderPipeline:
   resources:
     - { name: hdr,   format: RGBA16_FLOAT, size: swapchain }
