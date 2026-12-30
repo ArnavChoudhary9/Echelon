@@ -55,6 +55,9 @@ namespace Echelon {
         const MaterialGpu& GetOrBuild(const Ref<Material>& mat, const Ref<Device>& device,
                                       const Ref<RenderPass>& scenePass, const ShaderInputs& inputs);
 
+        /** @brief Drop one instance's state. For a material that is about to be destroyed: the next one may get its address. */
+        void Forget(const Material* material) { m_Materials.erase(material); }
+
         /**
          * @brief True if a template or shader file that a material lacked exists now: Clear() and build again.
          *        Creating a file bumps no epoch. Looks for one file per call; call once per frame.

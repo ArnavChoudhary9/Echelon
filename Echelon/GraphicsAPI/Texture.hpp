@@ -170,6 +170,12 @@ namespace Echelon {
                              uint32_t mipLevel = 0, uint32_t arrayLayer = 0) = 0;
 
         /**
+         * @brief Read mip 0 back, rows in the order SetData() takes them. Waits for the GPU: not for every frame.
+         * @param size  bytes at @p data; false if it is too small or the backend can't do it
+         */
+        virtual bool GetData(void* /*data*/, uint64_t /*size*/) const { return false; }
+
+        /**
          * @brief Backend-native texture handle for interop (e.g. ImGui::Image).
          *
          * OpenGL returns the GL texture name; other backends may return an

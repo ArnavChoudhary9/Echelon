@@ -19,6 +19,7 @@
 #include "Echelon/Echelon.hpp"
 #include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
+#include "FileKind.hpp"
 
 struct ImFont;  // forward-declare so EditorContext can hold ImFont* without pulling imgui.h
 
@@ -132,6 +133,11 @@ struct EditorContext {
     // Content-browser icons (loaded once, shared across frames)
     Ref<TextureAsset> DirIcon;
     Ref<TextureAsset> FileIcon;
+
+    // The flat icon set: white transport icons to be tinted, and one icon per FileKind.
+    EditorIcons FlatIcons;
+    std::array<Ref<TextureAsset>, kFileKinds.size()> FileIcons;
+    bool ClassicIcons = false;   // use the old sets above instead
 
     // The camera is driven whenever Alt is held (momentary) or free-cam is on.
     bool CameraActive() const {

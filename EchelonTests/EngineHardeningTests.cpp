@@ -506,9 +506,9 @@ TEST_CASE("EngineHardening: every shipped image loads, in the importer and in th
     TextureImporter importer;
     int images = 0;
     for (int round = 0; round < 2; ++round) {
-        for (const char* folder : { "EchelonEditor/Resources/Icons", "DefaultProject/Assets/Images" })
+        for (const char* folder : { "EchelonEditor/Resources/Icons", "EchelonEditor/Resources/Icons/Flat", "DefaultProject/Assets/Images" })
             for (const auto& entry : fs::directory_iterator(fs::path(ECHELON_REPO_DIR) / folder)) {
-                if (entry.path().extension() == ".meta") continue;
+                if (entry.path().extension() != ".png" && entry.path().extension() != ".jpg") continue;
                 const std::string file = entry.path().string();
                 CAPTURE(file);
                 int w = 0, h = 0, channels = 0;

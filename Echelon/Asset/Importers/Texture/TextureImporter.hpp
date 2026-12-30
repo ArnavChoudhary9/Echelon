@@ -30,6 +30,9 @@ namespace Echelon {
         /** @brief Half of the machine's memory, but at least 4 GiB. */
         static size_t DefaultMaxTotalBytes();
 
+        /** @brief Limit stb_image's buffers on this thread to what an image of this size needs, whatever its file claims. */
+        static void LimitDecoder(int width, int height);
+
         std::vector<std::string> GetSupportedExtensions() const override {
             return { ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".psd", ".gif", ".hdr" };
         }

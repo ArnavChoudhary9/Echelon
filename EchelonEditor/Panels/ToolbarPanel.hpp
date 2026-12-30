@@ -12,6 +12,10 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "Theme.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 class ToolbarPanel : public Panel {
 public:
@@ -53,22 +57,29 @@ public:
 
         // Derive icon size from actual available height so buttons fill the window.
         const ImVec2 avail  = ImGui::GetContentRegionAvail();
-        const float  iconSz = avail.y;    // full vertical space = icon height
+        // The old icons have a margin of their own: full vertical space = icon height.
+        const float  iconSz = m_Ctx->ClassicIcons ? avail.y
+            : std::max(std::min(avail.y - sty.FramePadding.y * 2.0f, ImGui::GetFontSize()), 1.0f);
         const float  btnW   = iconSz + sty.FramePadding.x * 2.0f;
         const float  rowW   = nBtns * btnW + (nBtns - 1) * gap;
 
-        // Center horizontally only.
         const float offX = (avail.x - rowW) * 0.5f;
         if (offX > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offX);
+        if (!m_Ctx->ClassicIcons)
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::floor((avail.y - iconSz) * 0.5f - sty.FramePadding.y));
 
         // Dark (white) icons for a dark theme, light (black) for a light theme.
         const ImVec4& bg = sty.Colors[ImGuiCol_WindowBg];
         const bool isDark = (bg.x + bg.y + bg.z) < 1.5f;
-        const EditorIcons& icons = isDark ? m_Ctx->DarkIcons : m_Ctx->LightIcons;
+        const EditorIcons& icons = !m_Ctx->ClassicIcons ? m_Ctx->FlatIcons
+                                 : isDark ? m_Ctx->DarkIcons : m_Ctx->LightIcons;
+        const ImVec4 tint = m_Ctx->ClassicIcons ? ImVec4(1.f, 1.f, 1.f, 1.f) : sty.Colors[ImGuiCol_Text];
 
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.f, 0.f, 0.f, 0.f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.f, 1.f, 1.f, 0.15f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.f, 1.f, 1.f, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_Theme.ToolHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  g_Theme.ToolActive);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
         const bool editMode = !m_Ctx->IsPlaying;
         const bool playing  =  m_Ctx->IsPlaying && !m_Ctx->IsPaused;
@@ -81,7 +92,7 @@ public:
             if (icon && icon->IsValid()) {
                 clicked = ImGui::ImageButton(id,
                     static_cast<ImTextureID>(icon->GetGpuTexture()->GetNativeHandle()),
-                    ImVec2(iconSz, iconSz));
+                    ImVec2(iconSz, iconSz), ImVec2(0, 0), ImVec2(1, 1), ImVec4(0, 0, 0, 0), tint);
             } else {
                 clicked = ImGui::Button(id, ImVec2(iconSz, iconSz));
             }
@@ -108,6 +119,7 @@ public:
         if (iconBtn("##step", icons.Step, paused, "Step Frame"))
             cmd(EditorAction::Step);
 
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         ImGui::End();
     }

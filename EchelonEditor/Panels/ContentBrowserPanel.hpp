@@ -2,6 +2,9 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "ImageThumbnails.hpp"
+#include "PreviewCache.hpp"
+#include "MaterialPreviews.hpp"
 
 #include "Echelon/Asset/AssetManager.hpp"
 #include "Echelon/Console/Console.hpp"
@@ -11,11 +14,13 @@
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"          // SaveMaterial
 #include "Echelon/Asset/Importers/Material/MaterialTemplateImporter.hpp"  // SaveMaterialTemplate
+#include "Theme.hpp"
 
 #include <filesystem>
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 #include <utility>
 
@@ -32,9 +37,17 @@ public:
         m_CurrentPath = m_RootPath;
     }
 
+    void OnImGUIRender() override {
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, g_Theme.Well);
+        Panel::OnImGUIRender();
+        ImGui::PopStyleColor();
+    }
+
 protected:
     void OnDraw() override {
+        m_Thumbnails.Update();
         m_Ctx->ContentBrowserDockId = ImGui::GetWindowDockID();
+        m_MaterialPreviews.Update();
         DrawNavBar();
         ImGui::Separator();
         DrawBreadcrumb();
@@ -156,8 +169,8 @@ private:
 
     // ---- Grid contents -------------------------------------------------
     void DrawContents() {
-        const float iconSz   = 110.0f;
-        const float colW     = iconSz + 36.0f;  // fixed column width inc. gutters
+        const float iconSz   = g_Theme.GridIcon;
+        const float colW     = iconSz + g_Theme.GridGutter;  // fixed column width inc. gutters
         const float panelW   = ImGui::GetContentRegionAvail().x;
         const int   cols     = std::max(1, static_cast<int>(panelW / colW));
 
@@ -181,7 +194,7 @@ private:
         });
 
         // Zero-padding table so GetColumnWidth() == colW, giving full centering control.
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, g_Theme.GridRow));
         if (ImGui::BeginTable("##cbgrid", cols,
                 ImGuiTableFlags_SizingFixedSame | ImGuiTableFlags_NoHostExtendX)) {
             // Force each column to exactly colW.
@@ -209,14 +222,21 @@ private:
         const float iconOffX = (colW - iconSz) * 0.5f;
         ImGui::SetCursorPosX(startX + iconOffX);
 
-        const Ref<TextureAsset>& icon = isDir ? m_Ctx->DirIcon : m_Ctx->FileIcon;
+        const FileKind kind = isDir ? FileKind::Folder : FileKindOf(ext);
+        const Ref<TextureAsset>& icon = !m_Ctx->ClassicIcons ? m_Ctx->FileIcons[static_cast<size_t>(kind)]
+                                      : isDir ? m_Ctx->DirIcon : m_Ctx->FileIcon;
 
         ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(1.0f, 1.0f, 1.0f, 0.15f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, g_Theme.FileHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  g_Theme.FileActive);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
-        if (icon && icon->IsValid()) {
+        const Preview preview = !isDir && ImGui::IsRectVisible(ImVec2(iconSz, iconSz)) ? PreviewOf(entry, kind) : Preview{};
+        if (preview.Picture) {
+            ImGui::Button("##icon", ImVec2(iconSz, iconSz));
+            DrawPreview(preview);
+        } else if (icon && icon->IsValid()) {
             ImGui::ImageButton("##icon",
                 static_cast<ImTextureID>(icon->GetGpuTexture()->GetNativeHandle()),
                 ImVec2(iconSz, iconSz));
@@ -227,11 +247,14 @@ private:
             ImGui::PopStyleColor();
         }
 
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
         ImGui::PopStyleColor(3);
 
-        // Overlay the file-type label at the bottom of the file icon (uses last-item rect).
-        if (!isDir) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("%s\n%s", name.c_str(), Info(kind).Label);
+
+        // The old file icon is the same for all: overlay the type at its bottom (uses last-item rect).
+        if (!isDir && m_Ctx->ClassicIcons && !preview.Picture) {
             const char* type = ExtLabel(ext);
             const ImVec2 tsz = ImGui::CalcTextSize(type);
             const ImVec2 rMin = ImGui::GetItemRectMin();
@@ -268,15 +291,62 @@ private:
             NavigateTo(entry.path());
 
         // ---- Filename label (centered, default font to avoid overload) --
-        std::string display = name.size() > 15 ? name.substr(0, 14) + ".." : name;
+        const std::string display = FitName(name, colW - ImGui::GetStyle().ItemInnerSpacing.x);
         const ImVec2 textSz = ImGui::CalcTextSize(display.c_str());
         ImGui::SetCursorPosX(startX + std::max(0.0f, (colW - textSz.x) * 0.5f));
         ImGui::TextUnformatted(display.c_str());
 
-        if (ImGui::IsItemHovered() && name.size() > 15)
+        if (ImGui::IsItemHovered() && display != name)
             ImGui::SetTooltip("%s", name.c_str());
 
         ImGui::PopID();
+    }
+
+    // Classic cuts at 15 characters, the others where the column ends.
+    static std::string FitName(const std::string& name, float width) {
+        if (g_Theme.Classic) return name.size() > 15 ? name.substr(0, 14) + ".." : name;
+        if (ImGui::CalcTextSize(name.c_str()).x <= width) return name;
+        size_t end = name.size();
+        do {
+            do --end; while (end > 1 && (name[end] & 0xC0) == 0x80);   // not inside a UTF-8 character
+        } while (end > 1 && ImGui::CalcTextSize((name.substr(0, end) + "...").c_str()).x > width);
+        return name.substr(0, end) + "...";
+    }
+
+    // ---- Previews ------------------------------------------------------
+    struct Preview {
+        Ref<Texture> Picture;          // null: show the icon
+        bool         Ball = false;     // a sphere that fills the picture, bottom row first
+    };
+
+    // What a file on screen looks like, if that can be shown.
+    Preview PreviewOf(const fs::directory_entry& entry, FileKind kind) {
+        const PreviewStamp stamp = PreviewStamp::Of(entry);
+        if (stamp == PreviewStamp{}) return {};
+        if (kind == FileKind::Image) return { m_Thumbnails.Get(entry.path(), stamp) };
+
+        if (kind == FileKind::Material) return { m_MaterialPreviews.Get(entry.path(), stamp), true };
+        return {};
+    }
+
+    // Over the last item, keeping the picture's aspect.
+    static void DrawPreview(const Preview& preview) {
+        const ImVec2 min = ImGui::GetItemRectMin(), size = ImGui::GetItemRectSize();
+        const ImVec2 centre(min.x + size.x * 0.5f, min.y + size.y * 0.5f);
+        const auto   id  = static_cast<ImTextureID>(preview.Picture->GetNativeHandle());
+        ImDrawList*  draw = ImGui::GetWindowDrawList();
+        const float  half = size.x * 0.44f;   // the icons have the same margin
+        if (preview.Ball) {
+            // Cut out along the sphere's edge, so the background of the picture never shows.
+            draw->AddImageRounded(id, ImVec2(centre.x - half, centre.y - half), ImVec2(centre.x + half, centre.y + half),
+                                  ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, half);
+            return;
+        }
+        const float w = static_cast<float>(preview.Picture->GetWidth()), h = static_cast<float>(preview.Picture->GetHeight());
+        const float scale = half / std::max(w, h);
+        const ImVec2 a(std::round(centre.x - w * scale), std::round(centre.y - h * scale));
+        const ImVec2 b(std::round(centre.x + w * scale), std::round(centre.y + h * scale));
+        draw->AddImageRounded(id, a, b, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, std::min(size.x * 0.04f, std::min(b.x - a.x, b.y - a.y) * 0.5f));
     }
 
     // ---- Navigation ----------------------------------------------------
@@ -332,9 +402,11 @@ private:
         return "FILE";
     }
 
+    MaterialPreviews      m_MaterialPreviews;
     Ref<EditorContext>    m_Ctx;
     fs::path              m_RootPath;
     fs::path              m_CurrentPath;
     std::vector<fs::path> m_BackStack;
     std::vector<fs::path> m_ForwardStack;
+    ImageThumbnails       m_Thumbnails;
 };

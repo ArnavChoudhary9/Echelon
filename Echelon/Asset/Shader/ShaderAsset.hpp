@@ -48,7 +48,10 @@ namespace Echelon {
             if (!other) return;
             ReleaseGPU();
             m_Desc = other->m_Desc;
+            SourceFiles = other->SourceFiles;
         }
+
+        std::vector<std::string> SourceFiles;   ///< the imported and included files it was compiled from
 
         [[nodiscard]] bool IsValid() const override { return m_GpuShader != nullptr; }
 

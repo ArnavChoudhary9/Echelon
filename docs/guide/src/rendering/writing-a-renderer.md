@@ -240,6 +240,7 @@ A file in your `Shaders/` with the name of a base shader (`Base.slang`,
 | `GetInfo()` | Name, version, author |
 | `Pick(x, y)` *(optional)* | The entity at a pixel, `entt::null` for the background, `std::nullopt` if you can't tell |
 | `GetStats()` *(optional)* | Draw calls of the last frame |
+| `RenderMaterialPreview(material, output)` *(optional)* | Draws the material on a lit sphere that fills `output`, for the Content Browser. Return `false` if you can't; the editor shows an icon |
 
 About `Render`:
 
