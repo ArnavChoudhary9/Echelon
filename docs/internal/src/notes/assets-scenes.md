@@ -33,7 +33,22 @@ FSEvents, with a polling fallback). `AssetManager::Update()` polls it each frame
 calls `ReloadAsset`. Assets implement `ReloadFrom(fresh)` to absorb new data
 **in place**, so existing `Ref`s stay valid. The asset epoch increments, and
 `BaseRenderer::EnsureUpToDate` clears its material cache when the epoch
-changes. All of this is behind `#ifndef ECHELON_DIST`.
+changes. The watcher is behind `#ifndef ECHELON_DIST`.
+
+A load that fails is remembered (`m_Failed`), or every object would recompile a
+broken shader on every draw-list rebuild. So is a shader that compiles but does not
+link, although its asset exists. It is tried again when the epoch changes, or when
+`Update()`, which looks at one failed asset per frame, sees another time, size or mode
+on the asset's file or on any file its importer read *or looked for*
+(`ImportResult::GetInputs`). So a shader recovers when a missing import appears,
+although nothing watches that file. A material whose template or shader file does not exist has
+no failed asset; `MaterialCache::FoundMissing()` looks for those files.
+
+## What a shader may read
+
+Slang reads every `#include` and `import` through `ShaderFiles` (`ShaderImporter.cpp`),
+which allows the resolved path only inside the shader's own folder, the project or an
+installed renderer's `Shaders/`.
 
 ## Texture colour space is guessed from the file name
 

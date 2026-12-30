@@ -14,7 +14,15 @@ There are three kinds:
 | **Compute shader** | a `compute` pipeline pass | `[shader("compute")]` |
 
 Compile errors appear in `ECHELON.log`, and the object or pass falls back to
-the magenta error shader (or the last good version on hot reload).
+the magenta error shader (or the last good version on hot reload). A shader that
+failed is compiled again once you save it, or a file it imports.
+
+`#include` and `import` reach files inside your project folder and the renderers'
+`Shaders/` folders. Anything else is refused, also through `..`, an absolute path
+or a link.
+
+Entry-point `uniform` parameters and push constants are not supported in any
+shader; use a top-level `ConstantBuffer<>`.
 
 ## Material shaders
 
