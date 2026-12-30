@@ -181,11 +181,20 @@ TEST_CASE_FIXTURE(Fixture, "SaveSafety: a scene reached through a link out of th
     CHECK(scene->GetName() == "Mine");
     CHECK(project->GetCurrentScenePath() == Root / "Scenes/Main.ehscene");
     scene->AddEntity("Added");
+    CHECK_FALSE(fs::exists(shared.string() + ".meta"));   // opening wrote nothing outside
+    CHECK_FALSE(project->SaveScene());                    // not before the real file is confirmed
+    CHECK(ReadFile(shared) == kValid);
+    REQUIRE(project->UnconfirmedTarget(project->GetCurrentScenePath()) == fs::canonical(shared));
+    project->ConfirmOutsideSave(fs::canonical(shared));
     REQUIRE(project->SaveScene());
     CHECK(ReadFile(shared).find("Added") != std::string::npos);
     CHECK_FALSE(fs::exists(shared.string() + ".bak"));
 
     // A copy made together with its .meta must not take over the handle, or reopening Main loads the copy.
+    AssetMetadata meta;   // as an older version left it
+    meta.Handle = AssetManager::Get().GetHandle(fs::canonical(shared).string());
+    meta.Type   = AssetType::Scene;
+    SaveMeta(meta, shared.string() + ".meta");
     fs::copy_file(shared, shared.parent_path() / "Copy.ehscene");
     fs::copy_file(shared.string() + ".meta", shared.parent_path() / "Copy.ehscene.meta");
     std::ofstream(shared.parent_path() / "Copy.ehscene") << "Scene: Copy\nEntities: []\n";

@@ -35,6 +35,7 @@ namespace Echelon {
         for (const fs::path& dir : { m_Config.RootDirectory, m_Config.ScenesDirectory, m_Config.AssetsDirectory,
                                      m_Config.ResourcesDirectory, m_Config.BuildsDirectory }) {
             std::error_code ec;   // not fatal: a read-only project can still be opened
+            if (dir != m_Config.RootDirectory && !UnconfirmedTarget(dir).empty()) continue;
             fs::create_directories(dir, ec);
             if (ec)
                 ECHELON_LOG_ERROR("[Project] Could not create folder {}: {}", dir.string(), ec.message());
@@ -43,33 +44,6 @@ namespace Echelon {
 
     fs::path Project::GetProjectFilePath() const {
         return m_ProjectFile;
-    }
-
-    /** @brief Hash of the file's content; nothing if it can't be read. */
-    static std::optional<size_t> HashFile(const fs::path& path) {
-        std::error_code ec;
-        if (!fs::is_regular_file(path, ec)) return std::nullopt;   // opening a pipe would hang
-        std::ifstream in(path, std::ios::binary);
-        if (!in) return std::nullopt;
-        const std::string text{ std::istreambuf_iterator<char>(in), {} };
-        if (in.bad()) return std::nullopt;
-        return std::hash<std::string>{}(text);
-    }
-
-    bool Project::KeepUnknownVersion(const fs::path& path, std::optional<size_t> known) {
-        std::error_code ec;
-        if (!fs::exists(path, ec)) return true;
-        if (known && HashFile(path) == known) return true;
-
-        const fs::path backup = BackupFile(path);
-        if (backup.empty()) {
-            ECHELON_LOG_ERROR("[Project] Scene not saved: the file was changed by another program and could not be "
-                              "backed up: {}", path.string());
-            return false;
-        }
-        ECHELON_LOG_WARN("[Project] The scene file was changed by another program; that version is kept as {}",
-                         backup.string());
-        return true;
     }
 
     /** @brief @p path absolute, without a trailing "/" or "/.", so that its last part is the folder's name. */
@@ -146,6 +120,13 @@ namespace Echelon {
         project->EnsureDirectories();
 
         std::error_code ec;
+        // A link can lead anything here out of the project: then nothing is written there.
+        const auto inside = [&](const fs::path& file) {
+            const fs::path outside = project->UnconfirmedTarget(file);
+            if (!outside.empty())
+                ECHELON_LOG_WARN("[Project] Not written: {} is outside the project", outside.string());
+            return outside.empty();
+        };
 
         // Create a default empty scene if one does not already exist, and adopt
         // it as the current scene so a freshly-created project is immediately
@@ -153,7 +134,7 @@ namespace Echelon {
         auto defaultSceneRelative = std::string("Default.ehscene");
         auto defaultScenePath     = project->m_Config.ScenesDirectory / defaultSceneRelative;
         // symlink_status: a dangling link counts as existing, so nothing is written through it.
-        if (!fs::exists(fs::symlink_status(defaultScenePath, ec))) {
+        if (!fs::exists(fs::symlink_status(defaultScenePath, ec)) && inside(defaultScenePath)) {
             auto scene = CreateRef<Scene>("Default Scene");
             SceneSerializer serializer(scene);
             if (!serializer.Serialize(defaultScenePath))
@@ -168,8 +149,9 @@ namespace Echelon {
         // Seed the render pipeline from the chosen template, else (or if the copy fails)
         // the basic one below (create only: deleting it later is a valid opt-out).
         auto pipelinePath = project->m_Config.AssetsDirectory / "Pipelines" / "Forward.ehpipeline";
-        fs::create_directories(pipelinePath.parent_path(), ec);
-        if (!pipelineTemplate.empty() && !fs::exists(pipelinePath, ec)) {
+        const bool seed = inside(pipelinePath);
+        if (seed) fs::create_directories(pipelinePath.parent_path(), ec);
+        if (seed && !pipelineTemplate.empty() && !fs::exists(pipelinePath, ec)) {
             if (CopyWritable(pipelineTemplate, pipelinePath, ec))
                 ECHELON_LOG_INFO("[Project] Created render pipeline from template {}: {}",
                                  pipelineTemplate.string(), pipelinePath.string());
@@ -177,7 +159,7 @@ namespace Echelon {
                 ECHELON_LOG_ERROR("[Project] Could not copy pipeline template {} ({}); using the basic pipeline",
                                   pipelineTemplate.string(), ec.message());
         }
-        if (!fs::exists(pipelinePath, ec)) {
+        if (seed && !fs::exists(pipelinePath, ec)) {
             std::ofstream(pipelinePath) <<
                 "# Basic render pipeline: one forward pass straight to the backbuffer.\n"
                 "# Extend it (post-processing, MSAA, ...) or delete it to use the built-in fallback.\n"
@@ -198,7 +180,7 @@ namespace Echelon {
         // when resolved and leave the start scene unloadable.
         project->m_Config.StartScene = defaultSceneRelative;
 
-        if (!project->Save())
+        if (inside(project->m_ProjectFile) && !project->Save())
             return nullptr;   // already logged
 
         s_ActiveProject = project;
@@ -313,6 +295,11 @@ namespace Echelon {
     // Save
     // ------------------------------------------------------------------
     bool Project::Save() const {
+        if (const fs::path outside = UnconfirmedTarget(GetProjectFilePath()); !outside.empty()) {
+            ECHELON_LOG_ERROR("[Project] Not saved: {} is outside the project", outside.string());
+            return false;
+        }
+
         YAML::Emitter out;
         out << YAML::BeginMap;
         out << YAML::Key << "Project" << YAML::Value << YAML::BeginMap;
@@ -336,6 +323,10 @@ namespace Echelon {
     bool Project::SetRenderer(const std::string& name) {
         // Not Save(): it would drop unknown keys and a start scene that Load() ignored.
         const fs::path file = GetProjectFilePath();
+        if (const fs::path outside = UnconfirmedTarget(file); !outside.empty()) {
+            ECHELON_LOG_ERROR("[Project] Could not save the renderer: {} is outside the project", outside.string());
+            return false;
+        }
         try {
             YAML::Node data = YAML::LoadFile(file.string());
             YAML::Node projectNode = data["Project"];
@@ -360,6 +351,31 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Scene Management
     // ------------------------------------------------------------------
+    fs::path Project::UnconfirmedTarget(const fs::path& path) const {
+        std::error_code ec;
+        const fs::path root = fs::weakly_canonical(m_Config.RootDirectory, ec);
+        const fs::path real = fs::weakly_canonical(FollowSymlinks(path), ec);
+        if (ec) return path;
+        return IsInside(real, root) || m_ConfirmedTargets.contains(real) ? fs::path{} : real;
+    }
+
+    bool Project::MaySave(const fs::path& path) const {
+        const fs::path real = UnconfirmedTarget(path);
+        if (real.empty()) return true;
+        ECHELON_LOG_ERROR("[Project] Scene not saved: {} is outside the project and was not confirmed", real.string());
+        return false;
+    }
+
+    Ref<Scene> Project::RestoreScene(const fs::path& copy, const fs::path& target) {
+        if (!IsScenePathAllowed(target)) return nullptr;
+        auto scene = CreateRef<Scene>();
+        if (!SceneSerializer(scene).Deserialize(copy)) return nullptr;
+        m_CurrentScene = scene;
+        m_CurrentScenePath = target;
+        m_SceneOnDisk.reset();   // so the first save backs the original up
+        return scene;
+    }
+
     Ref<Scene> Project::NewScene(const std::string& name) {
         m_CurrentScene = CreateRef<Scene>(name);
         m_SceneOnDisk.reset();   // a file already at its path was never read
@@ -416,10 +432,15 @@ namespace Echelon {
         if (usable && fs::exists(path, ec)) {
             if (auto scene = OpenScene(path)) return scene;
 
-            backedUp = HashFile(path);
-            const fs::path backup = BackupFile(path);
-            usable = !backup.empty();
-            if (usable)
+            // A backup beside an outside file would be a write there too: the confirmed save makes it instead.
+            const bool outside = !UnconfirmedTarget(path).empty();
+            if (!outside) backedUp = HashFile(path);
+            const fs::path backup = outside ? fs::path{} : BackupFile(path);
+            usable = outside || !backup.empty();
+            if (outside)
+                ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded, so an empty scene is open instead",
+                                  path.string());
+            else if (usable)
                 ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded, so an empty scene is open instead. "
                                   "Saving replaces the file; a copy is kept as {}", path.string(), backup.string());
             else
@@ -456,6 +477,8 @@ namespace Echelon {
                              m_CurrentScenePath.string());
         }
 
+        if (!MaySave(m_CurrentScenePath)) return false;
+
         // The scene directory may have been removed while the editor was running
         // (e.g. the folder was deleted); recreate it so serialization succeeds.
         std::error_code ec;
@@ -484,6 +507,7 @@ namespace Echelon {
 
         // Ensure the directory exists
         std::error_code ec;
+        if (!MaySave(fullPath)) return false;
         fs::create_directories(fullPath.parent_path(), ec);
 
         if (!KeepUnknownVersion(fullPath, fullPath == m_CurrentScenePath ? m_SceneOnDisk : std::nullopt)) return false;

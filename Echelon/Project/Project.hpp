@@ -21,6 +21,7 @@
 #include <string>
 #include <filesystem>
 #include <optional>
+#include <set>
 
 namespace Echelon {
     class Scene;
@@ -194,6 +195,21 @@ namespace Echelon {
         bool SaveSceneAs(const fs::path& relativePath);
 
         /**
+         * @brief The real file a save to @p path would write, if that is outside the project folder (only
+         *        a link leads there) and was not confirmed yet; else empty. Saves refuse such a path.
+         */
+        fs::path UnconfirmedTarget(const fs::path& path) const;
+
+        /** @brief Allow saves to @p real, as returned by UnconfirmedTarget, for the rest of this run. */
+        void ConfirmOutsideSave(const fs::path& real) { m_ConfirmedTargets.insert(real); }
+
+        /**
+         * @brief Make the scene in @p copy the current one, to be saved to @p target. Writes nothing.
+         * @return The scene, or nullptr if @p copy can't be read or @p target isn't allowed.
+         */
+        Ref<Scene> RestoreScene(const fs::path& copy, const fs::path& target);
+
+        /**
          * @brief Get the currently active scene.
          * @return Ref<Scene> The current scene, or nullptr if none is active.
          */
@@ -219,14 +235,15 @@ namespace Echelon {
         /** @brief Full path of a scene given relative to Scenes/ (or the root), or absolute. */
         fs::path ResolveScenePath(const fs::path& path) const;
 
-        /** @brief Back up the file at @p path unless its content hash is @p known. False if that fails. */
-        static bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known);
+        /** @brief False (and logged) if @p path needs a confirmation it has not had. */
+        bool MaySave(const fs::path& path) const;
 
         ProjectConfig m_Config;
         fs::path m_ProjectFile;
         Ref<Scene> m_CurrentScene;
         fs::path m_CurrentScenePath;
         std::optional<size_t> m_SceneOnDisk;   // content hash of that file as last loaded or saved here
+        std::set<fs::path> m_ConfirmedTargets; // outside the project, confirmed for this run
 
         static Ref<Project> s_ActiveProject;
     };

@@ -35,6 +35,17 @@ inline bool CopySampleProject(const fs::path& sample, const fs::path& target) {
     return fs::exists(target, ec);   // another editor was faster
 }
 
+/** @brief Where New Project starts: beside the current project, but never in the editor's or the sample's folder. */
+inline fs::path NewProjectLocation(const fs::path& current, const fs::path& editorDir, const fs::path& sample,
+                                   const fs::path& home) {
+    std::error_code ec;
+    const auto real = [&ec](const fs::path& p) { return p.empty() ? p : fs::weakly_canonical(p, ec); };
+    const bool shipped = current.empty() || Echelon::IsInside(real(current), real(editorDir))
+                                         || Echelon::IsInside(real(current), real(sample));
+    if (shipped && !home.empty()) return home;
+    return current.empty() ? fs::current_path(ec) : current.parent_path();
+}
+
 /**
  * @brief Open the most recent project; if there is none or it can't be loaded, the user's own copy
  *        of the shipped sample, made on first use and never overwritten.

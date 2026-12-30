@@ -17,6 +17,7 @@
 
 #include "EditorContext.hpp"
 #include "RecentProjects.hpp"
+#include "StartupProject.hpp"
 #include "Theme.hpp"
 
 #include "Echelon/Console/Console.hpp"
@@ -309,7 +310,11 @@ private:
     void ResetNewProjectForm() {
         m_FormError.clear();
         CopyTo(m_Name, "NewProject");
-        CopyTo(m_Location, DefaultLocation().string());
+        const char* home = std::getenv("HOME");
+        const fs::path data = OS::GetUserDataDir();
+        CopyTo(m_Location, NewProjectLocation(CurrentProjectDir(), RendererLoader::ExecutableDir(),
+                                              data.empty() ? data : data / "DefaultProject",
+                                              home ? home : "").string());
 
         // The running one, else the build's default, else the first installed.
         const auto installed = RendererLoader::InstalledRenderers();

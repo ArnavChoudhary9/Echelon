@@ -52,6 +52,7 @@ Material:
   Renderer: Ray                    # whose material this is; left out means Ray
   Template: PBR.ehmaterialtype
   Transparent: false
+  AutoEmissive: true               # optional, written by the editor: Emissive was turned white for an emissive map
   Params:
     BaseColor: { Type: Float4, Value: [1, 1, 1, 1] }
     Roughness: { Type: Float,  Value: [0.5] }

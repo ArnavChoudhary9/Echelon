@@ -17,6 +17,7 @@
  */
 
 #include "Echelon/Echelon.hpp"
+#include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
 #include "FileKind.hpp"
 
@@ -96,6 +97,9 @@ struct EditorContext {
     bool IsPaused     = false;
     bool StepOneFrame = false;
     bool NoSceneCamera = false; // playing with no Primary camera → viewport shows black
+
+    // Materials changed in the Inspector, saved together with the scene
+    MaterialEdits Materials;
 
     // Selection (registry-specific handle into ActiveScene)
     entt::entity Selection{ entt::null };

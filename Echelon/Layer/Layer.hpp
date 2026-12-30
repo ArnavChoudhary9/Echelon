@@ -36,5 +36,8 @@ namespace Echelon {
          * @param event The event to handle.
          */
         virtual void OnEvent(Event& event) = 0;
+
+        /** @brief The main loop threw: save what would be lost. The frame may be half done; draw nothing. */
+        virtual void OnCrash() {}
     };
 }

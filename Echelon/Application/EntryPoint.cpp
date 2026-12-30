@@ -4,6 +4,7 @@
 #include "Application.hpp"
 #include "Echelon/Platform/OS.hpp"
 
+#include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -42,7 +43,17 @@ int main(int argc, char** argv) {
     // ------ Runtime ------ //
     BeginProfile("Runtime", "profile_runtime.json");
     ECHELON_LOG_TRACE("Running Application . . .");
-    app->Run();
+    try {
+        app->Run();
+    } catch (...) {
+        try { throw; }
+        catch (const std::exception& e) { std::cerr << "Fatal error: " << e.what() << '\n'; ECHELON_LOG_ERROR("Fatal error: {}", e.what()); }
+        catch (...) { std::cerr << "Fatal error: unknown exception\n"; }
+        app->NotifyCrash();
+        // No teardown: the frame is half done, and destroying it can crash before the logs are out.
+        std::fflush(nullptr);
+        std::_Exit(1);
+    }
     ECHELON_PROFILE_END_SESSION(); // End runtime profiling session
 
     // Copy before teardown: the relaunch happens after the app (and logger) are gone.

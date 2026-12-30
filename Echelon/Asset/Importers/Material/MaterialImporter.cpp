@@ -6,6 +6,9 @@
 #include "yaml-cpp/yaml.h"
 
 #include <exception>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
 
 namespace Echelon {
 
@@ -48,12 +51,17 @@ namespace Echelon {
     ImportResult MaterialImporter::Import(const ImportContext& ctx) {
         const std::string path = ctx.GetPathString();
         try {
-            YAML::Node root = YAML::LoadFile(path);
+            std::ifstream in(ctx.GetPathString(), std::ios::binary);
+            if (!in) throw std::runtime_error("the file can't be read");
+            const std::string text{ std::istreambuf_iterator<char>(in), {} };   // read once: the hash matches what is parsed
+            YAML::Node root = YAML::Load(text);
             YAML::Node node = root["Material"] ? root["Material"] : root;
 
             auto mat = CreateRef<Material>();
+            mat->OnDisk         = std::hash<std::string>{}(text);
             mat->TemplateSource = node["Template"].as<std::string>("");
             mat->Transparent    = node["Transparent"].as<bool>(false);
+            mat->AutoEmissive   = node["AutoEmissive"].as<bool>(false);
             // An empty value or `~` is no value; as<std::string>() would call it "null".
             if (const YAML::Node renderer = node["Renderer"]; renderer && !renderer.IsNull())
                 mat->RendererName = renderer.IsScalar() ? renderer.Scalar() : Material::kUnreadableRenderer;
@@ -93,6 +101,8 @@ namespace Echelon {
         out << YAML::Key << "Template" << YAML::Value << material->TemplateSource;
         if (material->Transparent)
             out << YAML::Key << "Transparent" << YAML::Value << true;
+        if (material->AutoEmissive)
+            out << YAML::Key << "AutoEmissive" << YAML::Value << true;
 
         out << YAML::Key << "Params" << YAML::Value << YAML::BeginMap;
         for (const auto& [name, p] : material->Params)
