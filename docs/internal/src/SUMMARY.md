@@ -6,6 +6,7 @@
 
 - [Board (Kanban)](board.md)
 - [Product Requirements (PRD)](prd.md)
+- [Plan: v0.2.0, runtime and scripting](plans/v0.2.0.md)
 - [Plan: Debug Console](plans/debug-console.md)
 - [Plan: Renderer Boundary](plans/renderer-boundary.md)
 

@@ -2,6 +2,8 @@
 
 *Last reviewed: 2026-12-30: v0.1.1 released.*
 
+**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1 and CON-1.
+
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
 "Needs" lists hard dependencies only; the graph is drawn from it.
@@ -11,15 +13,16 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
+| CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
+| INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
+| RUN-1 | P1 | M | **v0.2.0 Play runtime:** update loop, fixed step, what Pause and Step do ([plan](plans/v0.2.0.md)) | — | `EditorLayer.hpp`, `Scene/`, `ECS/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
 | EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
-| RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
-| RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
+| RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | P1 | M | **v0.2.0 Play runtime:** update loop, fixed step, what Pause and Step do ([plan](plans/v0.2.0.md)) | — | `EditorLayer.hpp`, `Scene/`, `ECS/` |
+| RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | P1 | M | **v0.2.0 Play runtime:** update loop, fixed step, what Pause and Step do ([plan](plans/v0.2.0.md)) | — | `EditorLayer.hpp`, `Scene/`, `ECS/` |
 | GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-2 | `Platform/Backends/` |
-| SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
+| SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | P1 | L | **v0.2.0 AngelScript:** script components, API, Inspector fields, hot reload ([plan](plans/v0.2.0.md)) | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
 
 ## 🐞 Bugs, security and polish
 
