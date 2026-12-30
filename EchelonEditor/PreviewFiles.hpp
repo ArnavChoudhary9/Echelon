@@ -154,6 +154,14 @@ private:
         return text;
     }
 
+    // The folder may hold the user's files, or be a link to a folder that does.
+    static bool IsOurs(std::string_view name) {
+        if (name.ends_with(Echelon::kTempFileExtension))   // of a save that was cut off
+            name.remove_suffix(std::string_view(Echelon::kTempFileExtension).size());
+        return name.size() == 20 && name.ends_with(".png")
+            && name.substr(0, 16).find_first_not_of("0123456789abcdef") == std::string_view::npos;
+    }
+
     void DeleteOldest() const {
         struct Kept { fs::file_time_type Time; uintmax_t Size; fs::path File; };
         std::vector<Kept> files;
@@ -161,6 +169,7 @@ private:
         std::error_code ec;
         for (fs::directory_iterator it(m_Folder, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code gone;   // another editor may be deleting too
+            if (!IsOurs(it->path().filename().string()) || !fs::is_regular_file(it->symlink_status(gone))) continue;
             Kept kept{ it->last_write_time(gone), it->file_size(gone), it->path() };
             if (gone) continue;
             total += kept.Size;

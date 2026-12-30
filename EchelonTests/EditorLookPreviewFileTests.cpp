@@ -116,6 +116,29 @@ TEST_CASE("Preview files: the oldest go when the folder is full") {
     CHECK(Load(files, dir.Path() / "s11.png").Width == 32);
 }
 
+TEST_CASE("Preview files: only their own are ever deleted") {
+    TempDir dir;
+    const fs::path source = dir.Write("a.png", "x"), linked = dir.Write("linked.txt", std::string(5000, 'x'));
+    const std::string big(5000, 'x');
+    const std::vector<fs::path> keep = {
+        dir.Write("real/notes.txt", big), dir.Write("real/photo.png", big), dir.Write("real/0123456789abcdef.txt", big),
+        dir.Write("real/0123456789ABCDEF.png", big), dir.Write("real/0123456789abcdef.png/inside.png", big),
+    };
+    const fs::path stale = dir.Write("real/1123456789abcdef.png", big), cut = dir.Write("real/2123456789abcdef.png.ehtmp", big);
+    for (const fs::path& file : keep) SetAge(file, 60);
+    SetAge(stale, 60);
+    SetAge(cut, 60);
+    fs::create_symlink(linked, dir.Path() / "real/3123456789abcdef.png");
+    fs::create_directory_symlink(dir.Path() / "real", dir.Path() / "previews");
+
+    PreviewFiles(dir.Path() / "previews", 1000).Save(Picture(), source, "r", { PreviewFiles::Stamp(source) });
+    for (const fs::path& file : keep) CHECK(fs::exists(file));
+    CHECK(fs::is_symlink(dir.Path() / "real/3123456789abcdef.png"));
+    CHECK(fs::exists(linked));
+    CHECK_FALSE(fs::exists(stale));
+    CHECK_FALSE(fs::exists(cut));
+}
+
 TEST_CASE("Preview files: without a usable folder nothing is kept and nothing breaks") {
     TempDir dir;
     const fs::path source = dir.Write("a.png", "x");
