@@ -77,6 +77,9 @@ namespace Echelon {
         glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE);
 #endif
 
+        // Without it cube maps (reflections, ambient, point shadows) filter each face alone and show its edges.
+        glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+
         m_GladInitialized = true;
         return true;
     }

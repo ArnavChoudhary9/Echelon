@@ -496,6 +496,13 @@ namespace Echelon {
     // Accessors
     // ------------------------------------------------------------------
 
+    bool RenderPassGraph::DrawsToOutput(const std::string& passName) const {
+        const auto it = m_PassIndexByName.find(passName);
+        if (it == m_PassIndexByName.end()) return false;
+        const PassDesc& pass = m_Order[it->second].Desc;
+        return !pass.ColorOutputs.empty() && IsBackbuffer(pass.ColorOutputs.front().Resource);
+    }
+
     Ref<RenderPass> RenderPassGraph::GetRenderPass(const std::string& passName) const {
         auto it = m_PassIndexByName.find(passName);
         if (it == m_PassIndexByName.end()) return nullptr;

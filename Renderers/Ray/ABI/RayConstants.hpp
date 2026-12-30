@@ -24,7 +24,7 @@ namespace Echelon {
         glm::vec4 SpotParams{ -1.0f, 0.0015f, 0.02f, 1.0f };  // x=caster idx, y=depth bias, z=normal bias, w=strength
         glm::vec4 PointPosIndex{ 0.0f, 0.0f, 0.0f, -1.0f };   // xyz=point light pos, w=caster idx(-1=none)
         glm::vec4 PointParams{ 25.0f, 0.05f, 1.0f, 0.0f };    // x=far plane, y=depth bias, z=strength, w=reserved
-        glm::vec4 MapParams{ 0.0f };                          // x=dir texel, y=spot texel, z=point texel, w=reserved
+        glm::vec4 MapParams{ 0.0f };                          // x=dir texel, y=spot texel, z=point texel, w=encode sRGB (0/1)
     };
 
     // ---- Per-view shadow depth pass: CPU mirror of Echelon.slang's g_ShadowPass. ----

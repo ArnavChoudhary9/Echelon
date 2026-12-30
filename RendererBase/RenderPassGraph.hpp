@@ -98,6 +98,9 @@ namespace Echelon {
         /** @brief The GPU RenderPass created for a pass (for building compatible pipelines). */
         Ref<RenderPass> GetRenderPass(const std::string& passName) const;
 
+        /** @brief Whether a pass's first colour output is `$backbuffer`, i.e. is shown as it is. */
+        bool DrawsToOutput(const std::string& passName) const;
+
         /** @brief The current texture backing a managed resource (editor / debug). */
         Ref<Texture> GetOutput(const std::string& resourceName) const;
 

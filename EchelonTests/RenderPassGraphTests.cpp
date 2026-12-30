@@ -437,3 +437,26 @@ TEST_CASE("Transparent sort key is never NaN") {
     CHECK_FALSE(std::isnan(TransparentSortKey({ 0, 0, 0 }, { 0, nan, 0 })));
     CHECK_FALSE(std::isnan(TransparentSortKey({ inf, 0, 0 }, { inf, 0, 0 })));
 }
+
+TEST_CASE("RenderPassGraph: a pass draws to the output only when its first colour output is $backbuffer") {
+    auto device = CreateRef<FakeDevice>();
+    RenderPipelineDesc desc;
+    desc.Resources.push_back({});
+    desc.Resources.back().Name = "hdr";
+
+    PassDesc forward;
+    forward.Name = "forward";
+    forward.ColorOutputs.push_back({});
+    forward.ColorOutputs.back().Resource = "hdr";
+    PassDesc present;
+    present.Name = "present";
+    present.ColorOutputs.push_back({});
+    present.ColorOutputs.back().Resource = kBackbufferResource;
+    desc.Passes = { forward, present };
+
+    RenderPassGraph graph;
+    REQUIRE(graph.CompileFrom(desc, device));
+    CHECK_FALSE(graph.DrawsToOutput("forward"));
+    CHECK(graph.DrawsToOutput("present"));
+    CHECK_FALSE(graph.DrawsToOutput("missing"));
+}

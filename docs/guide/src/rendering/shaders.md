@@ -108,9 +108,13 @@ To use it, write a template for it. See
 
 ### Rules of thumb
 
-- Output **linear** colour. The pipeline tone maps and gamma-encodes at the end.
+- Output **linear** colour. The HDR pipeline tone maps and gamma-encodes at the
+  end. Under **Basic** nothing does: `PBR.slang` encodes itself there, your own
+  shader has to as well.
 - Use `g_Object.NormalMatrix` for normals, not `Model`, so scaled objects light
   correctly.
+- Opaque materials should output alpha 1: the editor viewport blends with
+  whatever alpha is written. `g_Object.ObjectId.y` is 1 for `Transparent` draws.
 - Unused texture slots are bound to a white 1×1 texture, so sampling an empty
   slot is safe but gives white. Gate optional maps with a parameter, as
   `PBR.slang` does with its `Use…Map` flags.

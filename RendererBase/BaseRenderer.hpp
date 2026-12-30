@@ -77,6 +77,9 @@ namespace Echelon {
         };
         std::vector<SceneLight> m_SceneLights;
 
+        /** @brief Whether scene shaders write straight to the screen, so must encode sRGB themselves. */
+        bool SceneDrawsToOutput() const { return m_PassGraph.DrawsToOutput("forward"); }
+
         Ref<Device>              m_Device;           ///< the engine's
         Ref<CommandBuffer>       m_CommandBuffer;
         Ref<Sampler>             m_LinearSampler;    ///< clamp+linear sampler for sampling attachments
@@ -178,6 +181,7 @@ namespace Echelon {
 
         // Per-object id written into g_Object.ObjectId for the current draw (generic per-object metadata).
         uint32_t         m_CurrentObjectId = 0;
+        bool             m_DrawingTransparent = false;   ///< g_Object.ObjectId.y
 
         // One system descriptor set per shader — g_Frame/g_Object bindings are
         // assigned per-shader, so a shared set would leave stale bindings that could

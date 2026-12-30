@@ -21,7 +21,7 @@ public struct ShadowConstants
     public float4   SpotParams;     // x = caster index, y = depth bias, z = normal bias, w = strength
     public float4   PointPosIndex;  // xyz = point light world pos, w = caster index (-1 = none)
     public float4   PointParams;    // x = far plane, y = depth bias, z = strength, w = reserved
-    public float4   MapParams;      // x = dir texel (1/res), y = spot texel, z = point texel, w = reserved
+    public float4   MapParams;      // x = dir texel (1/res), y = spot texel, z = point texel, w = encode sRGB (0/1)
 };
 public ConstantBuffer<ShadowConstants> g_Shadows;
 
