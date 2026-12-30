@@ -7,6 +7,7 @@
 
     #include "Echelon/Logger/Logger.hpp"
     #include "Echelon/Core/Base.hpp"
+    #include "Echelon/Platform/OS.hpp"
 
     namespace Echelon {
         // Inline variable: one shared instance across all TUs and shared libs.
@@ -16,7 +17,7 @@
     #define INIT_ECHELON_LOGGER() \
         ::Echelon::s_CoreLogger = ::Echelon::CreateRef<::Echelon::Logger>("ECHELON"); \
         ::Echelon::s_CoreLogger->AddSink(::Echelon::ConsoleSink); \
-        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink("ECHELON.log")); \
+        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink(::Echelon::OS::GetUserStateDir() / "ECHELON.log")); \
         ::Echelon::s_CoreLogger->AddSink(::Echelon::LogBuffer::Get().GetSink());
 
     // Release the core logger deterministically before the program exits.

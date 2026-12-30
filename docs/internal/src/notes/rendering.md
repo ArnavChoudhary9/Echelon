@@ -97,6 +97,12 @@ were inward. Nobody noticed until culling made the ground disappear. All
 primitives (and `Monkey.obj`) are now CCW-out. Shadow, Flat/Error and fullscreen
 pipelines keep `CullMode::None`.
 
+## A pipeline can fail after it compiled
+
+Passes that write `$backbuffer` get their framebuffers at the first `SetOutput`, so an
+incomplete one shows only then. `BaseRenderer::Render` recompiles in that case, which
+falls back to the built-in pass until an asset changes.
+
 ## Missing material = pink
 
 `RenderGraph::Rebuild` uses the renderer's error pipeline (`Error.slang`,
@@ -122,6 +128,14 @@ batches back-to-front after opaque ones (`SortTransparent(cameraPos)`).
 `Material.cpp` resolves a missing instance param to the template's `Default`.
 UBO members that neither provides are zero, and a zero `BaseColor` or
 `Occlusion` renders black.
+
+## Material previews reuse `Render()`
+
+`BaseRenderer::RenderMaterialPreview` swaps in its own scene, a copy of the pass
+graph and its own `RenderGraph`, calls `Render()`, and swaps back. What `Pick()`,
+`GetStats()` and the light log read is restored after. `EnsureUpToDate()` runs before
+the swap, or a hot reload would rebuild the copy. `MaterialCache` is keyed by the
+material's address, so a preview material is forgotten right after its picture.
 
 ## Renderer libraries stay mapped
 

@@ -36,6 +36,9 @@ namespace Echelon {
 
         GLuint GetHandle() const { return m_FBO; }
 
+        /** @brief False if the driver refused the attachments; drawing into it does nothing. */
+        bool IsComplete() const { return m_Complete; }
+
         /** @brief Bind this FBO as the current render target (the multisample FBO when MSAA). */
         void Bind() const;
 
@@ -50,6 +53,7 @@ namespace Echelon {
         uint32_t m_Width  = 0;
         uint32_t m_Height = 0;
         uint32_t m_Samples = 1;
+        bool     m_Complete = false;
 
         FramebufferDesc m_Desc;
 

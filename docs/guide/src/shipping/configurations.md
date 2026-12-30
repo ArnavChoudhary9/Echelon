@@ -15,7 +15,7 @@ Vendor/premake5 gmake
 make config=dist
 ```
 
-Output goes to `bin/Dist-<os>-x86_64/`.
+Output goes to `bin/Dist-linux-x86_64/`.
 
 ## Shipping a build
 
@@ -24,6 +24,12 @@ Copy the whole application output folder (for example
 launch the executable with the project path as its first argument. The folder
 already contains the engine library, the renderer plugins, the Slang runtime and
 the built-in shaders.
+
+Keep `LICENSE` and `THIRD_PARTY_NOTICES.md` from that folder with the build: the
+licences of Echelon and of the libraries in it require it.
+
+`scripts/package.sh` packs the **editor** as an AppImage (it needs `podman`). It
+does not package your game.
 
 > Echelon has no asset packing or compression yet. Your project ships as the
 > same loose files you edit.

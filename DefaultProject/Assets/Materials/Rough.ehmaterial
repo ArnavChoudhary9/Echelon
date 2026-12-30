@@ -1,3 +1,4 @@
+Version: 1
 Material:
   # Matte solid dielectric — the rough end of the sphere metallic→rough row.
   Template: PBR.ehmaterialtype

@@ -17,11 +17,11 @@
 namespace Echelon {
 
     // Resolve a shader reference (handle first, then path hint) to a ShaderAsset.
-    static Ref<ShaderAsset> ResolveShader(const UUID& handle, const std::string& source) {
+    static Ref<ShaderAsset> ResolveShader(const UUID& handle, const std::string& source, bool logMissing) {
         auto& assets = AssetManager::Get();
         Ref<ShaderAsset> shader = handle.IsNull() ? nullptr : assets.GetAssetAs<ShaderAsset>(handle);
         if (!shader && !source.empty()) {
-            UUID h = assets.GetHandle(source);
+            UUID h = assets.GetHandle(source, logMissing);
             if (!h.IsNull()) shader = assets.GetAssetAs<ShaderAsset>(h);
         }
         return shader;
@@ -33,7 +33,7 @@ namespace Echelon {
                                                const std::string& path) {
         if (path.empty()) return nullptr;
         auto& assets = AssetManager::Get();
-        UUID handle = assets.GetHandle(path);
+        UUID handle = assets.GetHandle(path, false);   // the caller reports a miss
         if (handle.IsNull()) return nullptr;
 
         auto texAsset = assets.GetAssetAs<TextureAsset>(handle);
@@ -108,23 +108,29 @@ namespace Echelon {
                                  const Ref<RenderPass>& scenePass, const ShaderInputs& inputs) {
         InstanceEntry& e = m_Materials[mat.get()];   // default-constructs on first use
 
-        Ref<MaterialTemplate> tmpl   = mat->GetTemplate();
-        Ref<ShaderAsset>      shader = tmpl ? ResolveShader(tmpl->ShaderHandle, tmpl->ShaderSource) : nullptr;
+        const Ref<MaterialTemplate> tmpl = mat->GetTemplate();
+        // Looked up again every time, so a file created later is found; only the message is not repeated.
+        const auto fail = [&](const std::string& problem, const std::string& source = "") -> const MaterialGpu& {
+            if (m_Reported.insert(problem).second) {
+                RENDERER_LOG_ERROR("[RendererMaterial] {}", problem);
+                // One that exists but is broken is the AssetManager's to retry.
+                if (!source.empty() && AssetManager::Get().GetHandle(source, false).IsNull())
+                    m_Missing.push_back(source);
+            }
+            return e.Gpu;
+        };
 
-        if (!tmpl) {
-            RENDERER_LOG_ERROR("[RendererMaterial] material could not resolve its template '{}'", mat->TemplateSource);
-            return e.Gpu;
-        }
-        if (!shader) {
-            RENDERER_LOG_ERROR("[RendererMaterial] template could not resolve its shader '{}'", tmpl->ShaderSource);
-            return e.Gpu;
-        }
+        if (!tmpl)
+            return fail("material could not resolve its template '" + mat->TemplateSource + "'", mat->TemplateSource);
+        const std::string unresolved = "template could not resolve its shader '" + tmpl->ShaderSource + "'";
+        const Ref<ShaderAsset> shader = ResolveShader(tmpl->ShaderHandle, tmpl->ShaderSource,
+                                                      !m_Reported.contains(unresolved));
+        if (!shader)
+            return fail(unresolved, tmpl->ShaderSource);
         if (!device) return e.Gpu;
 
-        if (!shader->GetGpuShader()) {
-            RENDERER_LOG_ERROR("[RendererMaterial] shader '{}' failed to build a GPU program", tmpl->ShaderSource);
-            return e.Gpu;
-        }
+        if (!shader->GetGpuShader())
+            return fail("shader '" + tmpl->ShaderSource + "' failed to build a GPU program");
 
         const bool templateChanged = (e.BuiltTemplate != tmpl.get());
         const bool needResources   = templateChanged || (e.BuiltVersion != mat->Version) || !e.Gpu.Base.Set;
@@ -138,10 +144,16 @@ namespace Echelon {
             // sampler without a matching entry in the instance's Textures).
             EnsureFallbacks(device);
             Material* m = mat.get();
-            auto resolver = [m](const std::string& samplerName) -> Ref<Texture> {
+            auto resolver = [this, m](const std::string& samplerName) -> Ref<Texture> {
                 auto it = m->Textures.find(samplerName);
                 if (it == m->Textures.end()) return nullptr;   // → white fallback
-                return ResolveMaterialTexture(samplerName, it->second);
+                Ref<Texture> texture = ResolveMaterialTexture(samplerName, it->second);
+                // Once per material and sampler until it resolves: the Inspector applies a path at every keystroke.
+                const std::string key = "texture " + std::to_string(reinterpret_cast<uintptr_t>(m)) + " " + samplerName;
+                if (texture) m_Reported.erase(key);
+                else if (!it->second.empty() && m_Reported.insert(key).second)
+                    RENDERER_LOG_WARN("[RendererMaterial] No texture at '{}' for sampler '{}'", it->second, samplerName);
+                return texture;
             };
             e.Gpu.Base = BuildMaterialResources(device, shader->GetReflection(), inputs,
                                                 m_WhiteTexture, m_DefaultSampler, resolver);
@@ -155,9 +167,16 @@ namespace Echelon {
         return e.Gpu;
     }
 
+    bool MaterialCache::FoundMissing() {
+        return !m_Missing.empty() &&
+               !AssetManager::Get().GetHandle(m_Missing[m_NextMissing++ % m_Missing.size()], false).IsNull();
+    }
+
     void MaterialCache::Clear() {
         m_Pipelines.clear();
         m_Materials.clear();
+        m_Reported.clear();
+        m_Missing.clear();
         m_WhiteTexture   = nullptr;
         m_DefaultSampler = nullptr;
     }

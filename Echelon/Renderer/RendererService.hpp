@@ -91,7 +91,11 @@ namespace Echelon {
         /** @brief The picture of the last Render(); black after a resize. Null before Init(). */
         Ref<Texture> GetOutput() const { return m_Output; }
 
-        /** @brief Resize the output texture, which replaces it. A size of 0 is ignored. */
+        /**
+         * @brief Resize the output texture, which replaces it. A size of 0 is ignored.
+         *        Nothing calls this when the window changes size: an app that shows the window output
+         *        calls it (and updates its camera's aspect) on WindowResizeEvent, else the picture is stretched.
+         */
         void OnResize(uint32_t width, uint32_t height);
 
         /**

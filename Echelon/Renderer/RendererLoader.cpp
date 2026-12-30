@@ -24,7 +24,7 @@ namespace Echelon {
     // Platform helpers
     // ------------------------------------------------------------------
 
-    fs::path RendererLoader::ExecutableDir() {
+    static fs::path FindExecutableDir() {
 #if defined(_WIN32) || defined(_WIN64)
         char buf[MAX_PATH];
         DWORD n = ::GetModuleFileNameA(nullptr, buf, static_cast<DWORD>(sizeof(buf)));
@@ -42,6 +42,12 @@ namespace Echelon {
         // /proc/self/exe is the running binary on Linux.
         return fs::canonical("/proc/self/exe").parent_path();
 #endif
+    }
+
+    fs::path RendererLoader::ExecutableDir() {
+        // Asked once, at startup: a program that was rebuilt or deleted since can't be resolved any more.
+        static const fs::path s_Dir = FindExecutableDir();
+        return s_Dir;
     }
 
     fs::path RendererLoader::RenderersDir() {

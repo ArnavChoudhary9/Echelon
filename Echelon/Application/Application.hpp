@@ -10,6 +10,8 @@
 #include "Echelon/Project/Project.hpp"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,7 +59,8 @@ namespace Echelon {
         ApplicationConfig() = default;
         ~ApplicationConfig() = default;
 
-        std::string Name = "Echelon Application";
+        std::string Name = "Echelon Application";   ///< Also names the log file.
+        std::string WindowTitle;                     ///< Empty = Name.
         ApplicationCommandLineArgs Args = ApplicationCommandLineArgs(0, nullptr);
         Dimension WindowDimensions = { 1280, 720 };
 
@@ -70,6 +73,9 @@ namespace Echelon {
          * ECHELON_DEFAULT_RENDERER; user code may override before construction.
          */
         std::string DefaultRenderer = ECHELON_DEFAULT_RENDERER;
+
+        /** Opens the project when the command line names none; unset = ./DefaultProject, created if missing. */
+        std::function<Ref<Project>()> OpenDefaultProject;
     };
 
     /**
@@ -93,6 +99,9 @@ namespace Echelon {
          * @return Application& Reference to the running application.
          */
         static Application& Get() { return *s_Instance; }
+
+        /** @brief After Run() threw: let every layer rescue its unsaved work. Never throws. */
+        void NotifyCrash();
 
         void Run();
 
@@ -173,7 +182,7 @@ namespace Echelon {
 
     private:
         /**
-         * @brief Open the project given as argv[1] (default ./DefaultProject/) and its start
+         * @brief Open the project given as argv[1] (else ApplicationConfig::OpenDefaultProject) and its start
          *        scene, creating or recovering them if needed. This is engine-level so every
          *        Echelon application benefits, not just the editor.
          */
@@ -191,3 +200,11 @@ namespace Echelon {
  * @return Echelon::Scope<Application>
  */
 extern Echelon::Scope<Echelon::Application> CreateApplication(Echelon::ApplicationCommandLineArgs&);
+
+namespace Echelon {
+    /**
+     * @brief Optional: called by main() before it opens a log or a window; a returned exit code ends the
+     *        program there. Set it from a static initializer in the file that defines CreateApplication.
+     */
+    inline std::optional<int> (*CheckCommandLine)(const ApplicationCommandLineArgs&) = nullptr;
+}

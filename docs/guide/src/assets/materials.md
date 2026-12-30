@@ -10,7 +10,10 @@ Materials and templates belong to a renderer. The default renderer, Ray, ships
 
 In the Content Browser, go to the folder you want and click **+ New →
 Material**. Then assign it to an object by dragging it onto the object's
-Material field. Edit values in the Inspector and click **Save Material**.
+Material field. Edit values in the Inspector; **Ctrl+S** saves them with the
+scene, and **Save Material** saves just this one. Changes made during Play are
+undone on Stop. If another program changed the file meanwhile, that version is
+kept as a `.bak` file.
 
 A new material is a copy of the renderer's default material.
 
@@ -33,10 +36,13 @@ Material:
 | `Renderer`    | The renderer the material was made for. New materials get it; without it the material is Ray's |
 | `Template`    | The template this material uses |
 | `Transparent` | Optional, `true` for alpha-blended rendering (default `false`) |
+| `AutoEmissive` | Written by the editor when it turned `Emissive` white for an emissive map, so clearing the map turns it off again |
 | `Params`      | Parameter values. Each has a `Type` and a `Value` list |
 | `Textures`    | Shader texture slot name → image path |
 
 Parameters you leave out use the template's default.
+
+When the editor saves a material it rewrites the file: your YAML comments are dropped.
 
 ## PBR parameters (Ray)
 

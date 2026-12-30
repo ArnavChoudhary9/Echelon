@@ -13,7 +13,7 @@ Start the editor (it opens the sample project), then choose
 - **Name**: `HelloWorld`
 - **Location**: any folder, e.g. your home folder (**Browse…** opens the folder picker)
 - **Pipeline**: **HDR**, for the tone-mapped, bloomy look in the screenshot above.
-  (Basic is simpler but darker, with no HDR; None draws nothing until you write a pipeline.)
+  (Basic is simpler, with no HDR, so bright highlights clip; None draws nothing until you write a pipeline.)
 
 Click **Create**, then **Open without Saving**. The editor restarts into the new project,
 which has an **empty scene**. The viewport shows only the background: you're

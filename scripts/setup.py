@@ -53,6 +53,10 @@ SLANG_DIR = REPO_ROOT / "Vendor" / "slang"
 # (LLVM backend + the gfx sample layer). The engine only needs the libslang-* core.
 EXCLUDE = ("llvm", "gfx")
 
+# Names the installed version. Removed first and copied last, so an interrupted run
+# never counts as installed.
+TAG_HEADER = "slang-tag-version.h"
+
 
 def detect_platform():
     """Return (os_tag, arch_tag, archive_ext) for the Slang release naming scheme."""
@@ -77,7 +81,7 @@ def detect_platform():
 
 def already_installed():
     """True if the pinned version is already laid out (idempotent no-op)."""
-    tag = SLANG_DIR / "include" / "slang-tag-version.h"
+    tag = SLANG_DIR / "include" / TAG_HEADER
     runtime = SLANG_DIR / "runtime"
     if not tag.is_file() or not runtime.is_dir() or not any(runtime.iterdir()):
         return False
@@ -185,18 +189,23 @@ def main():
         extracted.mkdir()
         extract(archive, extracted)
 
+        (SLANG_DIR / "include" / TAG_HEADER).unlink(missing_ok=True)
+
         # Lay out a clean tree every run so upgrades/downgrades don't leave stragglers.
         reset_dir(SLANG_DIR / "include")
         reset_dir(SLANG_DIR / "lib")
         reset_dir(SLANG_DIR / "runtime")
 
         for item in (extracted / "include").iterdir():
-            shutil.copy2(item, SLANG_DIR / "include" / item.name)
+            if item.name != TAG_HEADER:
+                shutil.copy2(item, SLANG_DIR / "include" / item.name)
 
         if os_tag == "windows":
             curate_windows(extracted)
         else:
             curate_unix(extracted, "dylib" if os_tag == "macos" else "so")
+
+        shutil.copy2(extracted / "include" / TAG_HEADER, SLANG_DIR / "include" / TAG_HEADER)
 
     run_dst = SLANG_DIR / "runtime"
     shipped = sorted(p.name for p in run_dst.iterdir())

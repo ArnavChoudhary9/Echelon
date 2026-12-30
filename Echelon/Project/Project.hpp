@@ -13,13 +13,15 @@
  *  - Project files use the .ehproj extension and are serialized with YAML.
  *  - Sub-directories are lazily created on first save / explicit Init().
  *  - The project path can be supplied via command-line args; if missing,
- *    the engine defaults to "./DefaultProject/".
+ *    ApplicationConfig::OpenDefaultProject decides (unset: "./DefaultProject/").
  */
 
 #include "Core/Base.hpp"
 
 #include <string>
 #include <filesystem>
+#include <optional>
+#include <set>
 
 namespace Echelon {
     class Scene;
@@ -93,6 +95,12 @@ namespace Echelon {
          * @return Ref<Project> The loaded project, or nullptr on failure.
          */
         static Ref<Project> Load(const fs::path& projectFilePath);
+
+        /**
+         * @brief Load the project at @p path like LoadOrCreate, but never create or change one.
+         * @return Ref<Project> The project, or nullptr if none there can be read.
+         */
+        static Ref<Project> Open(const fs::path& path);
 
         /**
          * @brief Load the project at @p path (a folder or a .ehproj file). If that file can't be
@@ -170,9 +178,8 @@ namespace Echelon {
         bool IsScenePathAllowed(const fs::path& path) const;
 
         /**
-         * @brief Save the current scene to its current path.
-         *        If the scene hasn't been saved before, this will fail.
-         *        Use SaveSceneAs() for new scenes.
+         * @brief Save the current scene to its current path. A file there that is not what this
+         *        project last loaded or saved is backed up first; if that fails, nothing is written.
          * 
          * @return true on success, false on failure.
          */
@@ -186,6 +193,21 @@ namespace Echelon {
          * @return true on success, false on failure.
          */
         bool SaveSceneAs(const fs::path& relativePath);
+
+        /**
+         * @brief The real file a save to @p path would write, if that is outside the project folder (only
+         *        a link leads there) and was not confirmed yet; else empty. Saves refuse such a path.
+         */
+        fs::path UnconfirmedTarget(const fs::path& path) const;
+
+        /** @brief Allow saves to @p real, as returned by UnconfirmedTarget, for the rest of this run. */
+        void ConfirmOutsideSave(const fs::path& real) { m_ConfirmedTargets.insert(real); }
+
+        /**
+         * @brief Make the scene in @p copy the current one, to be saved to @p target. Writes nothing.
+         * @return The scene, or nullptr if @p copy can't be read or @p target isn't allowed.
+         */
+        Ref<Scene> RestoreScene(const fs::path& copy, const fs::path& target);
 
         /**
          * @brief Get the currently active scene.
@@ -213,10 +235,15 @@ namespace Echelon {
         /** @brief Full path of a scene given relative to Scenes/ (or the root), or absolute. */
         fs::path ResolveScenePath(const fs::path& path) const;
 
+        /** @brief False (and logged) if @p path needs a confirmation it has not had. */
+        bool MaySave(const fs::path& path) const;
+
         ProjectConfig m_Config;
         fs::path m_ProjectFile;
         Ref<Scene> m_CurrentScene;
         fs::path m_CurrentScenePath;
+        std::optional<size_t> m_SceneOnDisk;   // content hash of that file as last loaded or saved here
+        std::set<fs::path> m_ConfirmedTargets; // outside the project, confirmed for this run
 
         static Ref<Project> s_ActiveProject;
     };

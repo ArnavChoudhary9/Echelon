@@ -11,30 +11,28 @@ set BUILD_RELEASE=0
 if "%~1"=="" (
     set BUILD_DEBUG=1
     set BUILD_RELEASE=1
-) else (
-    :parse
-    if "%~1"=="" goto done
-
-    if /I "%~1"=="-d" (
-        set BUILD_DEBUG=1
-    ) else if /I "%~1"=="--debug" (
-        set BUILD_DEBUG=1
-    ) else if /I "%~1"=="-r" (
-        set BUILD_RELEASE=1
-    ) else if /I "%~1"=="--release" (
-        set BUILD_RELEASE=1
-    ) else if /I "%~1"=="-h" (
-        goto help
-    ) else if /I "%~1"=="--help" (
-        goto help
-    ) else (
-        echo Unknown option: %~1
-        popd & exit /b 1
-    )
-
-    shift
-    goto parse
 )
+
+:parse
+if "%~1"=="" goto done
+if /I "%~1"=="-d" (
+    set BUILD_DEBUG=1
+) else if /I "%~1"=="--debug" (
+    set BUILD_DEBUG=1
+) else if /I "%~1"=="-r" (
+    set BUILD_RELEASE=1
+) else if /I "%~1"=="--release" (
+    set BUILD_RELEASE=1
+) else if /I "%~1"=="-h" (
+    goto help
+) else if /I "%~1"=="--help" (
+    goto help
+) else (
+    echo Unknown option: %~1
+    popd & exit /b 1
+)
+shift
+goto parse
 
 :done
 
@@ -42,18 +40,18 @@ echo Fetching dependencies...
 python scripts\setup.py || (popd & exit /b 1)
 
 echo Generating project files...
-Vendor\premake5.exe gmake
+Vendor\premake5.exe gmake || (popd & exit /b 1)
 
 if "%BUILD_DEBUG%"=="1" (
     echo.
     echo Building Debug configuration...
-    make config=debug
+    make config=debug || (popd & exit /b 1)
 )
 
 if "%BUILD_RELEASE%"=="1" (
     echo.
     echo Building Release configuration...
-    make config=release
+    make config=release || (popd & exit /b 1)
 )
 
 echo.

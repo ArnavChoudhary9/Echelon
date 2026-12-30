@@ -30,8 +30,9 @@ The label under the field shows **resolved** when the mesh loaded, or
 | Textures    | Texture slots. Type a path or drag an image here |
 
 Editing parameters changes the **material asset**, so every object that uses
-that material changes too. Click **Save Material** to write the change to the
-`.ehmaterial` file. A parameter the material overrides shows a small red **x** that resets it to the template default.
+that material changes too. **Ctrl+S** or **Save Material** writes the change to
+the `.ehmaterial` file. Choosing an `u_Emissive` texture turns `UseEmissiveMap`
+on, with a white `Emissive` colour if it was black. A parameter the material overrides shows a small red **x** that resets it to the template default.
 
 Without a Material component (or with an empty one), a mesh is drawn in solid
 **pink**, the "missing material" colour. Add a Material for real lighting.

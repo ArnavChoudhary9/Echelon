@@ -15,6 +15,8 @@
  */
 
 #include "Echelon/Echelon.hpp"
+#include "Echelon/Core/FileUtils.hpp"
+#include "Echelon/Platform/OS.hpp"
 
 #include "EditorContext.hpp"
 #include "Panels/ToolbarPanel.hpp"
@@ -25,14 +27,19 @@
 #include "Panels/ContentBrowserPanel.hpp"
 #include "Panels/ConsolePanel.hpp"
 #include "ProjectManager.hpp"
+#include "Recovery.hpp"
+#include "Theme.hpp"
 
 #include "imgui.h"
-#include "imgui_internal.h"   // DockBuilder* for the first-run default layout
+#include "imgui_internal.h"   // DockBuilder* for the first-run default layout, dock nodes for the panels' corners
+#include "backends/imgui_impl_glfw.h"   // the display's scale
 
 // stb_image: declarations only (implementation is compiled into libEchelon).
 #include "stb_image.h"
 
 #include <entt/entt.hpp>
+#include <cstdlib>
+#include <stdexcept>
 #include <optional>
 #include <vector>
 #include <string>
@@ -54,9 +61,21 @@ public:
         {
             ImGuiIO& io = ImGui::GetIO();
             const fs::path fonts = RendererLoader::ExecutableDir() / "EditorResources/Fonts/opensans";
-            io.Fonts->AddFontFromFileTTF((fonts / "OpenSans-Bold.ttf").string().c_str(), 28.0f);
-            io.FontDefault = io.Fonts->AddFontFromFileTTF(
+            m_ClassicBold = io.Fonts->AddFontFromFileTTF((fonts / "OpenSans-Bold.ttf").string().c_str(), 28.0f);
+            m_ClassicFont = io.FontDefault = io.Fonts->AddFontFromFileTTF(
                 (fonts / "OpenSans-Regular.ttf").string().c_str(), 28.0f);
+        }
+        m_ThemeFont = LoadFont("inter/Inter-Regular.ttf");
+        m_ThemeBold = LoadFont("inter/Inter-SemiBold.ttf");
+        g_EngineStyle = ImGui::GetStyle();
+        ApplyTheme(LoadThemeChoice());
+
+        // ---- Panel layout: per user, starting from the shipped one (ImGui reads it at the first BeginFrame) ----
+        if (const fs::path config = OS::GetUserConfigDir(); !config.empty()) {
+            m_LayoutFile = (config / "imgui.ini").string();
+            std::error_code ec;   // an existing layout stays; without either, the built-in one is used
+            CopyWritable(RendererLoader::ExecutableDir() / "imgui.ini", m_LayoutFile, ec);
+            ImGui::GetIO().IniFilename = m_LayoutFile.c_str();
         }
 
         // ---- Load or create scene ----
@@ -72,7 +91,13 @@ public:
         }
         m_Ctx->ActiveScene = m_Ctx->EditScene;
 
-        window.SetVSync(false);
+        if (project) {
+            const fs::path base = Recovery::Folder(OS::GetUserStateDir(), project->GetRootDirectory());
+            m_OwnRecovery     = Recovery::New(base);
+            m_OfferedRecovery = Recovery::Find(base);
+            m_OfferRecovery   = !m_OfferedRecovery.empty();
+        }
+
         Renderer::Get().SetWindowOutput(false);   // the Viewport panel shows the picture
 
         // ---- Editor camera ----
@@ -82,12 +107,16 @@ public:
         m_Ctx->EditorCamera.SetRotation(m_Ctx->EditorRot);
 
         // ---- Toolbar icons ----
-        LoadIconSet(m_Ctx->DarkIcons,  "dark");
-        LoadIconSet(m_Ctx->LightIcons, "light");
+        LoadIconSet(m_Ctx->DarkIcons,  "", "_dark");
+        LoadIconSet(m_Ctx->LightIcons, "", "_light");
 
         // ---- Content-browser icons ----
         m_Ctx->DirIcon  = LoadIcon("EditorResources/Icons/DirectoryIcon.png");
         m_Ctx->FileIcon = LoadIcon("EditorResources/Icons/FileIcon.png");
+
+        LoadIconSet(m_Ctx->FlatIcons, "Flat/", "");
+        for (size_t i = 0; i < kFileKinds.size(); ++i)
+            m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
 
         // ---- Bus subscriptions (RAII: auto-unsubscribe on destruction) ----
         m_CmdSub = OnMessage<EditorCommandEvent>([this](const EditorCommandEvent& e) {
@@ -107,6 +136,15 @@ public:
             m_PendingProjectSwitch = e.Project;
         });
         m_RendererSwitchSub = OnMessage<RendererSwitchRequestedEvent>([this](const RendererSwitchRequestedEvent& e) {
+            // Refused here, before the prompt saves and restarts for nothing.
+            auto project = Application::Get().GetProject();
+            if (const fs::path outside = project ? project->UnconfirmedTarget(project->GetProjectFilePath()) : fs::path{};
+                !outside.empty()) {
+                Console::Print(LogLevel::Error, "The renderer was not changed: the project file is outside the project: " +
+                                                outside.string());
+                PublishEvent(ShowConsoleEvent{});
+                return;
+            }
             m_PendingRenderer = e.Renderer;
         });
 
@@ -147,26 +185,35 @@ public:
 
     virtual void OnUpdate(float deltaTime) override {
         ECHELON_PROFILE_FUNCTION();
+        // Here, as ImGui's style must not change while a frame is being built.
+        if (m_PendingTheme) {
+            ApplyTheme(*m_PendingTheme);
+            SaveThemeChoice(m_PendingTheme->Name);
+            m_PendingTheme = nullptr;
+        } else if (DisplayScale() != m_ThemeScale) {   // moved to another display
+            ApplyTheme(FindTheme(m_ThemeName));
+        }
         m_Ctx->LastDeltaTime = deltaTime;
+
+        if (Recovery::TestCrashRequested()) throw std::runtime_error("test crash (ECHELON_TEST_CRASH_FILE)");
 
         SyncViewportSize();
 
         if (m_Ctx->IsPlaying && (!m_Ctx->IsPaused || m_Ctx->StepOneFrame)) {
-            // Animate entities in play mode (also runs one frame when stepping).
-            auto registry = m_Ctx->ActiveScene->GetEntityRegistry().lock();
-            if (registry) {
-                auto meshView = registry->view<MeshComponent, TransformComponent, TagComponent>();
-                for (auto&& [entity, mesh, tc, tag] : meshView.each()) {
-                    if (tag.Tag == "Ground") continue;
-                    tc.Rotation.y += 20.0f * deltaTime;
-                }
-            }
+            // No gameplay runtime yet: Play shows the scene as authored.
             if (m_Ctx->IsPaused) m_Ctx->StepOneFrame = false;   // consumed
         } else if (!m_Ctx->IsPlaying) {
             UpdateEditorCamera(deltaTime);
         }
 
         RenderScene();
+    }
+
+    virtual void OnCrash() override {
+        auto project = Application::Get().GetProject();
+        if (!m_Ctx || !project) return;
+        if (Recovery::Write(m_OwnRecovery, *project, m_Ctx->Materials, m_RestoredRecovery))
+            std::fprintf(stderr, "Unsaved work was copied to %s\n", m_OwnRecovery.string().c_str());
     }
 
     virtual void OnEvent(Event& event) override {
@@ -176,6 +223,7 @@ public:
         // true = Handled) and raise the confirm modal instead. The app cancels the
         // OS close when it sees the event was handled (Application::OnWindowClose).
         dispatcher.Dispatch<WindowCloseEvent>([this](WindowCloseEvent&) {
+            if (m_OfferRecovery) return false;   // nothing was changed yet; offered again next time
             m_ExitRequested = true;
             return true;
         });
@@ -208,7 +256,8 @@ public:
                                Input::IsKeyPressed(Key::RightControl));
             // Ctrl+S saves the active scene (matches the File-menu accelerator).
             if (ctrl && e.GetKeyCode() == Key::S) {
-                if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
+                if (!PromptPending()) RequestSave();
+                else if (!m_OfferRecovery && !m_ConfirmSave && OutsideTarget().empty()) RequestSave();
                 return false;
             }
             // A second dialog would fight an open prompt for the screen.
@@ -245,17 +294,17 @@ public:
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(g_Theme.DockPadding, g_Theme.DockPadding));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, g_Theme.Gap);
         ImGui::Begin("Echelon##DockSpaceHost", nullptr, hostFlags);
+        ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
 
         if (ImGui::BeginMenuBar()) {
             if (ImGui::BeginMenu("File")) {
                 m_ProjectManager.DrawMenuItems();
                 ImGui::Separator();
-                if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                    if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
-                }
+                if (ImGui::MenuItem("Save Scene", "Ctrl+S")) RequestSave();
                 ImGui::Separator();
                 if (ImGui::MenuItem("Exit")) m_ExitRequested = true;   // routed through the confirm modal
                 ImGui::EndMenu();
@@ -267,6 +316,12 @@ public:
                 if (m_ContentBrowser) ImGui::MenuItem("Content Browser",  nullptr, m_ContentBrowser->OpenPtr());
                 if (m_Console)        ImGui::MenuItem("Console",          nullptr, m_Console->OpenPtr());
                 if (m_Toolbar)        ImGui::MenuItem("Toolbar",          nullptr, m_Toolbar->OpenPtr());
+                ImGui::Separator();
+                if (ImGui::BeginMenu("Theme")) {
+                    for (const ThemeEntry& theme : Themes())
+                        if (ImGui::MenuItem(theme.Name.c_str(), nullptr, theme.Name == m_ThemeName)) m_PendingTheme = &theme;
+                    ImGui::EndMenu();
+                }
                 ImGui::EndMenu();
             }
             ImGui::EndMenuBar();
@@ -282,18 +337,24 @@ public:
                 BuildDefaultDockLayout(dockspaceId);
         }
 
+        ImGui::PushStyleColor(ImGuiCol_Border, g_Theme.Splitter);   // what ImGui draws them with
+        ImGui::PushStyleColor(ImGuiCol_Text,   g_Theme.TabButtons);   // tab names have a colour of their own
         ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
+        ImGui::PopStyleColor(2);
         ImGui::End();
     }
 
     virtual void OnImGUIRender() override {
         // One prompt at a time: two modals close each other every frame and neither shows.
-        if (m_ExitRequested) {
+        if (m_OfferRecovery) {
+            DrawRecoveryModal();
+        } else if (m_ExitRequested) {
             // Exiting supersedes whatever else was about to replace the scene.
             if (m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad) m_SaveError.clear();
             m_PendingProjectSwitch.reset();
             m_PendingRenderer.reset();
             m_PendingSceneLoad.reset();
+            m_ConfirmSave = false;
             DrawExitModal();
         } else if (m_PendingProjectSwitch) {
             m_PendingRenderer.reset();
@@ -304,28 +365,193 @@ public:
             DrawSwitchRendererModal();
         } else if (m_PendingSceneLoad) {
             DrawSceneLoadModal();
+        } else if (m_ConfirmSave) {
+            DrawConfirmSaveModal();
         }
         m_ProjectManager.DrawModals();
     }
-    virtual void OnImGUIEnd()    override {}
+    virtual void OnImGUIEnd()    override { FinishDockedPanels(); }
 
 private:
+    // ------------------------------------------------------------------
+    // Theme
+    // ------------------------------------------------------------------
+    static float DisplayScale() {
+        return ImGui_ImplGlfw_GetContentScaleForWindow(
+            static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeHandle()));
+    }
+
+    static ImFont* LoadFont(const char* name) {
+        const fs::path file = RendererLoader::ExecutableDir() / "EditorResources/Fonts" / name;
+        if (fs::exists(file)) return ImGui::GetIO().Fonts->AddFontFromFileTTF(file.string().c_str());
+        ECHELON_LOG_WARN("[Editor] Font not found: {}", file.string());
+        return nullptr;
+    }
+
+    // Between frames only.
+    void ApplyTheme(const ThemeEntry& entry) {
+        m_ThemeName  = entry.Name;
+        m_ThemeScale = DisplayScale();
+        g_Theme      = entry.Make();
+        FitToDisplay(g_Theme, m_ThemeScale);
+        ImGui::GetStyle()              = g_Theme.Style;
+        ImGui::GetStyle().FontSizeBase = g_Theme.FontSize;
+        ImGui::GetIO().FontDefault     = g_Theme.Classic || !m_ThemeFont ? m_ClassicFont : m_ThemeFont;
+        InspectorPanel::m_BoldFont     = m_ThemeBold ? m_ThemeBold : m_ClassicBold;
+        m_Ctx->ClassicIcons            = g_Theme.Classic;
+    }
+
+    // What ImGui has no setting for, drawn over the docked panels: their round corners and the line
+    // under the front tab. Also gives the other tabs a quieter name; ImGui reads that next frame.
+    static void FinishDockedPanels() {
+        if (g_Theme.Classic) return;
+        const auto& nodes = ImGui::GetCurrentContext()->DockContext.Nodes.Data;
+        for (int i = 0; i < nodes.Size; ++i) {
+            const auto* node = static_cast<const ImGuiDockNode*>(nodes[i].val_p);
+            if (!node || !node->IsLeafNode() || !node->IsVisible || !node->VisibleWindow || !node->HostWindow) continue;
+
+            const ImU32 quiet = ImGui::GetColorU32(g_Theme.TabQuiet);
+            for (ImGuiWindow* window : node->Windows)
+                if (window != node->VisibleWindow) window->DockStyle.Colors[ImGuiWindowDockStyleCol_Text] = quiet;
+
+            if (g_Theme.TabUnderline.w > 0.0f && node->TabBar && !node->IsHiddenTabBar()) {
+                const ImRect tab  = node->VisibleWindow->DC.DockTabItemRect;
+                const float  inset = ImGui::GetStyle().FramePadding.x, height = std::floor(ImGui::GetFontSize() * 0.13f);
+                ImDrawList*  draw = node->HostWindow->DrawList;
+                draw->PushClipRect(node->TabBar->BarRect.Min, node->TabBar->BarRect.Max);
+                draw->AddRectFilled(ImVec2(tab.Min.x + inset, tab.Max.y - height), ImVec2(tab.Max.x - inset, tab.Max.y),
+                                    ImGui::GetColorU32(g_Theme.TabUnderline), height * 0.5f);
+                draw->PopClipRect();
+            }
+            if (g_Theme.CardRounding > 0.0f && !ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode*>(node))->IsFloatingNode())
+                RoundCorners(node->VisibleWindow->DrawList, node->Rect(), g_Theme.CardRounding, ImGui::GetColorU32(g_Theme.Gap));
+        }
+    }
+
+    // Covers what is outside the round corners of a rectangle.
+    static void RoundCorners(ImDrawList* draw, const ImRect& r, float radius, ImU32 color) {
+        draw->PushClipRect(r.Min, r.Max);
+        const ImVec2 corners[] = { r.Min, ImVec2(r.Max.x, r.Min.y), r.Max, ImVec2(r.Min.x, r.Max.y) };
+        for (int i = 0; i < 4; ++i) {
+            const ImVec2 centre(corners[i].x + (i == 0 || i == 3 ? radius : -radius),
+                                corners[i].y + (i < 2 ? radius : -radius));
+            draw->PathLineTo(corners[i]);
+            draw->PathArcToFast(centre, radius, 9 + i * 3, 6 + i * 3);   // clockwise with the corner, as the fill needs
+            draw->PathFillConcave(color);
+        }
+        draw->PopClipRect();
+    }
+
     // Every save goes through here: callers must not quit or switch project when it fails.
     bool SaveScene() {
         m_SaveError.clear();
         auto project = Application::Get().GetProject();
-        if (project && project->SaveScene()) return true;
-        m_SaveError = project ? "The scene was not saved. Couldn't write " + project->GetCurrentScenePath().string()
-                              : std::string("The scene was not saved: no project is open.");
+        std::string materialError;
+        const bool materials = m_Ctx->Materials.SaveAll(materialError);
+        if (project && project->SaveScene()) {
+            if (materials) {
+                Recovery::Discard(m_RestoredRecovery);   // nothing left to recover
+                return true;
+            }
+            m_SaveError = materialError;
+        } else {
+            m_SaveError = project ? "The scene was not saved. Couldn't write " + project->GetCurrentScenePath().string()
+                                  : std::string("The scene was not saved: no project is open.");
+        }
         Console::Print(LogLevel::Error, m_SaveError);
         return false;
+    }
+
+    // The scene's real file, if saving it would leave the project and that was not confirmed yet.
+    static fs::path OutsideTarget() {
+        auto project = Application::Get().GetProject();
+        return project ? project->UnconfirmedTarget(project->GetCurrentScenePath()) : fs::path{};
+    }
+
+    // Ctrl+S and File > Save Scene.
+    void RequestSave() {
+        if (!OutsideTarget().empty()) m_ConfirmSave = true;
+        else if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
+    }
+
+    // A save button was pressed under a text that showed @p outside.
+    bool ConfirmAndSave(const fs::path& outside) {
+        if (!outside.empty()) Application::Get().GetProject()->ConfirmOutsideSave(outside);
+        return SaveScene();
+    }
+
+    static void DrawWrapped(const std::string& text) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+    }
+
+    void DrawConfirmSaveModal() {
+        static constexpr const char* kTitle = "Save outside the project?";
+        if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        const fs::path outside = OutsideTarget();
+        DrawWrapped("This scene's file is a link to a file outside the project:\n" + outside.string());
+        ImGui::Separator();
+        const bool save = ImGui::Button("Save");
+        ImGui::SameLine();
+        const bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (save && !ConfirmAndSave(outside)) PublishEvent(ShowConsoleEvent{});
+        if (save || cancel) {
+            m_ConfirmSave = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void DrawRecoveryModal() {
+        static constexpr const char* kTitle = "Restore unsaved work?";
+        if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        DrawWrapped("The editor closed unexpectedly and kept a copy of the unsaved work.\n"
+                    "Restoring changes no file until you save.");
+        ImGui::Separator();
+        const bool restore = ImGui::Button("Restore");
+        ImGui::SameLine();
+        const bool discard = ImGui::Button("Discard");
+        if (restore) RestoreRecovery();
+        if (discard) Recovery::Discard(m_OfferedRecovery);
+        if (restore || discard) {
+            m_OfferRecovery = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void RestoreRecovery() {
+        auto project = Application::Get().GetProject();
+        if (!project) return;
+        Ref<Scene> scene;
+        const std::string failed = Recovery::Restore(m_OfferedRecovery, *project, m_Ctx->Materials, scene);
+        if (scene) ShowScene(scene);
+        if (failed.empty())
+            m_RestoredRecovery = m_OfferedRecovery;
+        else {
+            Console::Print(LogLevel::Error, "Not restored:" + failed + ". The copies stay in " +
+                                            Recovery::SetAside(m_OfferedRecovery).string());
+            PublishEvent(ShowConsoleEvent{});
+        }
+    }
+
+    void ShowScene(const Ref<Scene>& scene) {
+        m_Ctx->EditScene   = scene;
+        m_Ctx->ActiveScene = scene;
+        m_Ctx->Selection   = entt::null;
+        m_LastViewportW = m_LastViewportH = 0;
     }
 
     // Inside the exit / switch prompts, which hide the Console.
     void DrawSaveError() {
         if (m_SaveError.empty()) return;
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", m_SaveError.c_str());
+        ImGui::TextColored(g_Theme.Problem, "%s", m_SaveError.c_str());
         ImGui::PopTextWrapPos();
     }
 
@@ -345,13 +571,25 @@ private:
         Choice choice = Choice::None;
         if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(message.c_str());
+            if (const std::string materials = m_Ctx->Materials.Unsaved(); !materials.empty())
+                DrawWrapped("Unsaved materials: " + materials +
+                            (std::string_view(title) == "Open Scene?" ? " (kept, unsaved, if you don't save)" : ""));
+            const fs::path outside = OutsideTarget();
+            if (!outside.empty())
+                DrawWrapped(std::string("The scene's file is outside the project; '") + save + "' writes it:\n" +
+                            outside.string());
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
 
-            if (ImGui::Button(save) && SaveScene()) choice = Choice::Proceed;
+            if (ImGui::Button(save) && ConfirmAndSave(outside)) choice = Choice::Proceed;
             ImGui::SameLine();
-            if (ImGui::Button(discard)) choice = Choice::Proceed;
+            if (ImGui::Button(discard)) {
+                // Opening another scene keeps the materials in memory, so the copy stays too.
+                // The user chose to lose the changes: don't bring them back at the next launch.
+                if (std::string_view(title) != "Open Scene?") Recovery::Discard(m_RestoredRecovery);
+                choice = Choice::Proceed;
+            }
             ImGui::SameLine();
             if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) choice = Choice::Cancel;
             DrawSaveError();
@@ -417,7 +655,8 @@ private:
     }
 
     bool PromptPending() const {
-        return m_ExitRequested || m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad;
+        return m_OfferRecovery || m_ConfirmSave || m_ExitRequested || m_PendingProjectSwitch || m_PendingRenderer
+            || m_PendingSceneLoad;
     }
 
     // ------------------------------------------------------------------
@@ -443,10 +682,7 @@ private:
             ECHELON_LOG_WARN("[Editor] Failed to load dropped scene: {}", path);
             return;
         }
-        m_Ctx->EditScene   = scene;
-        m_Ctx->ActiveScene = scene;
-        m_Ctx->Selection   = entt::null;
-        m_LastViewportW = m_LastViewportH = 0;
+        ShowScene(scene);
     }
 
     void OnSpawnMesh(const std::string& meshSource) {
@@ -475,6 +711,7 @@ private:
             if (std::filesystem::exists(absGuess))
                 mat.MaterialSource = guess;
         }
+        if (mat.MaterialSource.empty()) mat.MaterialSource = "DefaultMaterial";   // empty would draw pink
 
         const entt::entity handle = static_cast<entt::entity>(e);
         m_Ctx->Selection = handle;
@@ -493,6 +730,7 @@ private:
         } else {
             m_Ctx->ActiveScene  = m_Ctx->EditScene;   // restore authoritative scene
             m_Ctx->RuntimeScene = nullptr;            // discard play-time changes
+            m_Ctx->Materials.EndPlay();               // materials are shared, not copied with the scene
         }
         m_Ctx->IsPlaying = play;
         m_LastViewportW = m_LastViewportH = 0;   // force camera resync for new registry
@@ -671,6 +909,7 @@ private:
     // Load a PNG from disk and upload it to the GPU as a TextureAsset.
     static Ref<TextureAsset> LoadIcon(const char* path) {
         int w, h, ch;
+        stbi_set_flip_vertically_on_load(0);   // the texture importer leaves it on
         const std::string file = (RendererLoader::ExecutableDir() / path).string();
         unsigned char* data = stbi_load(file.c_str(), &w, &h, &ch, 4);
         if (!data) {
@@ -686,9 +925,9 @@ private:
         return asset;
     }
 
-    static void LoadIconSet(EditorIcons& icons, const char* suffix) {
+    static void LoadIconSet(EditorIcons& icons, const char* folder, const char* suffix) {
         auto p = [&](const char* name) {
-            return std::string("EditorResources/Icons/") + name + "_" + suffix + ".png";
+            return std::string("EditorResources/Icons/") + folder + name + suffix + ".png";
         };
         icons.Play    = LoadIcon(p("play")   .c_str());
         icons.Pause   = LoadIcon(p("pause")  .c_str());
@@ -733,8 +972,23 @@ private:
     uint32_t m_LastViewportW = 0;
     uint32_t m_LastViewportH = 0;
     bool     m_DockLayoutInit = false;
+    std::string m_LayoutFile;   // ImGui keeps a pointer to it
+
+    // Look (View > Theme).
+    ImFont*           m_ClassicFont  = nullptr;
+    ImFont*           m_ClassicBold  = nullptr;
+    ImFont*           m_ThemeFont    = nullptr;   // all themes but Classic
+    ImFont*           m_ThemeBold    = nullptr;
+    const ThemeEntry* m_PendingTheme = nullptr;   // picked in the menu, applied before the next frame
+    std::string       m_ThemeName;
+    float             m_ThemeScale = 0.0f;        // the display's scale it was applied for
 
     // Exit-confirmation modal state (set by the menu "Exit" or a window-close veto).
     bool     m_ExitRequested = false;
+    bool     m_ConfirmSave   = false;   // Ctrl+S on a scene file outside the project awaits an answer
+    fs::path m_OwnRecovery;             // where this editor writes if it crashes
+    fs::path m_OfferedRecovery;         // a crashed editor's, found at startup
+    fs::path m_RestoredRecovery;        // the one taken over: removed once saved or given up
+    bool     m_OfferRecovery = false;   // found at startup, not answered yet
     std::string m_SaveError;   // last failed save, shown in the exit / switch prompts
 };

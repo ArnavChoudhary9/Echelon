@@ -1,3 +1,4 @@
+Version: 1
 Material:
   # Matte ground plane.
   Template: PBR.ehmaterialtype

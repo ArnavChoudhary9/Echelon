@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-28: release hardening comes next.*
+*Last reviewed: 2026-12-30: v0.1.1 released.*
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -11,60 +11,30 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| MAT-1 | P0 | S–M | **Material editing:** fix the emissive cards below | — | `InspectorPanel.hpp`, `EditorLayer.hpp`, `MaterialImporter.cpp`, `PBR.ehmaterialtype` |
 | CON-1 | P1 | S | **Readable console:** a sink with a format we control, for the terminal and the Console tab | — | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | MAT-1 | `EditorLayer.hpp`, `Scene/`, `ECS/` |
-| RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
-| REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | MAT-1 | `Renderers/Ray/`, `RendererBase/` |
-| REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
-| EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | MAT-1 | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
-| SEC-1 | P2 | S–M | **Security:** the three cards below | — | see below |
-| CI-1 | P1 | S | *(suggested)* GitHub Actions: build and run `EchelonTests` on every push | — | `.github/` |
-| TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
+| RUN-1 | P1 | M | **Play/Pause + gameplay runtime:** component update systems; define what Pause and Step do | RUN-2 | P1 | L | **AngelScript:** script components, hot reload, console output, REPL, script commands | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
+| REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | ARCH-2 | new folder in `Renderers/` |
+| EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
 | EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
 | RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
 | RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
 | GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | ARCH-2 | `Platform/Backends/` |
 | SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
-## 🚦 Release hardening (source-only, Linux-only)
-
-From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to REL-7, REL-16 and MAT-1 come before the release.
-
-| ID | P | Size | Card | Main files |
-| -- | - | ---- | ---- | ---------- |
-| REL-1 | P0 | S | Check for OpenGL 4.6 and say so instead of crashing | `GLFWWindow.cpp`, `OpenGLGraphicsAPI.cpp` |
-| REL-2 | P0 | S | Don't lose work on a crash: catch around `Run()`, `NDEBUG` in Release, `RendererLoader::ExecutableDir` throwing after a rebuild | `EntryPoint.cpp`, `premake5.lua`, `RendererLoader.cpp` |
-| REL-3 | P0 | S | Entry-point `uniform` in a project compute shader aborts the editor on AMD (upload happens before the helper can refuse) | `AssetManager.cpp`, `ComputeShader.cpp` |
-| REL-4 | P0 | S | Trailing slash on a new project path; `--help` creates a project | `Project.cpp`, `Application.cpp` |
-| REL-5 | P0 | M | A broken project shader is recompiled per object on every draw-list rebuild | `MaterialCache.cpp`, `AssetManager.cpp` |
-| REL-6 | P0 | S | Third-party notices and font licence; record where `1.jpg` and the icons come from | repo root |
-| REL-7 | P0 | S | README and guide: Linux only, OpenGL 4.6, run steps, drop macOS | `README.md`, `docs/guide/` |
-| REL-16 | P0 | S | Build from a fresh clone using only the README; an interrupted Slang setup counts as installed | `scripts/`, `README.md` |
-| REL-8 | P1 | S | Basic pipeline shows un-gamma'd PBR | `PBR.slang`, `Basic.ehpipeline` |
-| REL-9 | P1 | S | Ctrl+S overwrites a scene changed on disk | `Project.cpp` |
-| REL-10 | P1 | S | Profile trace written every frame in Release; VSync off, no frame cap | `premake5.lua`, `EditorLayer.hpp` |
-| REL-11 | P1 | S | Version number, and `Version:` in saved files | engine, importers |
-| REL-12 | P1 | S | Unknown `format:`/`type:` in a pipeline is silently replaced; incomplete framebuffer not reported | `RenderPipelineImporter.cpp`, `OpenGLFramebuffer.cpp` |
-| REL-13 | P1 | M | Directional shadow bounds assume unit-sized meshes | `RayRenderer.cpp` |
-| REL-14 | P2 | S | `.fbx`/`.gltf` offered but unsupported; dropped model is pink; New Project defaults into `bin/` | `ContentBrowserPanel.hpp`, `EditorLayer.hpp`, `ProjectManager.hpp` |
-| REL-15 | P2 | S | Cube-map seams; normal map without UVs; alpha makes the viewport see-through | `RayRenderer.cpp`, `PBR.slang` |
-| REL-17 | P3 | M | Smaller audit findings: [renderer](reviews/audit-renderer.md) 10, 12–18, 20; [editor](reviews/audit-editor.md) 18 (packaging), 20 (untested code) | — |
-
 ## 🐞 Bugs, security and polish
 
-**MAT-1: material editing**
-- Emissive materials do nothing beyond their own glow and bloom (user report). Lighting others is REN-1; check also that `u_Emissive` is multiplied by the `Emissive` colour (default black) and needs `UseEmissiveMap`
-- Emissive override is lost: set it, save, and it resets (user report). Suspected, not reproduced: Ctrl+S saves only the scene, materials need **Save Material**
-- Unsaved material edits are lost on exit; the prompt only covers the scene
-- Materials are shared assets, so edits made during Play survive Stop
-- Old card "fixing material": folded in here
-
-**SEC-1: security**
-- A project's `.slang` can probably `#include`/`import` files outside the project (`ShaderImporter.cpp`, not tested)
-- A project can link to a `.ehscene` elsewhere on disk, then open and save over it (`Project.cpp` `IsScenePathAllowed`; cost of allowing linked scene folders)
-- Breadcrumb `..` in a linked `Scenes/` folder browses outside the project (`ContentBrowserPanel.hpp`)
-- A refused huge PNG still peaks near 1 GB; no total cap across many large textures (`TextureImporter.cpp`)
+**v0.1.1 leftovers (P3)**
+- Emissive surfaces light only themselves (REN-1)
+- With two editors open, one can be offered, and discard, the other's restored recovery file
+- Old `.kept` and stale recovery folders are never cleaned up
+- A linked `.ehproj`'s renderer cannot be changed
+- Images above about 20 megapixels (most 24 MP photos) show the plain icon instead of a preview
+- A file replaced by one of the same size and modification time keeps its old preview
+- Preview textures are not freed until shutdown
+- Long material names are cut off in the Content Browser
+- A project shader used by the Basic pipeline has to gamma-encode its own output
+- A restart (renderer switch, New or Open Project) drops the AppImage flag `--appimage-extract-and-run`; `APPIMAGE_EXTRACT_AND_RUN=1` should survive it (untested)
+- Under Toon the sample project logs that `Bloom.slang` was not found
 
 **CON-2: console extras (P3, after CON-1)**
 - Jump to source: double-click an entry with a `File` to open it in an external editor
@@ -144,28 +114,12 @@ From the [release review](reviews/release-2026-12-28.md), 2026-12-28. REL-1 to R
 ## 🕸️ Dependency graph
 
 ```text
-REL-1..4 ─► MAT-1, REL-5 ─► CI-1, REL-16, REL-6, REL-7, REL-11 ─► next release
-
-After the release:  MAT-1 ─┬─► RUN-1 ─┬─► RUN-2 ──► SHIP-1
-                           │          ├─► RUN-3
-                           │          └─► RUN-4
-                           ├─► EDIT-1 ──► EDIT-2
-                           └─► REN-1
-                    REN-2, GFX-1, CON-1 (► CON-2), TEST-1: no blockers
+RUN-1 ─┬─► RUN-2 ──► SHIP-1
+       ├─► RUN-3
+       └─► RUN-4
+EDIT-1 ──► EDIT-2
+REN-1, REN-2, GFX-1, CON-1 (► CON-2), TEST-1: no blockers
 ```
-
-## 🔀 Suggested parallel plan
-
-One lane owns each file at a time; `EditorLayer.hpp`, `Application.cpp`, `AssetManager.cpp` and `premake5.lua` are where
-lanes collide. Two or three lanes at most, since builds run one at a time.
-
-| Wave | Engine lane | Editor lane | Release lane |
-| ---- | ----------- | ----------- | ------------ |
-| 1 | REL-1, REL-3 | REL-4 | REL-6, REL-7 |
-| 2 | REL-2 | MAT-1 | CI-1, REL-16 |
-| 3 | REL-5 | REL-9 | REL-11 |
-| 4 | REL-8, REL-12 | REL-14 | REL-10 |
-| 5 | REL-13, REL-15 | — | tag the release |
 
 ## ❓ Needs a decision
 
@@ -182,6 +136,13 @@ lanes collide. Two or three lanes at most, since builds run one at a time.
 - *(nothing)*
 
 ## ✅ Done
+
+- **2026-12-30 v0.1.1 released** (hardening):
+  - REL-1 to REL-17, MAT-1, SEC-1, CI-1
+  - AppImage for Linux; CI builds it and runs the tests on every push
+  - New file-type icons, cached image and material previews, five editor themes
+  - Play shows the scene as authored (the demo spin is gone)
+- [Release review](reviews/release-2026-12-28.md) that the REL cards came from
 
 - **2026-12-28 v0.1.0 released** (`dev` and `main`), licence changed from MIT to AGPL-3.0. REL cards below are known issues in it
 - **2026-12-28 ARCH-2 phases 4–6** (in v0.1.0):

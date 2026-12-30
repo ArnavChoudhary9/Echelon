@@ -15,8 +15,10 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "Theme.hpp"
 
 #include <entt/entt.hpp>
+#include <cmath>
 
 class HierarchyPanel : public Panel {
 public:
@@ -98,7 +100,7 @@ private:
         const ImVec2 nodePos = ImGui::GetCursorScreenPos();
 
         ImGui::PushID(static_cast<int>(entt::to_integral(e)));
-        const bool open = ImGui::TreeNodeEx(label, flags);
+        const bool open = DrawRow(label, flags);
 
         // Select on click, but not when the click was on the arrow (toggle).
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
@@ -143,7 +145,7 @@ private:
             ImDrawList* dl       = ImGui::GetWindowDrawList();
             const ImU32  lineCol = ImGui::GetColorU32(ImGuiCol_TextDisabled);
             const float  lineX   = nodePos.x + ImGui::GetTreeNodeToLabelSpacing() * 0.5f;
-            const float  halfRow = ImGui::GetTextLineHeight() * 0.5f;
+            const float  halfRow = ImGui::GetTextLineHeight() * 0.5f + g_Theme.RowPadding;
             const float  topY    = ImGui::GetCursorScreenPos().y;
             float        lastMidY = topY;
 
@@ -161,6 +163,34 @@ private:
         }
 
         ImGui::PopID();
+    }
+
+    // The tree node itself, with the theme's row height and highlight. Stays the last item.
+    static bool DrawRow(const char* label, ImGuiTreeNodeFlags flags) {
+        if (g_Theme.Classic) return ImGui::TreeNodeEx(label, flags);
+
+        const ImVec2 min(ImGui::GetWindowPos().x, ImGui::GetCursorScreenPos().y);
+        const ImVec2 max(min.x + ImGui::GetWindowContentRegionMax().x,
+                         min.y + ImGui::GetTextLineHeight() + g_Theme.RowPadding * 2.0f);
+        const bool selected = flags & ImGuiTreeNodeFlags_Selected;
+        const bool hovered  = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, max);
+        if (selected || hovered)
+            ImGui::GetWindowDrawList()->AddRectFilled(min, max,
+                ImGui::GetColorU32(selected ? ImGuiCol_Header : ImGuiCol_HeaderHovered), g_Theme.RowRounding);
+        if (selected && g_Theme.SelectionBar.w > 0.0f)
+            ImGui::GetWindowDrawList()->AddRectFilled(min, ImVec2(min.x + std::floor(ImGui::GetFontSize() * 0.13f), max.y),
+                                                      ImGui::GetColorU32(g_Theme.SelectionBar));
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::PushStyleColor(ImGuiCol_Header,        ImVec4(0, 0, 0, 0));   // drawn above
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive,  ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x, g_Theme.RowPadding));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,  ImVec2(style.ItemSpacing.x, 1.0f));
+        const bool open = ImGui::TreeNodeEx(label, flags | ImGuiTreeNodeFlags_FramePadding);
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor(3);
+        return open;
     }
 
     // ---- Deferred mutations --------------------------------------------

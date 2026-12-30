@@ -1,3 +1,4 @@
+Version: 1
 Material:
   # Gold (metallic, tinted F0).
   Template: PBR.ehmaterialtype

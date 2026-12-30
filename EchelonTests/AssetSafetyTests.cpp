@@ -136,6 +136,41 @@ TEST_CASE("AssetSafety: an asset copied with its .meta gets its own handle") {
     CHECK(HandleOnDisk(copyPath) == b);
 }
 
+TEST_CASE("AssetSafety: only looking at an asset writes no .meta, using it later does") {
+    TestProject p;
+    const auto file = p.WriteMaterial("New.ehmaterial", "seen");
+    UUID handle;
+    {
+        const AssetManager::LookOnly lookOnly;
+        handle = p.Manager.GetHandle("New.ehmaterial");
+        CHECK(p.TemplateOf(handle) == "seen");
+        CHECK(p.Manager.GetHandle("New.ehmaterial") == handle);
+    }
+    CHECK_FALSE(fs::exists(MetaOf(file)));
+    CHECK(p.Manager.GetHandle("New.ehmaterial") == handle);
+    REQUIRE(fs::exists(MetaOf(file)));
+    CHECK(HandleOnDisk(file) == handle);
+}
+
+TEST_CASE("AssetSafety: a texture loaded only to look at it is unloaded again") {
+    TestProject p;
+    const std::string dot("P6 1 1 255\n\x01\x02\x03", 14);
+    p.Write("Seen.png", dot);   // stb goes by the content
+    p.Write("Used.png", dot);
+    const Ref<Asset> used = p.Manager.GetAsset(p.Manager.GetHandle("Used.png"));
+    std::weak_ptr<Asset> seen;
+    {
+        const AssetManager::LookOnly lookOnly;
+        seen = p.Manager.GetAsset(p.Manager.GetHandle("Seen.png"));
+        p.Manager.GetAsset(p.Manager.GetHandle("Used.png"));
+    }
+    CHECK_FALSE(seen.expired());
+    p.Manager.ReleaseLookedAt();
+    CHECK(seen.expired());
+    CHECK(p.Manager.GetAsset(p.Manager.GetHandle("Used.png")) == used);
+    CHECK(p.Manager.GetAsset(p.Manager.GetHandle("Seen.png")));
+}
+
 TEST_CASE("AssetSafety: with equally old .meta files the shorter path keeps the handle") {
     TestProject p;
     const UUID handle;

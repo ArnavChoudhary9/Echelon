@@ -1,3 +1,4 @@
+Version: 1
 RenderPipeline:
   resources:
     - { name: hdr,   format: RGBA16_FLOAT, size: swapchain }

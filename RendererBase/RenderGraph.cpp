@@ -181,6 +181,8 @@ namespace Echelon {
             cmd.VertexCount  = mc.RuntimeMesh->GetVertexCount();
             cmd.IndexCount   = mc.RuntimeMesh->GetIndexCount();
             cmd.Transform    = worldOf(entity);   // parent chain composed → world matrix
+            cmd.BoundsMin    = mc.RuntimeMesh->GetBoundsMin();
+            cmd.BoundsMax    = mc.RuntimeMesh->GetBoundsMax();
 
             // GPU objects come from the renderer's material cache. The engine invents no material:
             // a missing or unresolved one gets the errorPipeline (pink, an obvious signal).
@@ -269,6 +271,8 @@ namespace Echelon {
                 batch->IndexBuffer  = cmd.IndexBuffer;
                 batch->VertexCount  = cmd.VertexCount;
                 batch->IndexCount   = cmd.IndexCount;
+                batch->BoundsMin    = cmd.BoundsMin;
+                batch->BoundsMax    = cmd.BoundsMax;
                 curVB = vbPtr; curIB = ibPtr;
             }
 

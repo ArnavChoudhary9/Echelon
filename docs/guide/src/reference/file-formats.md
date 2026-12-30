@@ -3,6 +3,14 @@
 All Echelon files are YAML. Paths inside them are relative to the project's
 `Assets/` folder unless noted.
 
+## `Version:`
+
+Saved files carry a top-level `Version: 1`, the number of the file format (not
+of the engine; the examples below leave it out). A file without it is from
+0.1.0 and loads as before. A file with a higher number, from a newer Echelon,
+loads with a warning, and is copied to `<name>.bak` before being saved over,
+because saving drops what this version doesn't know.
+
 ## `.ehproj`
 
 ```yaml
@@ -52,6 +60,7 @@ Material:
   Renderer: Ray                    # whose material this is; left out means Ray
   Template: PBR.ehmaterialtype
   Transparent: false
+  AutoEmissive: true               # optional, written by the editor: Emissive was turned white for an emissive map
   Params:
     BaseColor: { Type: Float4, Value: [1, 1, 1, 1] }
     Roughness: { Type: Float,  Value: [0.5] }

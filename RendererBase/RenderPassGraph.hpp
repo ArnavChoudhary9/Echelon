@@ -79,8 +79,9 @@ namespace Echelon {
          *
          * Call before Execute(); cheap when nothing changed. Until the first call the graph is
          * compiled at 1x1 and passes that write `$backbuffer` are skipped.
+         * @return False if the driver refused a framebuffer for it: compile another description.
          */
-        void SetOutput(const Ref<Texture>& output);
+        bool SetOutput(const Ref<Texture>& output);
 
         /** @brief Register the work performed by a specific pass, keyed by pass name. */
         void SetExecuteCallback(const std::string& passName, ExecuteFn fn);
@@ -96,6 +97,9 @@ namespace Echelon {
 
         /** @brief The GPU RenderPass created for a pass (for building compatible pipelines). */
         Ref<RenderPass> GetRenderPass(const std::string& passName) const;
+
+        /** @brief Whether a pass's first colour output is `$backbuffer`, i.e. is shown as it is. */
+        bool DrawsToOutput(const std::string& passName) const;
 
         /** @brief The current texture backing a managed resource (editor / debug). */
         Ref<Texture> GetOutput(const std::string& resourceName) const;
