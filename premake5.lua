@@ -135,7 +135,7 @@ filter "configurations:Debug"
     buildoptions { "-Wall", "-Wextra", "-Wpedantic", "-g" }
 
 filter "configurations:Release"
-    defines { "ECHELON_RELEASE", "ECHELON_PROFILE=1" }
+    defines { "ECHELON_RELEASE", "ECHELON_PROFILE=1", "NDEBUG" }
     runtime "Release"
     optimize "on"
     buildoptions { "-Wall", "-Wextra", "-Wpedantic", "-O2" }
@@ -143,7 +143,7 @@ filter "configurations:Release"
 filter "configurations:Dist"
     -- ECHELON_DIST strips logging, instrumentation, and hot-reload.
     -- ECHELON_PROFILE is intentionally absent → defaults to 0 in Instrumentation.hpp.
-    defines { "ECHELON_DIST" }
+    defines { "ECHELON_DIST", "NDEBUG" }
     runtime "Release"
     optimize "Full"
     symbols "Off"
@@ -211,7 +211,7 @@ newaction {
                 if built[path.getname(installed)] then os.rmdir(installed) end
             end
             if os.isdir(dir .. "/Renderers") then removeIfEmpty(dir .. "/Renderers") end
-            for _, name in ipairs { path.getname(dir), "*.exe", "*.so", "*.so.*", "*.dylib", "*.dll",
+            for _, name in ipairs { path.getname(dir), "LICENSE", "THIRD_PARTY_NOTICES.md", "*.exe", "*.so", "*.so.*", "*.dylib", "*.dll",
                                     "*.a", "*.lib", "*.exp", "*.pdb", "*.ilk", "*.log", "profile_*.json" } do
                 for _, file in ipairs(os.matchfiles(dir .. "/" .. name)) do
                     os.remove(file)

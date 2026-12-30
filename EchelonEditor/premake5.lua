@@ -31,8 +31,9 @@ project "EchelonEditor"
     -- able to find it to resolve the engine's Slang symbols when linking this exe.
     -- (-rpath-link is link-time only; runtime resolution is via libEchelon's $ORIGIN
     -- rpath + the Slang libs copied next to the executable in postbuild.)
+    -- rpath=$ORIGIN: premake only adds $ORIGIN/../Echelon, which a copied folder doesn't have.
     filter { "system:linux" }
-        linkoptions { "-Wl,-rpath-link,%{wks.location}/Vendor/slang/lib" }
+        linkoptions { "-Wl,-rpath-link,%{wks.location}/Vendor/slang/lib", "-Wl,-rpath,'$$ORIGIN'" }
     filter { "system:macosx" }
         linkoptions { "-Wl,-rpath,@loader_path" }
     filter {}
@@ -59,6 +60,12 @@ project "EchelonEditor"
                  "%{cfg.buildtarget.directory}/EditorResources/Icons")
         CopyGlob("EchelonEditor/Resources/Fonts/opensans/*.ttf",
                  "%{cfg.buildtarget.directory}/EditorResources/Fonts/opensans")
+        CopyGlob("EchelonEditor/Resources/Fonts/opensans/LICENSE.txt",
+                 "%{cfg.buildtarget.directory}/EditorResources/Fonts/opensans")
+
+        -- The licences must travel with the binaries.
+        CopyGlob("LICENSE", "%{cfg.buildtarget.directory}")
+        CopyGlob("THIRD_PARTY_NOTICES.md", "%{cfg.buildtarget.directory}")
 
     -- ---- Per-OS: shared-library names + no-clobber seeds ----
     -- Copy the engine shared library (OS-specific prefix/extension) beside the exe.
