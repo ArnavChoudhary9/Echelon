@@ -5,7 +5,7 @@
  * @brief Pictures of .ehmaterial files for the Content Browser, drawn by the running renderer.
  *
  * The file is read directly, so looking into a folder adds nothing to the AssetManager and creates
- * no .meta for the material (its textures and template are loaded as for any material in use).
+ * no .meta files (its textures and template are loaded as for any material in use).
  * They show the saved file, not unsaved edits in the Inspector.
  *
  * A drawn preview is kept as a file (PreviewFiles). While nothing it depends on changes, later runs
@@ -26,8 +26,6 @@
 #include "Echelon/GraphicsAPI/GraphicsAPI.hpp"
 #include "Echelon/Project/Project.hpp"
 #include "Echelon/Renderer/RendererService.hpp"
-
-#include <utility>
 
 /** @brief What a material's preview depends on besides the files its .ehmaterial leads to. */
 struct PreviewSetup {
@@ -91,6 +89,15 @@ public:
         if (!ours) Stamps.push_back(PreviewFiles::Stamp(path));   // the renderer's are in the recipe
     }
 
+    /** @brief A file that is an asset itself, which hot reload should watch. */
+    void AddAsset(const fs::path& file) {
+        Add(file);
+        std::error_code ec;
+        const fs::path shipped = fs::canonical(file, ec).lexically_relative(m_RendererFolder / "Shaders");
+        const bool     ours    = !m_RendererFolder.empty() && !shipped.empty() && *shipped.begin() != "..";
+        Stamps.push_back(PreviewFiles::AssetLine(ours ? "shader:" + shipped.string() : fs::absolute(file, ec).string()));
+    }
+
     std::vector<std::string> Stamps;
     bool                     Complete = true;   ///< false: the preview must not be kept
 
@@ -108,9 +115,12 @@ public:
         const Found found = m_Lookup.get();
         if (found.Pixels.Width) {
             m_Cache.Put(m_File, m_Stamp, UploadPreview(found.Pixels));
-            WatchRenderer();
+            // Nothing was loaded, so nothing watches these files for changes yet.
+            const Echelon::AssetManager::LookOnly lookOnly;
+            for (const std::string& asset : found.Assets) Echelon::AssetManager::Get().GetHandle(asset, false);
             return;
         }
+        const Echelon::AssetManager::LookOnly lookOnly;   // browsing writes no .meta files
         Echelon::Ref<Echelon::Material> material;
         const auto picture = Draw(m_File, material);
         m_Cache.Put(m_File, m_Stamp, picture);   // null too: a broken file is reported once, not every frame
@@ -130,7 +140,7 @@ public:
                 Found found;
                 found.Recipe = setup.Recipe();
                 found.Source = PreviewFiles::Stamp(file);
-                found.Pixels = files.Load(file, found.Recipe);
+                found.Pixels = files.Load(file, found.Recipe, &found.Assets);
                 if (found.Pixels.Width) ECHELON_LOG_DEBUG("[Preview] Loaded from the cache: '{}'", file.string());
                 return found;
             });
@@ -142,6 +152,7 @@ private:
     struct Found {
         ThumbnailPixels Pixels;
         std::string     Recipe, Source;   ///< for keeping a new one: the state before it was drawn
+        std::vector<std::string> Assets;
     };
 
     static Echelon::Ref<Echelon::Texture> Draw(const fs::path& file, Echelon::Ref<Echelon::Material>& material) {
@@ -165,16 +176,6 @@ private:
         return picture;
     }
 
-    // Nothing was loaded for a kept preview, so a change to the renderer's files would go unnoticed.
-    // The project's are watched since it was opened: like these, they got a .meta when first drawn.
-    void WatchRenderer() {
-        if (std::exchange(m_Watching, true)) return;
-        std::error_code ec;
-        for (const fs::path& file : PreviewSetup::Current().RendererFiles())
-            if (fs::exists(fs::path(file) += ".meta", ec))
-                Echelon::AssetManager::Get().GetHandle(fs::absolute(file, ec).string(), false);
-    }
-
     // Write a drawn preview to the cache folder, unless one of its files can't be named for certain.
     void Keep(const Echelon::Material& material, const Echelon::Texture& picture, const Found& found) {
         auto& assets = Echelon::AssetManager::Get();
@@ -184,21 +185,21 @@ private:
         const auto addShader = [&](Echelon::UUID handle) {
             const auto shader = handle.IsNull() ? nullptr : assets.GetAssetAs<Echelon::ShaderAsset>(handle);
             if (!shader) { sources.Complete = false; return; }
-            sources.Add(assets.GetFilePath(handle));
+            sources.AddAsset(assets.GetFilePath(handle));
             for (const std::string& file : shader->SourceFiles) sources.Add(file);
         };
 
         const auto type = material.GetTemplate();
         if (!type) return;
-        sources.Add(assets.GetFilePath(type->Handle));
+        sources.AddAsset(assets.GetFilePath(type->Handle));
         const bool byHandle = !type->ShaderHandle.IsNull() && assets.GetAssetAs<Echelon::ShaderAsset>(type->ShaderHandle);
         addShader(byHandle ? type->ShaderHandle : assets.GetHandle(type->ShaderSource, false));
 
         for (const auto& [slot, path] : material.Textures)
-            if (!path.empty()) sources.Add(assets.GetFilePath(assets.GetHandle(path, false)));
+            if (!path.empty()) sources.AddAsset(assets.GetFilePath(assets.GetHandle(path, false)));
         for (const auto& slot : type->Textures)
             if (!slot.DefaultPath.empty() && !material.Textures.contains(slot.Slot))
-                sources.Add(assets.GetFilePath(assets.GetHandle(slot.DefaultPath, false)));
+                sources.AddAsset(assets.GetFilePath(assets.GetHandle(slot.DefaultPath, false)));
 
         std::error_code ec;
         if (fs::exists(setup.Pipeline, ec)) {
@@ -228,5 +229,4 @@ private:
     std::future<void>  m_Save;
     fs::path           m_File;           // of m_Lookup
     FileStamp          m_Stamp;
-    bool               m_Watching = false;
 };

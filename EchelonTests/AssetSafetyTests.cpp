@@ -136,6 +136,22 @@ TEST_CASE("AssetSafety: an asset copied with its .meta gets its own handle") {
     CHECK(HandleOnDisk(copyPath) == b);
 }
 
+TEST_CASE("AssetSafety: only looking at an asset writes no .meta, using it later does") {
+    TestProject p;
+    const auto file = p.WriteMaterial("New.ehmaterial", "seen");
+    UUID handle;
+    {
+        const AssetManager::LookOnly lookOnly;
+        handle = p.Manager.GetHandle("New.ehmaterial");
+        CHECK(p.TemplateOf(handle) == "seen");
+        CHECK(p.Manager.GetHandle("New.ehmaterial") == handle);
+    }
+    CHECK_FALSE(fs::exists(MetaOf(file)));
+    CHECK(p.Manager.GetHandle("New.ehmaterial") == handle);
+    REQUIRE(fs::exists(MetaOf(file)));
+    CHECK(HandleOnDisk(file) == handle);
+}
+
 TEST_CASE("AssetSafety: with equally old .meta files the shorter path keeps the handle") {
     TestProject p;
     const UUID handle;

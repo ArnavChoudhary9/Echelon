@@ -59,9 +59,13 @@ public:
         return hash;
     }
 
+    /** @brief An asset the picture shows, as AssetManager::GetHandle() finds it again; not checked by Load(). */
+    static std::string AssetLine(const std::string& source) { return "+ " + source + '\n'; }
+
     /** @brief The kept preview of a file, or nothing if it is missing, damaged or out of date.
-     *         Worker threads only, like DecodeThumbnail(). */
-    ThumbnailPixels Load(const fs::path& source, const std::string& recipe) const try {
+     *         Worker threads only, like DecodeThumbnail().
+     *  @param assets  receives what was given to Save() as AssetLine() */
+    ThumbnailPixels Load(const fs::path& source, const std::string& recipe, std::vector<std::string>* assets = nullptr) const try {
         if (m_Folder.empty()) return {};
         std::error_code ec;
         const fs::path file = FileOf(source);
@@ -82,6 +86,11 @@ public:
         info.remove_prefix(start.size());
         while (!info.empty()) {
             const std::string line(info.substr(0, info.find('\n') + 1));
+            if (line.starts_with("+ ")) {
+                if (assets) assets->push_back(line.substr(2, line.size() - 3));
+                info.remove_prefix(line.size());
+                continue;
+            }
             const size_t path = line.find(' ', line.find(' ') + 1);
             if (line.empty() || path == std::string::npos) return {};
             if (Stamp(line.substr(path + 1, line.size() - path - 2)) != line) return {};
@@ -104,7 +113,7 @@ public:
     /**
      * @brief Keep a preview, then delete the oldest ones if there are too many. A failure only
      *        means that it is made again next time.
-     * @param stamps  Stamp() of the source and then of the other files, taken before they were read
+     * @param stamps  Stamp() of the source and then of the other files, taken before they were read, and AssetLine()s
      */
     void Save(const ThumbnailPixels& pixels, const fs::path& source, const std::string& recipe,
               const std::vector<std::string>& stamps) const try {

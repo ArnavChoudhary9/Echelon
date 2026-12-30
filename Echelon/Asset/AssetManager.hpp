@@ -124,6 +124,18 @@ namespace Echelon {
         /** @brief Re-import a file asset in place (hot-reload); bumps the epoch. */
         bool ReloadAsset(const UUID& handle);
 
+        /**
+         * @brief While one is alive, a file without a .meta gets none: for looking at an asset without
+         *        using it. The next GetHandle() after that writes it, so a saved handle stays valid.
+         */
+        class LookOnly {
+        public:
+            LookOnly()  { ++Get().m_LookOnly; }
+            ~LookOnly() { --Get().m_LookOnly; }
+            LookOnly(const LookOnly&) = delete;
+            LookOnly& operator=(const LookOnly&) = delete;
+        };
+
         // ---- GPU device ----
 
         /** @brief Upload the assets that were loaded before @p device existed. */
@@ -171,6 +183,9 @@ namespace Echelon {
         std::unordered_set<UUID> m_NullLogged;          // built-ins already reported as not creatable
         uint64_t                 m_DefaultFailedEpoch = UINT64_MAX;  // epoch of a failed DefaultMaterial
         uint64_t m_Epoch = 0;
+
+        int                      m_LookOnly = 0;   ///< LookOnly objects alive
+        std::unordered_set<UUID> m_WithoutMeta;    ///< assets whose .meta one of them held back
 
 #ifndef ECHELON_DIST
         FileWatcher m_Watcher;

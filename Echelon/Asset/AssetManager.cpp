@@ -280,10 +280,11 @@ namespace Echelon {
 
         // Already registered for this path?
         UUID existing = m_Registry.GetHandleFromPath(key);
-        if (!existing.IsNull())
-            return existing;
-
         const fs::path metaPath = MetaPathFor(path);
+        if (!existing.IsNull()) {
+            if (m_LookOnly == 0 && m_WithoutMeta.erase(existing)) SaveMeta(*m_Registry.GetMetadata(existing), metaPath);
+            return existing;
+        }
 
         std::error_code ec;
         AssetMetadata meta;
@@ -326,8 +327,10 @@ namespace Echelon {
 
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
-        if ((!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
-            SaveMeta(meta, metaPath);
+        if ((!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
+            if (m_LookOnly == 0) SaveMeta(meta, metaPath);
+            else                 m_WithoutMeta.insert(meta.Handle);
+        }
 
         return meta.Handle;
     }

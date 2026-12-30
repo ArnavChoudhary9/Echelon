@@ -49,7 +49,8 @@ style must not change while a frame is being built.
   write a `.meta` just from browsing.
 - **Materials** (`MaterialPreviews.hpp`) are drawn by `RendererAPI::RenderMaterialPreview`,
   one per frame. The material itself stays out of the `AssetManager`; its template and
-  textures don't.
+  textures don't, but `AssetManager::LookOnly` keeps them from getting a `.meta` until they
+  are really used.
 - `PreviewCache` keeps failures as well, so a broken file is tried (and logged) once
   until it changes.
 - `PreviewFiles` keeps both as PNGs in `~/.cache/Echelon/previews` (`$XDG_CACHE_HOME`, at most

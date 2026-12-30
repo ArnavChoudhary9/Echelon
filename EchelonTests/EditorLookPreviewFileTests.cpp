@@ -60,6 +60,11 @@ TEST_CASE("Preview files: a kept picture comes back until one of its files or th
     CHECK(Load(files, texture).Width == 0);
     CHECK(Load(files, material, "other renderer").Width == 0);
 
+    files.Save(made, material, "r", { PreviewFiles::Stamp(material), PreviewFiles::AssetLine("shader:PBR.slang") });
+    std::vector<std::string> assets;
+    CHECK(std::async(std::launch::async, [&] { return files.Load(material, "r", &assets); }).get().Width == 4);
+    CHECK(assets == std::vector<std::string>{ "shader:PBR.slang" });
+
     SetAge(material, 4);   // the same text at another time
     CHECK(Load(files, material).Width == 0);
     keep();
@@ -203,6 +208,8 @@ TEST_CASE("Material previews: files that changed in this run or are missing keep
     sources.Add(own);
     CHECK(sources.Complete);
     CHECK(sources.Stamps.size() == 1);   // the renderer's own are in the recipe
+    sources.AddAsset(dir.Write("Ray/Shaders/PBR.slang", "x"));
+    CHECK(sources.Stamps.back() == "+ shader:PBR.slang\n");
     sources.Add(dir.Path() / "missing.png");
     CHECK_FALSE(sources.Complete);
 
