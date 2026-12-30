@@ -97,6 +97,9 @@ TEST_CASE("Preview files: a damaged one is no picture, and is replaced") {
     }
     save();
     CHECK(Load(files, source).Width == 4);
+
+    files.Save(Picture(kThumbnailSide + 1), source, "r", { PreviewFiles::Stamp(source) });   // larger than any preview
+    CHECK(Load(files, source).Width == 0);
 }
 
 TEST_CASE("Preview files: the oldest go when the folder is full") {

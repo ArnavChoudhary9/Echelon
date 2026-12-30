@@ -89,10 +89,12 @@ public:
         }
 
         int w = 0, h = 0, channels = 0;
+        const auto* bytes = reinterpret_cast<const stbi_uc*>(png.data());
+        if (!stbi_info_from_memory(bytes, static_cast<int>(png.size()), &w, &h, &channels)
+            || w > int(kThumbnailSide) || h > int(kThumbnailSide)) return {};   // not made by Save()
         stbi_set_flip_vertically_on_load_thread(0);
         const std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
-            stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(png.data()), static_cast<int>(png.size()),
-                                  &w, &h, &channels, 4), &stbi_image_free);
+            stbi_load_from_memory(bytes, static_cast<int>(png.size()), &w, &h, &channels, 4), &stbi_image_free);
         if (!pixels || w <= 0 || h <= 0) return {};
         return { uint32_t(w), uint32_t(h), { pixels.get(), pixels.get() + size_t(w) * h * 4 } };
     } catch (const std::exception&) {
