@@ -1,6 +1,6 @@
 # Board
 
-*Last reviewed: 2026-12-30: v0.1.1 hardening is in `pre-dev`, not released.*
+*Last reviewed: 2026-12-30: v0.1.1 released.*
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -33,6 +33,8 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Preview textures are not freed until shutdown
 - Long material names are cut off in the Content Browser
 - A project shader used by the Basic pipeline has to gamma-encode its own output
+- A restart (renderer switch, New or Open Project) drops the AppImage flag `--appimage-extract-and-run`; `APPIMAGE_EXTRACT_AND_RUN=1` should survive it (untested)
+- Under Toon the sample project logs that `Bloom.slang` was not found
 
 **CON-2: console extras (P3, after CON-1)**
 - Jump to source: double-click an entry with a `File` to open it in an external editor
@@ -135,7 +137,7 @@ REN-1, REN-2, GFX-1, CON-1 (► CON-2), TEST-1: no blockers
 
 ## ✅ Done
 
-- **2026-12-30 v0.1.1 hardening** (in `pre-dev`, awaiting the user's test and release):
+- **2026-12-30 v0.1.1 released** (hardening):
   - REL-1 to REL-17, MAT-1, SEC-1, CI-1
   - AppImage for Linux; CI builds it and runs the tests on every push
   - New file-type icons, cached image and material previews, five editor themes
