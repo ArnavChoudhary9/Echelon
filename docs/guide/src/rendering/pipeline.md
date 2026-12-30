@@ -137,7 +137,8 @@ to the nearest limit, with a warning in the Console.
 ### Pass types
 
 - **graphics**: draws every mesh in the scene with its own material. The scene
-  is only drawn when one graphics pass is named `forward`. If you
+  is only drawn when one graphics pass is named `forward` (the Console
+  warns if none is). If you
   give it a `shader`, every mesh is drawn with **that** shader instead, which
   is useful for depth-only, normals or ID passes.
 - **fullscreen**: runs a shader once over the whole output, for post-processing.

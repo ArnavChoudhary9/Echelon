@@ -138,8 +138,13 @@ namespace Echelon {
             // A compute pass "produces" the storage images it writes (its AsStorageImage
             // inputs), so a later pass that samples them gets a real dependency edge.
             if (p.Type == PassType::Compute)
-                for (const auto& in : p.Inputs)
+                for (const auto& in : p.Inputs) {
+                    if (in.AsStorageImage && IsBackbuffer(in.Resource)) {
+                        RENDERER_LOG_ERROR("RenderPassGraph: compute pass '{}' cannot write the backbuffer", p.Name);
+                        return false;
+                    }
                     if (in.AsStorageImage && !record(in.Resource)) return false;
+                }
         }
 
         // ---- Edges + in-degrees (P depends on producer of each input) ----

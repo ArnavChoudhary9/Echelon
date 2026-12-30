@@ -32,6 +32,7 @@ namespace Echelon {
 
     private:
         bool m_GladInitialized = false;
+        unsigned m_BlitSource  = 0;   ///< framebuffer DrawToWindow reads the picture through
     };
 
 } // namespace Echelon

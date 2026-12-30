@@ -33,7 +33,7 @@ namespace Echelon {
                                                const std::string& path) {
         if (path.empty()) return nullptr;
         auto& assets = AssetManager::Get();
-        UUID handle = assets.GetHandle(path);
+        UUID handle = assets.GetHandle(path, false);   // the caller reports a miss
         if (handle.IsNull()) return nullptr;
 
         auto texAsset = assets.GetAssetAs<TextureAsset>(handle);
@@ -144,10 +144,16 @@ namespace Echelon {
             // sampler without a matching entry in the instance's Textures).
             EnsureFallbacks(device);
             Material* m = mat.get();
-            auto resolver = [m](const std::string& samplerName) -> Ref<Texture> {
+            auto resolver = [this, m](const std::string& samplerName) -> Ref<Texture> {
                 auto it = m->Textures.find(samplerName);
                 if (it == m->Textures.end()) return nullptr;   // → white fallback
-                return ResolveMaterialTexture(samplerName, it->second);
+                Ref<Texture> texture = ResolveMaterialTexture(samplerName, it->second);
+                // Once per material and sampler until it resolves: the Inspector applies a path at every keystroke.
+                const std::string key = "texture " + std::to_string(reinterpret_cast<uintptr_t>(m)) + " " + samplerName;
+                if (texture) m_Reported.erase(key);
+                else if (!it->second.empty() && m_Reported.insert(key).second)
+                    RENDERER_LOG_WARN("[RendererMaterial] No texture at '{}' for sampler '{}'", it->second, samplerName);
+                return texture;
             };
             e.Gpu.Base = BuildMaterialResources(device, shader->GetReflection(), inputs,
                                                 m_WhiteTexture, m_DefaultSampler, resolver);
