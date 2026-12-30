@@ -27,6 +27,7 @@
 #include "Panels/ContentBrowserPanel.hpp"
 #include "Panels/ConsolePanel.hpp"
 #include "ProjectManager.hpp"
+#include "Recovery.hpp"
 
 #include "imgui.h"
 #include "imgui_internal.h"   // DockBuilder* for the first-run default layout
@@ -35,6 +36,8 @@
 #include "stb_image.h"
 
 #include <entt/entt.hpp>
+#include <cstdlib>
+#include <stdexcept>
 #include <optional>
 #include <vector>
 #include <string>
@@ -81,6 +84,11 @@ public:
             m_Ctx->EditScene = CreateRef<Scene>("Editor Scene");
         }
         m_Ctx->ActiveScene = m_Ctx->EditScene;
+
+        if (project) {
+            m_RecoveryFolder = Recovery::Folder(OS::GetUserStateDir(), project->GetRootDirectory());
+            m_OfferRecovery  = Recovery::Exists(m_RecoveryFolder);
+        }
 
         Renderer::Get().SetWindowOutput(false);   // the Viewport panel shows the picture
 
@@ -158,6 +166,13 @@ public:
         ECHELON_PROFILE_FUNCTION();
         m_Ctx->LastDeltaTime = deltaTime;
 
+#ifndef ECHELON_DIST
+        // For testing recovery: creating the named file makes the main loop throw.
+        std::error_code ec;
+        if (const char* trigger = std::getenv("ECHELON_TEST_CRASH_FILE"); trigger && fs::remove(trigger, ec))
+            throw std::runtime_error("test crash (ECHELON_TEST_CRASH_FILE)");
+#endif
+
         SyncViewportSize();
 
         if (m_Ctx->IsPlaying && (!m_Ctx->IsPaused || m_Ctx->StepOneFrame)) {
@@ -178,6 +193,14 @@ public:
         RenderScene();
     }
 
+    virtual void OnCrash() override {
+        // An unanswered offer is older work that this run has not taken over yet.
+        auto project = Application::Get().GetProject();
+        if (!m_Ctx || !project || m_OfferRecovery) return;
+        if (Recovery::Write(m_RecoveryFolder, *project, m_Ctx->Materials))
+            std::fprintf(stderr, "Unsaved work was copied to %s\n", m_RecoveryFolder.string().c_str());
+    }
+
     virtual void OnEvent(Event& event) override {
         EventDispatcher dispatcher(event);
 
@@ -185,6 +208,7 @@ public:
         // true = Handled) and raise the confirm modal instead. The app cancels the
         // OS close when it sees the event was handled (Application::OnWindowClose).
         dispatcher.Dispatch<WindowCloseEvent>([this](WindowCloseEvent&) {
+            if (m_OfferRecovery) return false;   // nothing was changed yet; offered again next time
             m_ExitRequested = true;
             return true;
         });
@@ -217,7 +241,8 @@ public:
                                Input::IsKeyPressed(Key::RightControl));
             // Ctrl+S saves the active scene (matches the File-menu accelerator).
             if (ctrl && e.GetKeyCode() == Key::S) {
-                if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
+                if (!PromptPending()) RequestSave();
+                else if (!m_OfferRecovery && !m_ConfirmSave && OutsideTarget().empty()) RequestSave();
                 return false;
             }
             // A second dialog would fight an open prompt for the screen.
@@ -262,9 +287,7 @@ public:
             if (ImGui::BeginMenu("File")) {
                 m_ProjectManager.DrawMenuItems();
                 ImGui::Separator();
-                if (ImGui::MenuItem("Save Scene", "Ctrl+S")) {
-                    if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
-                }
+                if (ImGui::MenuItem("Save Scene", "Ctrl+S")) RequestSave();
                 ImGui::Separator();
                 if (ImGui::MenuItem("Exit")) m_ExitRequested = true;   // routed through the confirm modal
                 ImGui::EndMenu();
@@ -297,12 +320,15 @@ public:
 
     virtual void OnImGUIRender() override {
         // One prompt at a time: two modals close each other every frame and neither shows.
-        if (m_ExitRequested) {
+        if (m_OfferRecovery) {
+            DrawRecoveryModal();
+        } else if (m_ExitRequested) {
             // Exiting supersedes whatever else was about to replace the scene.
             if (m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad) m_SaveError.clear();
             m_PendingProjectSwitch.reset();
             m_PendingRenderer.reset();
             m_PendingSceneLoad.reset();
+            m_ConfirmSave = false;
             DrawExitModal();
         } else if (m_PendingProjectSwitch) {
             m_PendingRenderer.reset();
@@ -313,6 +339,8 @@ public:
             DrawSwitchRendererModal();
         } else if (m_PendingSceneLoad) {
             DrawSceneLoadModal();
+        } else if (m_ConfirmSave) {
+            DrawConfirmSaveModal();
         }
         m_ProjectManager.DrawModals();
     }
@@ -323,11 +351,107 @@ private:
     bool SaveScene() {
         m_SaveError.clear();
         auto project = Application::Get().GetProject();
-        if (project && project->SaveScene()) return true;
-        m_SaveError = project ? "The scene was not saved. Couldn't write " + project->GetCurrentScenePath().string()
-                              : std::string("The scene was not saved: no project is open.");
+        std::string materialError;
+        const bool materials = m_Ctx->Materials.SaveAll(materialError);
+        if (project && project->SaveScene()) {
+            if (materials) {
+                Recovery::Discard(m_RecoveryFolder);   // nothing left to recover
+                return true;
+            }
+            m_SaveError = materialError;
+        } else {
+            m_SaveError = project ? "The scene was not saved. Couldn't write " + project->GetCurrentScenePath().string()
+                                  : std::string("The scene was not saved: no project is open.");
+        }
         Console::Print(LogLevel::Error, m_SaveError);
         return false;
+    }
+
+    // The scene's real file, if saving it would leave the project and that was not confirmed yet.
+    static fs::path OutsideTarget() {
+        auto project = Application::Get().GetProject();
+        return project ? project->UnconfirmedTarget(project->GetCurrentScenePath()) : fs::path{};
+    }
+
+    // Ctrl+S and File > Save Scene.
+    void RequestSave() {
+        if (!OutsideTarget().empty()) m_ConfirmSave = true;
+        else if (!SaveScene()) PublishEvent(ShowConsoleEvent{});
+    }
+
+    // A save button was pressed under a text that showed @p outside.
+    bool ConfirmAndSave(const fs::path& outside) {
+        if (!outside.empty()) Application::Get().GetProject()->ConfirmOutsideSave(outside);
+        return SaveScene();
+    }
+
+    static void DrawWrapped(const std::string& text) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+    }
+
+    void DrawConfirmSaveModal() {
+        static constexpr const char* kTitle = "Save outside the project?";
+        if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        const fs::path outside = OutsideTarget();
+        DrawWrapped("This scene's file is a link to a file outside the project:\n" + outside.string());
+        ImGui::Separator();
+        const bool save = ImGui::Button("Save");
+        ImGui::SameLine();
+        const bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (save && !ConfirmAndSave(outside)) PublishEvent(ShowConsoleEvent{});
+        if (save || cancel) {
+            m_ConfirmSave = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void DrawRecoveryModal() {
+        static constexpr const char* kTitle = "Restore unsaved work?";
+        if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        DrawWrapped("The editor closed unexpectedly and kept a copy of the unsaved work.\n"
+                    "Restoring changes no file until you save.");
+        ImGui::Separator();
+        const bool restore = ImGui::Button("Restore");
+        ImGui::SameLine();
+        const bool discard = ImGui::Button("Discard");
+        if (restore) RestoreRecovery();
+        if (discard) Recovery::Discard(m_RecoveryFolder);
+        if (restore || discard) {
+            m_OfferRecovery = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    void RestoreRecovery() {
+        auto project = Application::Get().GetProject();
+        if (!project) return;
+        Ref<Scene> scene;
+        const std::string failed = Recovery::Restore(m_RecoveryFolder, *project, m_Ctx->Materials, scene);
+        if (scene) ShowScene(scene);
+        if (!failed.empty()) {
+            // Set aside: it keeps the copies without being offered again.
+            const fs::path aside = m_RecoveryFolder.string() + "-" + UUID().ToString();
+            std::error_code ec;
+            fs::rename(m_RecoveryFolder, aside, ec);
+            Console::Print(LogLevel::Error, "Not restored:" + failed + ". The copies stay in " +
+                                            (ec ? m_RecoveryFolder : aside).string());
+            PublishEvent(ShowConsoleEvent{});
+        }
+    }
+
+    void ShowScene(const Ref<Scene>& scene) {
+        m_Ctx->EditScene   = scene;
+        m_Ctx->ActiveScene = scene;
+        m_Ctx->Selection   = entt::null;
+        m_LastViewportW = m_LastViewportH = 0;
     }
 
     // Inside the exit / switch prompts, which hide the Console.
@@ -354,13 +478,25 @@ private:
         Choice choice = Choice::None;
         if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
             ImGui::TextUnformatted(message.c_str());
+            if (const std::string materials = m_Ctx->Materials.Unsaved(); !materials.empty())
+                DrawWrapped("Unsaved materials: " + materials +
+                            (std::string_view(title) == "Open Scene?" ? " (kept, unsaved, if you don't save)" : ""));
+            const fs::path outside = OutsideTarget();
+            if (!outside.empty())
+                DrawWrapped(std::string("The scene's file is outside the project; '") + save + "' writes it:\n" +
+                            outside.string());
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
 
-            if (ImGui::Button(save) && SaveScene()) choice = Choice::Proceed;
+            if (ImGui::Button(save) && ConfirmAndSave(outside)) choice = Choice::Proceed;
             ImGui::SameLine();
-            if (ImGui::Button(discard)) choice = Choice::Proceed;
+            if (ImGui::Button(discard)) {
+                // Opening another scene keeps the materials in memory, so the copy stays too.
+                // The user chose to lose the changes: don't bring them back at the next launch.
+                if (std::string_view(title) != "Open Scene?") Recovery::Discard(m_RecoveryFolder);
+                choice = Choice::Proceed;
+            }
             ImGui::SameLine();
             if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) choice = Choice::Cancel;
             DrawSaveError();
@@ -426,7 +562,8 @@ private:
     }
 
     bool PromptPending() const {
-        return m_ExitRequested || m_PendingProjectSwitch || m_PendingRenderer || m_PendingSceneLoad;
+        return m_OfferRecovery || m_ConfirmSave || m_ExitRequested || m_PendingProjectSwitch || m_PendingRenderer
+            || m_PendingSceneLoad;
     }
 
     // ------------------------------------------------------------------
@@ -452,10 +589,7 @@ private:
             ECHELON_LOG_WARN("[Editor] Failed to load dropped scene: {}", path);
             return;
         }
-        m_Ctx->EditScene   = scene;
-        m_Ctx->ActiveScene = scene;
-        m_Ctx->Selection   = entt::null;
-        m_LastViewportW = m_LastViewportH = 0;
+        ShowScene(scene);
     }
 
     void OnSpawnMesh(const std::string& meshSource) {
@@ -484,6 +618,7 @@ private:
             if (std::filesystem::exists(absGuess))
                 mat.MaterialSource = guess;
         }
+        if (mat.MaterialSource.empty()) mat.MaterialSource = "DefaultMaterial";   // empty would draw pink
 
         const entt::entity handle = static_cast<entt::entity>(e);
         m_Ctx->Selection = handle;
@@ -502,6 +637,7 @@ private:
         } else {
             m_Ctx->ActiveScene  = m_Ctx->EditScene;   // restore authoritative scene
             m_Ctx->RuntimeScene = nullptr;            // discard play-time changes
+            m_Ctx->Materials.EndPlay();               // materials are shared, not copied with the scene
         }
         m_Ctx->IsPlaying = play;
         m_LastViewportW = m_LastViewportH = 0;   // force camera resync for new registry
@@ -746,5 +882,8 @@ private:
 
     // Exit-confirmation modal state (set by the menu "Exit" or a window-close veto).
     bool     m_ExitRequested = false;
+    bool     m_ConfirmSave   = false;   // Ctrl+S on a scene file outside the project awaits an answer
+    fs::path m_RecoveryFolder;          // this project's, under the user's state folder
+    bool     m_OfferRecovery = false;   // found at startup, not answered yet
     std::string m_SaveError;   // last failed save, shown in the exit / switch prompts
 };

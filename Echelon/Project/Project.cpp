@@ -45,33 +45,6 @@ namespace Echelon {
         return m_ProjectFile;
     }
 
-    /** @brief Hash of the file's content; nothing if it can't be read. */
-    static std::optional<size_t> HashFile(const fs::path& path) {
-        std::error_code ec;
-        if (!fs::is_regular_file(path, ec)) return std::nullopt;   // opening a pipe would hang
-        std::ifstream in(path, std::ios::binary);
-        if (!in) return std::nullopt;
-        const std::string text{ std::istreambuf_iterator<char>(in), {} };
-        if (in.bad()) return std::nullopt;
-        return std::hash<std::string>{}(text);
-    }
-
-    bool Project::KeepUnknownVersion(const fs::path& path, std::optional<size_t> known) {
-        std::error_code ec;
-        if (!fs::exists(path, ec)) return true;
-        if (known && HashFile(path) == known) return true;
-
-        const fs::path backup = BackupFile(path);
-        if (backup.empty()) {
-            ECHELON_LOG_ERROR("[Project] Scene not saved: the file was changed by another program and could not be "
-                              "backed up: {}", path.string());
-            return false;
-        }
-        ECHELON_LOG_WARN("[Project] The scene file was changed by another program; that version is kept as {}",
-                         backup.string());
-        return true;
-    }
-
     /** @brief @p path absolute, without a trailing "/" or "/.", so that its last part is the folder's name. */
     static fs::path CleanProjectPath(const fs::path& requested) {
         fs::path path = fs::absolute(requested);
@@ -360,6 +333,31 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Scene Management
     // ------------------------------------------------------------------
+    fs::path Project::UnconfirmedTarget(const fs::path& path) const {
+        std::error_code ec;
+        const fs::path root = fs::weakly_canonical(m_Config.RootDirectory, ec);
+        const fs::path real = fs::weakly_canonical(FollowSymlinks(path), ec);
+        if (ec) return path;
+        return IsInside(real, root) || m_ConfirmedTargets.contains(real) ? fs::path{} : real;
+    }
+
+    bool Project::MaySave(const fs::path& path) const {
+        const fs::path real = UnconfirmedTarget(path);
+        if (real.empty()) return true;
+        ECHELON_LOG_ERROR("[Project] Scene not saved: {} is outside the project and was not confirmed", real.string());
+        return false;
+    }
+
+    Ref<Scene> Project::RestoreScene(const fs::path& copy, const fs::path& target) {
+        if (!IsScenePathAllowed(target)) return nullptr;
+        auto scene = CreateRef<Scene>();
+        if (!SceneSerializer(scene).Deserialize(copy)) return nullptr;
+        m_CurrentScene = scene;
+        m_CurrentScenePath = target;
+        m_SceneOnDisk.reset();   // so the first save backs the original up
+        return scene;
+    }
+
     Ref<Scene> Project::NewScene(const std::string& name) {
         m_CurrentScene = CreateRef<Scene>(name);
         m_SceneOnDisk.reset();   // a file already at its path was never read
@@ -416,10 +414,15 @@ namespace Echelon {
         if (usable && fs::exists(path, ec)) {
             if (auto scene = OpenScene(path)) return scene;
 
-            backedUp = HashFile(path);
-            const fs::path backup = BackupFile(path);
-            usable = !backup.empty();
-            if (usable)
+            // A backup beside an outside file would be a write there too: the confirmed save makes it instead.
+            const bool outside = !UnconfirmedTarget(path).empty();
+            if (!outside) backedUp = HashFile(path);
+            const fs::path backup = outside ? fs::path{} : BackupFile(path);
+            usable = outside || !backup.empty();
+            if (outside)
+                ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded, so an empty scene is open instead",
+                                  path.string());
+            else if (usable)
                 ECHELON_LOG_ERROR("[Project] Start scene {} could not be loaded, so an empty scene is open instead. "
                                   "Saving replaces the file; a copy is kept as {}", path.string(), backup.string());
             else
@@ -456,6 +459,8 @@ namespace Echelon {
                              m_CurrentScenePath.string());
         }
 
+        if (!MaySave(m_CurrentScenePath)) return false;
+
         // The scene directory may have been removed while the editor was running
         // (e.g. the folder was deleted); recreate it so serialization succeeds.
         std::error_code ec;
@@ -484,6 +489,7 @@ namespace Echelon {
 
         // Ensure the directory exists
         std::error_code ec;
+        if (!MaySave(fullPath)) return false;
         fs::create_directories(fullPath.parent_path(), ec);
 
         if (!KeepUnknownVersion(fullPath, fullPath == m_CurrentScenePath ? m_SceneOnDisk : std::nullopt)) return false;

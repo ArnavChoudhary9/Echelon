@@ -197,6 +197,14 @@ namespace Echelon {
         }
     };
 
+    void Application::NotifyCrash() {
+        for (auto& layer : m_LayerStack) {
+            try { layer->OnCrash(); }
+            catch (const std::exception& e) { m_Logger.Error("Recovery failed: {}", e.what()); }
+            catch (...) { m_Logger.Error("Recovery failed"); }
+        }
+    }
+
     void Application::OnEvent(Event& event) {
 
         // Layers/overlays get first crack so they can VETO a window close (e.g. the

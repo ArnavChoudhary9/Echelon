@@ -1,7 +1,9 @@
 #include "FileUtils.hpp"
+#include "Core/Log.hpp"
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 
@@ -75,6 +77,33 @@ namespace Echelon {
         if (!fs::copy_file(from, to, ec)) return false;
         fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);
         return !ec;
+    }
+
+    std::optional<size_t> HashFile(const fs::path& path) {
+        std::error_code ec;
+        if (!fs::is_regular_file(path, ec)) return std::nullopt;   // opening a pipe would hang
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return std::nullopt;
+        const std::string text{ std::istreambuf_iterator<char>(in), {} };
+        if (in.bad()) return std::nullopt;
+        return std::hash<std::string>{}(text);
+    }
+
+    bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known) {
+        std::error_code ec;
+        if (!fs::exists(path, ec)) return true;
+        if (known && HashFile(path) == known) return true;
+
+        const fs::path backup = BackupFile(path);
+        if (backup.empty()) {
+            ECHELON_LOG_ERROR("[File] Not saved: {} was changed by another program and could not be backed up",
+                              path.string());
+            return false;
+        }
+        // Not only foreign changes: restored work never read the file it replaces.
+        ECHELON_LOG_WARN("[File] The version of {} that is being replaced is kept as {}",
+                         path.string(), backup.string());
+        return true;
     }
 
     static bool SameContent(const fs::path& a, const fs::path& b) {

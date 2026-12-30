@@ -48,6 +48,10 @@ Scenes are written by `Project::SaveScene()` from Ctrl+S or a save prompt (exit,
 project, open scene).
 `Project` remembers a hash of the file as it last loaded or wrote it. If the file differs at the next
 save, `BackupFile` keeps it first; without a backup nothing is written.
+`Material::Unsaved` blocks a hot reload from replacing edits; `MaterialEdits.hpp` saves them
+and holds the pre-Play copies. When the main loop throws, `Recovery.hpp` writes copies to the
+state folder; `ECHELON_TEST_CRASH_FILE=<path>` (not in Dist) throws once that file appears.
+Saves that would leave the project through a link need `Project::ConfirmOutsideSave`.
 Killing the process (`timeout`, SIGKILL) skips everything. In automated runs, quit
 through `Application::Close()`.
 

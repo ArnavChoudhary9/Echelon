@@ -21,8 +21,8 @@ Echelon imports **Wavefront OBJ** (`.obj`).
 
 A new entity named `Chair` appears with a Mesh component. If a material named
 `Chair.ehmaterial` sits **in the same folder as the mesh**, it is assigned
-automatically. Otherwise the entity gets an empty Material component that you
-can fill in.
+automatically. Otherwise it gets the built-in `DefaultMaterial`, which you can
+replace with your own.
 
 To change the mesh of an existing entity, drag the `.obj` onto its Mesh field
 in the Inspector, or type the path.

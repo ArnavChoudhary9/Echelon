@@ -329,7 +329,10 @@ namespace Echelon {
 
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
-        if (shipped.IsNull() && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
+        const auto project = Project::GetActive();
+        const bool outsideScene = meta.Type == AssetType::Scene && project &&
+                                  !IsInside(path, fs::weakly_canonical(project->GetRootDirectory(), ec));
+        if (shipped.IsNull() && !outsideScene && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
             SaveMeta(meta, metaPath);
 
         return meta.Handle;
@@ -426,6 +429,14 @@ namespace Echelon {
         }
 
         auto it = m_Loaded.find(handle);
+        if (it != m_Loaded.end()) {
+            if (const auto material = std::dynamic_pointer_cast<Material>(it->second); material && material->Unsaved) {
+                if (std::static_pointer_cast<Material>(fresh)->OnDisk != material->OnDisk)
+                    ECHELON_LOG_WARN("[Asset] {} changed on disk; your unsaved edits are kept. "
+                                     "Saving backs that version up first.", meta->FilePath.string());
+                return false;
+            }
+        }
         if (it != m_Loaded.end() && it->second) {
             // Update in place so any held Ref stays valid.
             it->second->ReloadFrom(fresh);

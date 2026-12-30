@@ -54,7 +54,7 @@ Picking another asks whether to save your scene, stores the choice in the
 | Field    | Meaning |
 | -------- | ------- |
 | Name     | The project's name. A folder with this name is created inside *Location*. |
-| Location | The parent folder. **Browse…** opens your system's folder picker, or type the path. |
+| Location | The parent folder (your home folder if the open project is a shipped sample). **Browse…** opens your system's folder picker, or type the path. |
 | Renderer | The installed renderer the project uses. |
 | Pipeline | The starting render pipeline: **None**, **Basic** (default) or **HDR**. See [Pipeline presets](../rendering/pipeline.md#pipeline-presets). |
 

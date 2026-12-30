@@ -27,7 +27,7 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
-#include "MaterialSavePath.hpp"
+#include "MaterialEdits.hpp"
 
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Asset/Material/Material.hpp"
@@ -40,6 +40,7 @@
 #include <entt/entt.hpp>
 #include <cstring>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -175,6 +176,21 @@ private:
             if (!mat) return;
             Echelon::Ref<Echelon::MaterialTemplate> tmpl = mat->GetTemplate();
 
+            // The built-in default exists only in memory, so an edit could never be saved.
+            const bool builtIn = mat->Handle == Echelon::AssetManager::Get().GetHandle("DefaultMaterial");
+            if (builtIn) ImGui::TextDisabled("Built-in, read-only. Use + New for your own.");
+
+            // Whatever changed it below, notice it on every way out of this block.
+            const bool playing = m_Ctx->IsPlaying;
+            const auto beforePlay = playing ? MaterialEdits::Copy(mat) : nullptr;
+            const uint64_t version = mat->Version;
+            ImGui::BeginDisabled(builtIn);
+            const std::shared_ptr<void> done(nullptr, [&](void*) {
+                ImGui::EndDisabled();
+                if (mat->Version != version)
+                    m_Ctx->Materials.Edited(mat, c.MaterialHandle, c.MaterialSource, beforePlay);
+            });
+
             // Template (BRDF) name — read-only; change the template by editing the .ehmaterial.
             ImGui::Spacing();
             ImGui::TextDisabled("Template");
@@ -228,15 +244,17 @@ private:
                                     src.compare(src.size() - 11, 11, ".ehmaterial") == 0;
             if (fileBacked) {
                 ImGui::Spacing();
+                ImGui::BeginDisabled(playing);   // Stop takes Play's changes back
                 if (ImGui::Button("Save Material")) {
-                    const fs::path path = MaterialSavePath(c.MaterialHandle, src);
-                    if (path.empty() || !Echelon::SaveMaterial(mat, path)) {
-                        Console::Print(LogLevel::Error, path.empty()
-                            ? "The material was not saved: its file is not in the project's Assets folder."
-                            : "The material was not saved. Couldn't write " + path.string());
+                    const bool wasUnsaved = mat->Unsaved;
+                    std::string error;
+                    if (!MaterialEdits::Save(m_Ctx->Materials.Edited(mat, c.MaterialHandle, src), error)) {
+                        mat->Unsaved = wasUnsaved;
+                        Console::Print(LogLevel::Error, error);
                         PublishEvent(ShowConsoleEvent{});
                     }
                 }
+                ImGui::EndDisabled();
             }
         });
     }
@@ -450,7 +468,7 @@ private:
                     const fs::path rel = fs::relative(e.path(), base);
                     if (rel.begin() != rel.end() && rel.begin()->string() == "..") continue;
                     const std::string relStr = rel.string();
-                    if (ext == ".obj" || ext == ".fbx" || ext == ".gltf")
+                    if (ext == ".obj")
                         m_MeshOptions.push_back(relStr);
                     else if (ext == ".ehmaterial")
                         m_MaterialOptions.push_back(relStr);
@@ -496,6 +514,8 @@ private:
         const float fh     = ImGui::GetFrameHeight();
         const float resetW = hasValue ? (fh + ImGui::GetStyle().ItemSpacing.x) : 0.0f;
 
+        // The shader ignores Emissive's alpha, and its default 0 would draw the swatch as empty.
+        const bool noAlpha = name == "Emissive";
         const bool colorField = (pd.Hint == ParamUi::Color) &&
                                 (pd.Type == MaterialParamType::Float3 ||
                                  pd.Type == MaterialParamType::Float4);
@@ -526,7 +546,8 @@ private:
             case MaterialParamType::Float4: {
                 glm::vec4 v(current.Data[0], current.Data[1], current.Data[2], current.Data[3]);
                 bool edit = colorField
-                    ? ImGui::ColorEdit4("##v", &v.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview)
+                    ? (noAlpha ? ImGui::ColorEdit3("##v", &v.x, ImGuiColorEditFlags_NoInputs)
+                               : ImGui::ColorEdit4("##v", &v.x, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview))
                     : ImGui::DragFloat4("##v", &v.x, 0.01f);
                 if (edit) { mat.Params[name] = MaterialParam::Make(v); changed = true; }
                 break;
@@ -577,12 +598,16 @@ private:
         auto it = mat.Textures.find(slotName);
         std::string path = (it != mat.Textures.end()) ? it->second : std::string();
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::InputText("##t", &path))
-            { mat.Textures[slotName] = path; mat.Invalidate(); }
+        bool changed = ImGui::InputText("##t", &path);
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("DND_IMAGE"))
-                { mat.Textures[slotName] = static_cast<const char*>(p->Data); mat.Invalidate(); }
+                { path = static_cast<const char*>(p->Data); changed = true; }
             ImGui::EndDragDropTarget();
+        }
+        if (changed) {
+            mat.Textures[slotName] = path;
+            mat.Invalidate();
+            if (slotName == "u_Emissive") ApplyEmissiveMap(mat);
         }
 
         ImGui::PopID();

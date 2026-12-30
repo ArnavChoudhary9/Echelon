@@ -27,6 +27,7 @@
 #include "Core/UUID.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -46,6 +47,8 @@ namespace Echelon {
 
         // ---- Transient ----
         uint64_t    Version = 0;                     ///< Bumped on edit; invalidates the renderer's per-instance GPU cache.
+        bool        Unsaved = false;                 ///< Edited in memory: a reload from disk must not replace it.
+        std::optional<size_t> OnDisk;                ///< Content hash of the file these values were read from or saved to.
         bool        ForeignLogged = false;           ///< "Belongs to another renderer" was logged for this material.
 
         Material() = default;

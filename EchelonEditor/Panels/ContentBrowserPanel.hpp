@@ -133,7 +133,7 @@ private:
             NavigateTo(m_RootPath);
 
         fs::path rel;
-        try { rel = fs::relative(m_CurrentPath, m_RootPath); }
+        try { rel = m_CurrentPath.lexically_relative(m_RootPath); }   // by name: resolving a link would add ".."
         catch (...) {}
 
         fs::path accumulated = m_RootPath;
@@ -247,8 +247,7 @@ private:
         // Drag source: scenes, meshes, materials, and images can be dragged onto targets.
         if (!isDir) {
             const bool isImg = (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga");
-            const bool draggable = (ext == ".ehscene" || ext == ".obj" || ext == ".fbx"
-                                 || ext == ".gltf"    || ext == ".ehmaterial" || isImg);
+            const bool draggable = (ext == ".ehscene" || ext == ".obj" || ext == ".ehmaterial" || isImg);
             if (draggable && ImGui::BeginDragDropSource()) {
                 const std::string rel = RelativePath(entry.path());
                 const void* data      = rel.c_str();
@@ -328,7 +327,7 @@ private:
         if (ext == ".glsl")       return "GLSL";
         if (ext == ".hlsl")       return "HLSL";
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") return "IMG";
-        if (ext == ".obj" || ext == ".fbx" || ext == ".gltf") return "MESH";
+        if (ext == ".obj") return "MESH";
         if (ext == ".ttf" || ext == ".otf") return "FONT";
         return "FILE";
     }

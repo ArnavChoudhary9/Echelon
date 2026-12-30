@@ -7,6 +7,7 @@
 
 #include "Core/Base.hpp"
 
+#include <optional>
 #include <string_view>
 #include <system_error>
 
@@ -37,6 +38,15 @@ namespace Echelon {
 
     /** @brief Copy one shipped file for the user: writable even if the original is not. Never overwrites. */
     bool CopyWritable(const fs::path& from, const fs::path& to, std::error_code& ec);
+
+    /** @brief Hash of the file's content; nothing if it can't be read. */
+    std::optional<size_t> HashFile(const fs::path& path);
+
+    /**
+     * @brief Call before overwriting @p path: unless its content hash is @p known, it is backed up.
+     * @return False if that fails; then nothing may be written.
+     */
+    [[nodiscard]] bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known);
 
     /**
      * @brief Copy @p file to "<file>.bak" (".bak1", ... if taken; older backups are kept).

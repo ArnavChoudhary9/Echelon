@@ -100,6 +100,9 @@ namespace Echelon {
          */
         static Application& Get() { return *s_Instance; }
 
+        /** @brief After Run() threw: let every layer rescue its unsaved work. Never throws. */
+        void NotifyCrash();
+
         void Run();
 
         /**

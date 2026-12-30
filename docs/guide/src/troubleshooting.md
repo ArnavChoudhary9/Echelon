@@ -57,16 +57,21 @@ the shader and the Slang error. Fix and save; it hot-reloads.
 
 ### My changes were lost
 
-Echelon only saves the scene when you press **Ctrl+S** or choose **Save & Exit**.
+Echelon only saves the scene and changed materials when you press **Ctrl+S** or
+choose a **Save** button in a prompt.
 **Ctrl+S** does nothing while you're typing in the Console; click outside its
 text field first.
 Changes made during Play Mode are always discarded on Stop. If the process is
-killed (crash, `kill -9`, closing the terminal), nothing is saved.
+killed (`kill -9`, closing the terminal, a segmentation fault), nothing is saved.
+
+If the editor stops on an internal error, it keeps a copy of the unsaved work in
+`~/.local/state/Echelon/Recovery/` and offers to **Restore** or **Discard** it
+the next time you open that project. Restoring changes no file until you save.
 
 ### Material edits don't stick
 
-Editing parameters in the Inspector changes the material in memory. Click
-**Save Material** to write it to the `.ehmaterial` file.
+**Ctrl+S** or **Save Material** writes them to the `.ehmaterial` file. The
+built-in `DefaultMaterial` is read-only: create your own with **+ New**.
 
 ### A texture looks washed out, or a normal map lights wrongly
 
