@@ -179,15 +179,7 @@ public:
         SyncViewportSize();
 
         if (m_Ctx->IsPlaying && (!m_Ctx->IsPaused || m_Ctx->StepOneFrame)) {
-            // Animate entities in play mode (also runs one frame when stepping).
-            auto registry = m_Ctx->ActiveScene->GetEntityRegistry().lock();
-            if (registry) {
-                auto meshView = registry->view<MeshComponent, TransformComponent, TagComponent>();
-                for (auto&& [entity, mesh, tc, tag] : meshView.each()) {
-                    if (tag.Tag == "Ground") continue;
-                    tc.Rotation.y += 20.0f * deltaTime;
-                }
-            }
+            // No gameplay runtime yet: Play shows the scene as authored.
             if (m_Ctx->IsPaused) m_Ctx->StepOneFrame = false;   // consumed
         } else if (!m_Ctx->IsPlaying) {
             UpdateEditorCamera(deltaTime);
