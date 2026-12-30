@@ -115,11 +115,30 @@ namespace Echelon {
             return std::dynamic_pointer_cast<T>(GetAsset(handle, forceReload));
         }
 
+        /** @brief The file of an asset; empty for built-ins and unknown handles. */
+        fs::path GetFilePath(const UUID& handle) const;
+
         Ref<Mesh> GetMesh(const UUID& handle);
         Ref<Mesh> GetMesh(const std::string& source);
 
         /** @brief Re-import a file asset in place (hot-reload); bumps the epoch. */
         bool ReloadAsset(const UUID& handle);
+
+        /**
+         * @brief While one is alive, a file without a .meta gets none: for looking at an asset without
+         *        using it. The next GetHandle() after that writes it, so a saved handle stays valid.
+         */
+        class LookOnly {
+        public:
+            LookOnly()  { ++Get().m_LookOnly; }
+            ~LookOnly() { --Get().m_LookOnly; }
+            LookOnly(const LookOnly&) = delete;
+            LookOnly& operator=(const LookOnly&) = delete;
+        };
+
+        /** @brief Unload the textures that were loaded while a LookOnly was alive, so they don't count
+         *         against the project's texture memory. Anything that needs one later loads it again. */
+        void ReleaseLookedAt();
 
         // ---- GPU device ----
 
@@ -179,6 +198,10 @@ namespace Echelon {
         std::unordered_set<UUID> m_NullLogged;          // unknown handles, and built-ins that can't be created, already reported
         uint64_t                 m_DefaultFailedEpoch = UINT64_MAX;  // epoch of a failed DefaultMaterial
         uint64_t m_Epoch = 0;
+
+        int                      m_LookOnly = 0;   ///< LookOnly objects alive
+        std::unordered_set<UUID> m_WithoutMeta;    ///< assets whose .meta one of them held back
+        std::vector<UUID>        m_LookedAt;       ///< textures loaded meanwhile
 
 #ifndef ECHELON_DIST
         FileWatcher m_Watcher;

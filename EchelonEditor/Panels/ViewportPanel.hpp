@@ -13,6 +13,7 @@
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
+#include "Theme.hpp"
 
 #include <entt/entt.hpp>
 #include <algorithm>
@@ -92,7 +93,7 @@ private:
         const ImVec2 ts   = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
         ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(),
             ImVec2(pos.x + (size.x - ts.x) * 0.5f, pos.y + std::max((size.y - ts.y) * 0.5f, 0.0f)),
-            IM_COL32(110, 110, 110, 255), text.c_str(), nullptr, wrap);
+            ImGui::GetColorU32(g_Theme.Message), text.c_str(), nullptr, wrap);
     }
 
     // Select what the picture shows there; keep the selection when the renderer cannot tell.

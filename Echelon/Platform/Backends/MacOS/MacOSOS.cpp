@@ -12,6 +12,10 @@ namespace Echelon::OS {
         return {};
     }
 
+    fs::path GetUserCacheDir() {
+        ECHELON_LOG_WARN("[OS] GetUserCacheDir not implemented on MacOS");
+        return {};
+    }
     // Silent: the log file asks for its folder before there is a logger.
     fs::path GetUserDataDir()  { return {}; }
     fs::path GetUserStateDir() { return {}; }

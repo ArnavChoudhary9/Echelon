@@ -244,6 +244,19 @@ namespace Echelon {
         return ImportAsset(file);
     }
 
+    void AssetManager::ReleaseLookedAt() {
+        for (const UUID& handle : m_LookedAt) {
+            const auto it = m_Loaded.find(handle);
+            if (it != m_Loaded.end() && it->second.use_count() == 1) m_Loaded.erase(it);
+        }
+        m_LookedAt.clear();
+    }
+
+    fs::path AssetManager::GetFilePath(const UUID& handle) const {
+        const AssetMetadata* meta = m_Registry.GetMetadata(handle);
+        return meta ? meta->FilePath : fs::path{};
+    }
+
     fs::path AssetManager::ResolveAssetFile(const fs::path& path) const {
         const std::string ext = ToLower(path.extension().string());
         if (m_ImportersByExt.find(ext) == m_ImportersByExt.end()) return {};
@@ -294,10 +307,11 @@ namespace Echelon {
 
         // Already registered for this path?
         UUID existing = m_Registry.GetHandleFromPath(key);
-        if (!existing.IsNull())
-            return existing;
-
         const fs::path metaPath = MetaPathFor(path);
+        if (!existing.IsNull()) {
+            if (m_LookOnly == 0 && m_WithoutMeta.erase(existing)) SaveMeta(*m_Registry.GetMetadata(existing), metaPath);
+            return existing;
+        }
 
         std::error_code ec;
         AssetMetadata meta;
@@ -344,8 +358,10 @@ namespace Echelon {
 
         // Persist a new handle so it is stable across runs. Never write through a symlink.
         const fs::file_type metaType = fs::symlink_status(metaPath, ec).type();
-        if (shipped.IsNull() && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular))
-            SaveMeta(meta, metaPath);
+        if (shipped.IsNull() && (!loaded || isCopy) && (metaType == fs::file_type::not_found || metaType == fs::file_type::regular)) {
+            if (m_LookOnly == 0) SaveMeta(meta, metaPath);
+            else                 m_WithoutMeta.insert(meta.Handle);
+        }
 
         return meta.Handle;
     }
@@ -426,6 +442,7 @@ namespace Echelon {
         asset->Handle = handle;
         Upload(handle, *asset);
         m_Loaded[handle] = asset;
+        if (m_LookOnly > 0 && asset->GetType() == AssetType::Texture) m_LookedAt.push_back(handle);
         return asset;
     }
 

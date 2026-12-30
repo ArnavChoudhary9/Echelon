@@ -31,6 +31,7 @@ namespace Echelon::OS {
     fs::path GetUserConfigDir() { return UserDir("XDG_CONFIG_HOME", ".config"); }
     fs::path GetUserDataDir()   { return UserDir("XDG_DATA_HOME", ".local/share"); }
     fs::path GetUserStateDir()  { return UserDir("XDG_STATE_HOME", ".local/state"); }
+    fs::path GetUserCacheDir()  { return UserDir("XDG_CACHE_HOME", ".cache"); }
 
     /** @brief Remove what the AppImage runtime set, and every path into its mount (e.g. in LD_LIBRARY_PATH). */
     static void LeaveAppImage(const fs::path& mount) {

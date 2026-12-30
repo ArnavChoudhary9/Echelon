@@ -42,6 +42,7 @@ namespace Echelon {
     class Scene;
     class Device;
     class Texture;
+    class Material;
 
     /**
      * @brief Metadata returned by a renderer plugin so the engine can
@@ -126,6 +127,19 @@ namespace Echelon {
 
         /** @brief Get statistics for the last completed frame. */
         virtual RenderStats GetStats() const { return {}; }
+
+        /**
+         * @brief Draw a material on a lit sphere, e.g. for a file browser.
+         *
+         * May be called at any time between two Render() calls, also while the UI is being built.
+         * The viewport's picture, Pick() and GetStats() must be the same after it as before.
+         *
+         * @param material For this renderer, never null. May be destroyed right after the call.
+         * @param output   Square, otherwise like Render()'s. The sphere is centred and its outline
+         *                 touches the edges: the caller cuts it out, so the background doesn't matter.
+         * @return false if this is unsupported or the material can't be drawn.
+         */
+        virtual bool RenderMaterialPreview(const Ref<Material>& /*material*/, const Ref<Texture>& /*output*/) { return false; }
     };
 
 } // namespace Echelon
@@ -148,7 +162,7 @@ namespace Echelon {
 
 // Raise this on ANY change to the interface above: the engine refuses plugins
 // built with another number instead of crashing in them.
-#define ECHELON_RENDERER_ABI_VERSION 5
+#define ECHELON_RENDERER_ABI_VERSION 6
 
 // Emits every symbol the engine looks up in a plugin. The class needs a default
 // constructor. The version function must exist only in plugins, never in the

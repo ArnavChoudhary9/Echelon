@@ -106,4 +106,16 @@ namespace Echelon {
         glBindTexture(m_GLTarget, 0);
     }
 
+    bool OpenGLTexture::GetData(void* data, uint64_t size) const
+    {
+        if (m_Type == TextureType::TextureCube || m_Format != TextureFormat::RGBA8_UNORM
+            || size < uint64_t(m_Width) * m_Height * 4)
+            return false;
+
+        glBindTexture(m_GLTarget, m_Handle);
+        glGetTexImage(m_GLTarget, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+        glBindTexture(m_GLTarget, 0);
+        return true;
+    }
+
 } // namespace Echelon

@@ -484,6 +484,9 @@ namespace Echelon {
         if (!result.IsSuccess() && !files->Refused.empty())
             result = ImportResult("'" + files->Refused + "' is outside the project and the renderers' shader folders, "
                                   "so a shader can't read it. " + result.GetMessage());
+        if (const auto shader = result.GetAs<ShaderAsset>())
+            for (const FileStamp& input : files->Inputs)
+                if (fs::exists(input.Status)) shader->SourceFiles.push_back(input.Path.string());
         result.SetInputs(std::move(files->Inputs));
         return result;
     }

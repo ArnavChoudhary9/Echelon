@@ -28,6 +28,15 @@ static void* StbRealloc(void* p, size_t size) { return size <= s_StbLimit ? std:
 // stb_image: the single translation unit that carries the implementation.
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION   // the editor writes its previews with it
+#if defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "stb_image_write.h"
+#if defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
 
 #ifndef ECHELON_PLATFORM_WINDOWS
 #include <unistd.h>   // sysconf
@@ -42,6 +51,12 @@ namespace Echelon {
         if (pages > 0 && pageSize > 0) memory = static_cast<size_t>(pages) * static_cast<size_t>(pageSize);
 #endif
         return std::max(memory / 2, size_t(4) << 30);
+    }
+
+    void TextureImporter::LimitDecoder(int width, int height) {
+        // Up to 4 channels of 2 bytes (4 for HDR), and buffers that grow by doubling. JPEG pads to whole blocks.
+        const size_t padded = (static_cast<size_t>(width) + 64) * (static_cast<size_t>(height) + 64);
+        s_StbLimit = std::min(padded * 16 + kStbSpare, kMaxStbAllocation);
     }
 
     // ------------------------------------------------------------------
@@ -115,9 +130,7 @@ namespace Echelon {
                 return refused;
             }
 
-            // Up to 4 channels of 2 bytes (4 for HDR), and buffers that grow by doubling. JPEG pads to whole blocks.
-            const size_t padded = (static_cast<size_t>(width) + 64) * (static_cast<size_t>(height) + 64);
-            s_StbLimit = std::min(padded * 16 + kStbSpare, kMaxStbAllocation);
+            LimitDecoder(width, height);
         }
 
         auto texture = CreateRef<TextureAsset>();
