@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [pre-dev, dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Fedora 44's Mesa offers OpenGL 4.6 in software (llvmpipe); Ubuntu 24.04's stops at 4.5.
+    # ci-test.sh fails if the GPU tests can't run.
+    container: fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - name: Install the README's packages, and a software GPU
+        run: >-
+          dnf -y -q install gcc-c++ make python3 git dbus-libs mesa-libGL-devel
+          libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel
+          mesa-dri-drivers glx-utils xorg-x11-server-Xvfb
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Build
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: MAKEFLAGS="-j$(nproc)" scripts/build.sh "--${CONFIG,,}"
+        shell: bash
+
+      - name: Test
+        env:
+          CONFIG: ${{ matrix.config }}
+        # Not as root, who may write to read-only files: some tests check that nobody does.
+        run: |
+          useradd tester && chown -R tester .
+          runuser -u tester -- xvfb-run -a scripts/ci-test.sh "$CONFIG"
+        shell: bash
+
+  appimage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Build the AppImage
+        env:
+          PODMAN_LIMITS: ""
+        run: scripts/package.sh
+
+      - name: Check that it starts
+        run: ./dist/Echelon-*-x86_64.AppImage --appimage-extract-and-run --version
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Echelon-AppImage
+          path: dist/*.AppImage
+          if-no-files-found: error
