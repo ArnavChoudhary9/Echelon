@@ -90,7 +90,7 @@ namespace Echelon {
     class ENGINE_API InputActions {
     public:
         /** @brief Other actions start over: a key that is down is held, not pressed. The same ones change nothing. */
-        void SetActions(std::vector<InputAction> actions);
+        void SetActions(const std::vector<InputAction>& actions);
         const std::vector<InputAction>& Actions() const { return m_Actions; }
         const InputAction* Find(std::string_view name) const;
 

@@ -168,8 +168,10 @@ namespace Echelon {
     }
 
     bool WriteInputFile(const fs::path& path, const std::vector<InputAction>& actions, std::string& error) {
+        // Only for a file of the open project: Project::Create writes a new one while another is open.
         const auto project = Project::GetActive();
-        if (project && !project->UnconfirmedTarget(path).empty()) {
+        if (project && IsInside(path.lexically_normal(), project->GetRootDirectory().lexically_normal()) &&
+            !project->UnconfirmedTarget(path).empty()) {
             error = "a link leads outside the project";
             return false;
         }

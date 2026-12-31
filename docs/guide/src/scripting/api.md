@@ -68,7 +68,8 @@ controller number, 0 to 3; without it keyboard, mouse and every controller are r
 | `Input::Axis("Zoom")` | A 1D axis action, `float`, per second |
 | `Input::Axis2("Move")` | A 2D axis action, `vec2`, +y up, per second |
 
-An unknown name is a script error, and so is asking an action for another type than it has.
+An unknown name is a script error, and so is asking an action for another type than it has, or a
+controller number outside 0 to 3.
 
 The raw keys and mouse:
 
@@ -84,10 +85,11 @@ The raw keys and mouse:
 | `Input::mouseDelta` | `vec2`, pixels moved since the last frame, +y down |
 | `Cursor::locked`, `Cursor::visible` | Lock the pointer for mouse look, or hide it |
 
-`Key` has `A`–`Z`, `D0`–`D9`, `KP0`–`KP9`, `F1`–`F12`, `Space`, `Apostrophe`, `Comma`, `Minus`,
+`Key` has `A`–`Z`, `D0`–`D9`, `KP0`–`KP9`, `F1`–`F25`, `Space`, `Apostrophe`, `Comma`, `Minus`,
 `Period`, `Slash`, `Semicolon`, `Equal`, `LeftBracket`, `Backslash`, `RightBracket`, `GraveAccent`,
 `Escape`, `Enter`, `Tab`, `Backspace`, `Insert`, `Delete`, `Right`, `Left`, `Down`, `Up`, `PageUp`,
-`PageDown`, `Home`, `End`, `CapsLock`, `KPDecimal`, `KPDivide`, `KPMultiply`, `KPSubtract`,
+`PageDown`, `Home`, `End`, `CapsLock`, `ScrollLock`, `NumLock`, `PrintScreen`, `Pause`, `Menu`,
+`World1`, `World2`, `KPDecimal`, `KPDivide`, `KPMultiply`, `KPSubtract`,
 `KPAdd`, `KPEnter`, `KPEqual`, and `Left`/`Right` `Shift`, `Control`, `Alt`, `Super`
 (`Key::LeftShift`).
 

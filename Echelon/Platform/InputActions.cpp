@@ -146,9 +146,9 @@ namespace Echelon {
         return inputs;
     }
 
-    void InputActions::SetActions(std::vector<InputAction> actions) {
+    void InputActions::SetActions(const std::vector<InputAction>& actions) {
         if (actions == m_Actions) return;
-        m_Actions = std::move(actions);
+        m_Actions = actions;
         Reset();
     }
 

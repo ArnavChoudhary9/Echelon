@@ -409,29 +409,38 @@ TEST_CASE("scripts: actions are read, and a changed file takes effect during Pla
     CHECK_FALSE(p.Runtime.IsPaused());
 }
 
-TEST_CASE("scripts: the file watcher picks up a changed or newly created input file") {
-    Play p("if (Input::IsGamepadConnected(0)) return;\n entity.transform.position.x = Input::Axis2(\"Move\").x;");
-    p.Manager.Init();
+TEST_CASE("input file: a new project gets one while another project is open") {
+    Play p("");
+    const Ref<Project> other = Project::Create(p.Dir.Path() / "Other", "Other");
+    REQUIRE(other);
+    CHECK(fs::exists(p.Dir.Path() / "Other/Assets/Input.ehinput"));
+}
+
+TEST_CASE("scripts: the file watcher picks up an input file created and changed during Play") {
+    Play p("entity.transform.position.x = Input::Axis2(\"Move\").x;");
+    p.Manager.Init();   // starts the watcher
     fs::remove(p.File());
-    Project::Create(p.Dir.Path() / "Other", "Other");   // leaves p's project without a file
-    Project::Open(p.Dir.Path() / "Project");
-    p.Dir.Write("Project/Assets/Scripts/S.as", "class S { void OnUpdate(float) {} }");
     p.Runtime.Start(p.Scene_);
     p.Runtime.Tick(kDt);
+    REQUIRE(p.Runtime.IsPaused());   // no file yet
 
     std::string error;
-    REQUIRE(WriteInputFile(p.File(), DefaultInputActions(), error));   // created during Play
+    std::vector<InputAction> actions = DefaultInputActions();
+    REQUIRE(WriteInputFile(p.File(), actions, error));
+    p.Runtime.SetPaused(false);
+    p.Backend.Keys = { Key::D, Key::L };
     p.Runtime.Tick(kDt);
     CHECK_FALSE(p.Runtime.IsPaused());
+    CHECK(p.At().x == 1.0f);
 
-    std::vector<InputAction> actions = DefaultInputActions();
-    actions[0].Name = "Walk";
+    actions[0].Bindings = { Bind("L", InputDirection::Left) };
     REQUIRE(WriteInputFile(p.File(), actions, error));
-    for (int i = 0; i < 200 && p.Logged("Hot-reloaded") == 0; ++i) {
+    for (int i = 0; i < 200 && p.At().x == 1.0f; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         p.Manager.Update();
+        p.Runtime.Tick(kDt);
     }
-    CHECK(p.Logged("Hot-reloaded") >= 1);
+    CHECK(p.At().x == -1.0f);
 }
 
 TEST_CASE("scripts: a wrong name, type or controller number is a script error") {

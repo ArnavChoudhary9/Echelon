@@ -65,7 +65,7 @@ void OnUpdate(float dt) override {
 Queries take an optional controller number. An unknown name reads at rest. `DefaultInputActions()`
 gives a new project's actions, `Actions()` and `SetActions()` change them in code, and
 `WriteInputFile` saves them. For hot reload, load the file through the `AssetManager` as an
-`InputActionsAsset` and call `SetActions` with it each frame; unchanged actions cost nothing.
+`InputActionsAsset` and call `SetActions` with it each frame; unchanged actions are only compared.
 
 ## Input events
 
