@@ -8,6 +8,7 @@
 #include "Scene/SceneRuntime.hpp"
 
 #include <filesystem>
+#include <limits>
 
 using namespace Echelon;
 
@@ -71,6 +72,24 @@ TEST_CASE("Gizmo shapes: spot cones have the light's angles and reach its range,
         for (const glm::vec3& point : { a, b })
             if (glm::length(point - apex) > 1e-3f)
                 CHECK(glm::dot(glm::normalize(point - apex), dir) >= std::cos(glm::radians(30.0f)) - 1e-4f);
+}
+
+TEST_CASE("Gizmo shapes: values from a scene file draw what the light does") {
+    const glm::vec3 apex(0.0f), dir(0, -1, 0);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    // A range below zero reaches nothing: no sphere, and no cone pointing backwards.
+    for (const Segments& shape : { PointShape(apex, -5.0f), SpotShape(apex, dir, -5.0f, 10.0f, 20.0f) })
+        for (const auto& [a, b] : shape) CHECK(glm::length(b) < 1e-5f);
+    // The shader compares cosines, so these angles light what 30 degrees does.
+    for (const float angle : { -30.0f, 330.0f, 390.0f })
+        for (const auto& [a, b] : SpotShape(apex, dir, 1.0f, angle, angle))
+            for (const glm::vec3& point : { a, b })
+                if (glm::length(point) > 1e-3f)
+                    CHECK(glm::dot(glm::normalize(point), dir) >= std::cos(glm::radians(30.0f)) - 1e-4f);
+    // NaN angles draw nothing.
+    const glm::mat4 view = glm::ortho(-4.0f, 4.0f, -3.0f, 3.0f, -10.0f, 10.0f);
+    for (const auto& [from, to] : SpotShape(apex, dir, 1.0f, nan, nan))
+        CHECK_FALSE(ProjectSegment(view, from, to, kPos, kSize));
 }
 
 TEST_CASE("Gizmo shapes: point circles are the range; sun rays run along the light") {

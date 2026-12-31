@@ -53,6 +53,7 @@ inline Echelon::Camera PlacedCamera(entt::registry& reg, entt::entity e, uint32_
 /** @brief An arc of @p radius around @p center, in the plane of the unit axes @p u and @p v. */
 inline void AddArc(Segments& out, const glm::vec3& center, const glm::vec3& u, const glm::vec3& v,
                    float radius, float from = 0.0f, float to = 6.2831853f) {
+    if (!std::isfinite(to - from)) return;   // a NaN angle from a scene file
     const int steps = std::max(1, static_cast<int>(std::ceil(std::abs(to - from) / 6.2831853f * 48.0f)));
     const auto at = [&](int i) {
         const float a = from + (to - from) * static_cast<float>(i) / static_cast<float>(steps);
@@ -84,6 +85,7 @@ inline Segments SunShape(const glm::vec3& position, const glm::vec3& dir, float 
 /** @brief Three circles of the sphere the light reaches. */
 inline Segments PointShape(const glm::vec3& position, float range) {
     Segments out;
+    range = std::max(0.0f, range);   // below zero the light reaches nothing
     AddArc(out, position, { 1, 0, 0 }, { 0, 1, 0 }, range);
     AddArc(out, position, { 1, 0, 0 }, { 0, 0, 1 }, range);
     AddArc(out, position, { 0, 1, 0 }, { 0, 0, 1 }, range);
@@ -98,9 +100,12 @@ inline Segments SpotShape(const glm::vec3& position, const glm::vec3& dir, float
                           float innerDegrees, float outerDegrees) {
     Segments out;
     const auto [u, v] = Across(dir);
-    const float outer = glm::radians(std::clamp(outerDegrees, 0.0f, 180.0f));
+    range = std::max(0.0f, range);
+    // The shader only sees the cosine, so -30 and 390 light what 30 does.
+    const auto half = [](float degrees) { return std::acos(std::cos(glm::radians(degrees))); };
+    const float outer = half(outerDegrees);
     // An inner angle above the outer one gives a hard edge at the outer one.
-    const float inner = std::min(glm::radians(std::clamp(innerDegrees, 0.0f, 180.0f)), outer);
+    const float inner = std::min(half(innerDegrees), outer);
     for (const float angle : { outer, inner }) {
         const glm::vec3 center = position + dir * (range * std::cos(angle));
         const float radius = range * std::sin(angle);

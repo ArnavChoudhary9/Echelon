@@ -34,6 +34,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.1**
+- *v0.2.2:* Toon lights a spot inside out when the inner angle is above the outer one (typed into the Inspector or from a file): `smoothstep` runs backwards, lighting everything outside the inner angle. Equal angles divide by zero there (found by reading `Toon.slang`; Ray gives a hard edge)
 - *v0.2.1:* paused, through an orthographic camera, a click on the centre of a move handle throws the entity far along the view (83 units seen; Stop takes it back). ImGuizmo starts its mouse ray at depth 0 in clip space, the middle of an orthographic range, and mirrors what is in front of it: give it a projection whose middle depth is behind the camera (`Gizmo.hpp`)
 - *v0.2.2:* lights ignore the transform's Z rotation (`UploadLights`, Compute), so the Z ring, or turning a downward light about world Z, does nothing to where it shines
 - *v0.2.2:* the Console shows Japanese and other CJK text as `???`: the UI font has no such glyphs (copying gives the right text)
