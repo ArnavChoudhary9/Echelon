@@ -78,9 +78,13 @@ public:
 
         const TransformComponent before = tc;
         const glm::mat4 beforeWorld = world;
+        // ImGuizmo turns a mirrored frame against the mouse, so it is shown an unmirrored one.
+        const float flip = mode == GizmoMode::Rotate && glm::determinant(glm::mat3(world)) < 0.0f ? -1.0f : 1.0f;
+        world[0] *= flip;
         const bool changed = ImGuizmo::Manipulate(glm::value_ptr(ctx.View), glm::value_ptr(ctx.Projection), operation,
                                                   settings.Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
                                                   glm::value_ptr(world), nullptr, snapping ? snap : nullptr);
+        world[0] *= flip;
         if (!m_Dragging && ImGuizmo::IsUsing()) {
             m_Dragging   = true;
             m_Mode       = mode;

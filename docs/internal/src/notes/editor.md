@@ -290,4 +290,7 @@ To change the default, copy your own `imgui.ini` back into Resources.
 - Cancelling restores the transform and keeps ImGuizmo disabled until the button is released.
 - Only the edited part is written back. Scale is start × factor, so mirrored entities stay mirrored;
   `glm::decompose` would flip them on rotate.
+- A drag is applied only while `ImGui::IsMousePosValid()`: on focus loss ImGui sets the mouse to `-FLT_MAX`,
+  and the move handle turned that into NaN.
+- A mirrored entity is shown to the rotate handle unmirrored, or its local rings turn against the mouse.
 - Settings are in `<config>/gizmo.yaml`, not `editor.yaml`, which the theme code rewrites.
