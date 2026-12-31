@@ -113,7 +113,8 @@ namespace Echelon {
                 void*& handle = *static_cast<void**>(object->GetAddressOfProperty(p));
                 if (!handle) continue;
                 asIScriptObject* child = (typeId & asTYPEID_SCRIPTOBJECT) ? static_cast<asIScriptObject*>(handle) : nullptr;
-                // Never the last reference: the collector holds one too.
+                // A class that can't form a cycle is not in the collector, so this may free it.
+                if (child && !(child->GetObjectType()->GetFlags() & asOBJ_GC)) child = nullptr;
                 m_Engine->ReleaseScriptObject(handle, m_Engine->GetTypeInfoById(typeId));
                 handle = nullptr;
                 if (child && garbage(child)) pending.push_back(child);
@@ -126,7 +127,8 @@ namespace Echelon {
     //  - deep nesting. It over-counts rather than model the grammar: open brackets, plus the
     //    operators and `if`/`for`/`while`/`do` of the unfinished statement, plus every `else` of the
     //    open blocks (an else-if chain nests one level per link);
-    //  - `&out`: AngelScript frees a temporary twice for `f(Transform().position)`.
+    //  - `&out`: AngelScript frees a temporary twice for `f(Transform().position)`;
+    //  - calls to two functions of the string add-on.
     bool ScriptEngine::RefusesSource(const std::string& name, const std::string& code) {
         struct Level { int Chain = 0; int Elses = 0; };
         std::vector<Level> levels(1);
@@ -148,8 +150,9 @@ namespace Echelon {
                 levels.back().Chain = 0;
             };
             const bool word = std::isalpha(static_cast<unsigned char>(token[0]));
+            const bool wordOperator = token == "and" || token == "or" || token == "xor" || token == "is";
             // A `}` ends a statement unless the expression goes on with an operator.
-            if (closedBrace && (word || token == "{" || token == "}")) endChain();
+            if (closedBrace && ((word && !wordOperator) || token == "{" || token == "}")) endChain();
             closedBrace = token == "}";
 
             if (token == "{" || token == "(" || token == "[") {
@@ -166,7 +169,7 @@ namespace Echelon {
                 ++levels.back().Elses;
                 ++depth;
             } else if (kind == asTC_KEYWORD && (!word || token == "if" || token == "for" || token == "foreach" ||
-                                                token == "while" || token == "do" || token == "not")) {
+                                                token == "while" || token == "do" || token == "not" || wordOperator)) {
                 ++levels.back().Chain;
                 ++depth;
             }
@@ -177,6 +180,12 @@ namespace Echelon {
             }
             if (token == "out" && previous == "&") {
                 m_Error = Line(name.c_str(), tokenLine, "Scripts can't declare `&out` parameters: return the value instead");
+                return true;
+            }
+            // The string add-on's: `scan` takes `?&out`, and `regexFind` runs std::regex, which
+            // overflows the native stack on long input.
+            if (token == "(" && (previous == "scan" || previous == "regexFind")) {
+                m_Error = Line(name.c_str(), tokenLine, ("Scripts can't call `" + previous + "`").c_str());
                 return true;
             }
             previous = token;
@@ -206,6 +215,12 @@ namespace Echelon {
             refused |= check(module.GetFunctionByIndex(i));
         for (asUINT i = 0; i < module.GetObjectTypeCount(); ++i) {
             asITypeInfo* type = module.GetObjectTypeByIndex(i);
+            // Its objects would belong to several modules, and Discard clears a module's.
+            if (type->GetFlags() & asOBJ_SHARED) {
+                if (!m_Error.empty()) m_Error += '\n';
+                m_Error += module.GetName() + std::string(": Scripts can't declare `shared` classes: ") + type->GetName();
+                refused = true;
+            }
             for (asUINT m = 0; m < type->GetMethodCount(); ++m)
                 refused |= check(type->GetMethodByIndex(m, false));
             // Listed only when the class declares `~`.

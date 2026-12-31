@@ -285,6 +285,11 @@ TEST_CASE("script: deeply nested code is refused before it is compiled") {
         body("bool b = " + repeat("true ? true : ", n) + "true;"),
         body("int x; " + repeat("x = ", n) + "1;"),
         body("int x = 1" + repeat(" + 1", n) + ";"),
+        body("bool b = true" + repeat(" and true", n) + ";"),
+        body("bool b = true" + repeat(" or true", n) + ";"),
+        body("bool b = true" + repeat(" xor true", n) + ";"),
+        body("int x; bool b = @x" + repeat(" is null", n) + ";"),
+        body("bool b = function() {}" + repeat(" is function() {}", n) + ";"),
         repeat("array<", n) + "int" + repeat(">", n) + " a;",
         repeat("namespace a { ", n) + repeat("}", n),
         body("int x = " + repeat("f(function() {} = ", n) + "1" + repeat(")", n) + ";"),
@@ -294,6 +299,29 @@ TEST_CASE("script: deeply nested code is refused before it is compiled") {
         CAPTURE(code.substr(0, 80));
         CHECK_FALSE(scripts.Build("test.as", code));
         CHECK(Contains(scripts.GetError(), "Code is nested too deeply"));
+    }
+
+    // Each pattern just under the cap must compile or fail cleanly, not overflow the stack.
+    const std::string near[] = {
+        body("int x = " + repeat("(", 250) + "1" + repeat(")", 250) + ";"),
+        body(repeat("{", 250) + repeat("}", 250)),
+        body("int x; if (x == 0) {}" + repeat(" else if (x == 0) {}", 120)),
+        body(repeat("if (true) ", 240) + ";"),
+        body(repeat("while (true) ", 120) + ";"),
+        body(repeat("for (;;) ", 240) + ";"),
+        body("int x = " + repeat("- ", 250) + "1;"),
+        body("bool b = " + repeat("not ", 250) + "true;"),
+        body("bool b = " + repeat("true ? true : ", 80) + "true;"),
+        body("int x; " + repeat("x = ", 250) + "1;"),
+        body("int x = 1" + repeat(" + 1", 250) + ";"),
+        body("bool b = true" + repeat(" and true", 250) + ";"),
+        body("bool b = function() {}" + repeat(" is function() {}", 60) + ";"),
+        repeat("namespace a { ", 250) + repeat("}", 250),
+    };
+    for (const std::string& code : near) {
+        CAPTURE(code.substr(0, 80));
+        scripts.Build("test.as", code);
+        CHECK_FALSE(Contains(scripts.GetError(), "nested too deeply"));
     }
 
     CHECK_FALSE(scripts.Build("test.as", body(repeat("\n{", 300))));
@@ -397,4 +425,38 @@ TEST_CASE("script: scripts can't declare properties") {
     // Compiling either of these asserts inside AngelScript when script properties are allowed.
     CHECK_FALSE(scripts.Build("a.as", "class C { int p { get const { return 1; } set {} } } void f(int &out v) { v = 1; } void run(Entity, float) { f(C().p); }"));
     CHECK_FALSE(scripts.Build("b.as", "class C { int get_p() const property { return 1; } void set_p(int) property {} } void f(int &out v) { v = 1; } void run(Entity, float) { f(C().p); }"));
+}
+
+TEST_CASE("script: the add-on's risky functions are refused") {
+    ScriptEngine scripts;
+    // Compiled, this asserts inside AngelScript.
+    CHECK_FALSE(scripts.Build("test.as", "void run(Entity, float) { scan(\"1\", Transform().position); }"));
+    CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't call `scan`"));
+    CHECK_FALSE(scripts.Build("test.as", "void run(Entity, float) { string s; s.regexFind (\"(a|b)*\"); }"));
+    CHECK(Contains(scripts.GetError(), "`regexFind`"));
+}
+
+TEST_CASE("script: rebuilding frees objects the collector does not track") {
+    ScriptEngine scripts;
+    REQUIRE(Run(scripts, R"(
+        class Leaf { int a; }
+        class N { N@ next; Leaf@ leaf; }
+        N@ head;
+        void run(Entity, float) { for (int i = 0; i < 20; i++) { N n; @n.leaf = Leaf(); @n.next = head; @head = n; } }
+    )", {}) == "");
+    CHECK(scripts.Build("test.as", "void run(Entity, float) {}"));
+}
+
+TEST_CASE("script: shared classes are refused, so a rebuild leaves other modules alone") {
+    ScriptEngine scripts;
+    const char* shared = "shared class N { N@ next; }\nN@ head;\nvoid run(Entity, float) {}";
+    CHECK_FALSE(scripts.Build("a.as", shared));
+    CHECK(Contains(scripts.GetError(), "a.as: Scripts can't declare `shared` classes: N"));
+
+    const char* code = "class N { N@ next; } N@ head; void run(Entity, float) { if (head is null) { @head = N(); @head.next = N(); } else { @head.next.next = null; } }";
+    REQUIRE(scripts.Build("a.as", code));
+    REQUIRE(scripts.Build("b.as", code));
+    REQUIRE(scripts.Call("b.as", "run", {}, 0));
+    REQUIRE(scripts.Build("a.as", code));
+    CHECK(scripts.Call("b.as", "run", {}, 0));   // b's chain is still linked
 }
