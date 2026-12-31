@@ -43,11 +43,12 @@ other project in the editor's own folder if that folder is read-only.
 ## Logs
 
 Log messages go to the editor's [Console](../editor/console.md), to the
-terminal, and to files in `~/.local/state/Echelon/` (`ECHELON.log` is not written in
+terminal, and to files in `~/.local/state/Echelon/` (the engine logs are not written in
 Dist builds). Replies to Console commands, and errors from opening or creating a
 project, appear only in the Console.
 
-- `ECHELON.log`: engine messages (asset loading, shader compilation, renderer)
+- `ECHELON-EchelonEditor.log`: engine messages (asset loading, shader compilation, renderer).
+  The runner writes its own, `ECHELON-EchelonRunner.log`
 - `Echelon Editor.log`: application messages
 
 When something doesn't look right, the logs are the first place to look.

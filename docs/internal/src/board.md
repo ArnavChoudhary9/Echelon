@@ -34,18 +34,13 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.0**
-- *v0.2.1:* the editor and the runner both truncate `ECHELON.log` on start, so starting one wipes the other's log
 - *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
 - *v0.2.3:* the runner shows an empty window and exits 0 when the project's renderer is missing; it should fail
-- *v0.2.1:* emptying a script logs `[Script] :0: Nothing was built in the module` with no file name (the next line names it)
 - *v0.2.2:* any asset reload, a script save included, seems to recompile the render pass graph (not confirmed)
 - *v0.2.2:* opening a script waits for `xdg-mime` on the UI thread, so a hung helper freezes the editor (`LinuxOS.cpp`; found by reading)
 - *v0.2.2:* editing a field whose type changed replaces the old saved value without saying one existed (found by reading)
-- *v0.2.1:* saving a scene after deleting entities can reorder the file, so two same-named entities swap places on reload (`SceneSerializer` writes in EnTT pool order; the creation counter could order it)
 - *v0.2.2:* tests fail when `TMPDIR` contains `..` (seen once, not diagnosed; probably path handling)
-- *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
 - *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
-- *v0.2.1:* editor shortcuts stay live during Play, so a game using Ctrl with S or O also saves or opens the project dialog (found by reading)
 - *v0.2.2:* `OS::OpenInTextEditor` fails without a log line when `pipe2` fails, though `OS.hpp` says failures are logged (found by reading)
 
 **v0.1.1 leftovers (P3)**

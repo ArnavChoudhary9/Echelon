@@ -13,7 +13,7 @@ the editor and runs from the build folder; the AppImage does not include it.
 - A script that fails is logged once and switched off; the rest keeps running. There is no pause.
 - Closing the window runs `OnDestroy`. Ending the process another way (`Ctrl+C`) does not.
 - `Debug::Log` lines and script errors go to the terminal. Release and Debug builds also write
-  `Echelon Runner.log` and `ECHELON.log` to the [log folder](../getting-started/launching.md).
+  `Echelon Runner.log` and `ECHELON-EchelonRunner.log` to the [log folder](../getting-started/launching.md).
 
 [Scripts](../scripting/writing-scripts.md) can crash or hang it: only run projects you trust.
 Try it on the [sample game](../scripting/sample-game.md).

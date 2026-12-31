@@ -12,12 +12,18 @@
     namespace Echelon {
         // Inline variable: one shared instance across all TUs and shared libs.
         inline Ref<Logger> s_CoreLogger;
+
+        // Named after the executable (the application has no name yet), so that the editor and
+        // the runner don't truncate each other's log.
+        inline fs::path EngineLogFile() {
+            return OS::GetUserStateDir() / ("ECHELON-" + OS::ExecutablePath().filename().string() + ".log");
+        }
     }
 
     #define INIT_ECHELON_LOGGER() \
         ::Echelon::s_CoreLogger = ::Echelon::CreateRef<::Echelon::Logger>("ECHELON"); \
         ::Echelon::s_CoreLogger->AddSink(::Echelon::ConsoleSink); \
-        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink(::Echelon::OS::GetUserStateDir() / "ECHELON.log")); \
+        ::Echelon::s_CoreLogger->AddSink(::Echelon::FileSink(::Echelon::EngineLogFile())); \
         ::Echelon::s_CoreLogger->AddSink(::Echelon::LogBuffer::Get().GetSink());
 
     // Release the core logger deterministically before the program exits.

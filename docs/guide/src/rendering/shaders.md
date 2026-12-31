@@ -13,7 +13,7 @@ There are three kinds:
 | **Fullscreen shader** | a `fullscreen` pipeline pass | `[shader("vertex")]` + `[shader("fragment")]` |
 | **Compute shader** | a `compute` pipeline pass | `[shader("compute")]` |
 
-Compile errors appear in `ECHELON.log`, and the object or pass falls back to
+Compile errors appear in `ECHELON-EchelonEditor.log`, and the object or pass falls back to
 the magenta error shader (or the last good version on hot reload). A shader that
 failed is compiled again once you save it, or a file it imports.
 

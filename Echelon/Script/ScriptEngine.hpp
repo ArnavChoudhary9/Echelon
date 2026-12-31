@@ -21,6 +21,7 @@ class asIScriptModule;
 class asIScriptObject;
 class asIScriptFunction;
 class asITypeInfo;
+struct asSMessageInfo;
 
 namespace Echelon {
     class Material;
@@ -127,11 +128,13 @@ namespace Echelon {
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
         bool RefusesSource(const std::string& name, const std::string& code);
+        static void OnMessage(const asSMessageInfo* message, ScriptEngine* self);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
         bool Execute(asIScriptContext* context, const Entity& self);   // of a prepared context
 
         asIScriptEngine* m_Engine = nullptr;
         std::string m_Error;
+        std::string m_Building;   // the module Build is compiling
         std::chrono::milliseconds m_TimeLimit{ 100 };
         std::chrono::steady_clock::time_point m_Deadline;
         int m_Depth = 0;

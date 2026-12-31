@@ -24,7 +24,9 @@ Play Mode previews the scene through its **primary camera**.
 
 Play runs the [scripts](../scripting/writing-scripts.md) on the scene's entities. Plain keys, `P`
 and `` ` `` included, go to them while the viewport has focus; after pressing the **Play** button,
-click the viewport (again after **Restart**). **Esc** releases a locked cursor.
+click the viewport (again after **Restart**). **Esc** releases a locked cursor. While the game has
+the input, `Ctrl+S`, `Ctrl+O` and `Ctrl+Shift+N` are its keys too and do nothing in the editor
+(pause, or click another panel, to use them); `Ctrl+P` and `F1` still work.
 
 A script error pauses Play and shows the file and line in the [Console](console.md). Saving a
 script during Play [reloads it](../scripting/writing-scripts.md#changing-a-script-while-it-runs).

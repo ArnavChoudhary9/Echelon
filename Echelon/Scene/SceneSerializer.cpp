@@ -7,6 +7,7 @@
 
 #include "yaml-cpp/yaml.h"
 
+#include <algorithm>
 #include <fstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -155,10 +156,13 @@ namespace Echelon {
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
         if (registry) {
-            auto view = registry->view<IDComponent>();
-            // EnTT iterates newest first: go backwards so loading restores the same order.
-            for (auto it = view.rbegin(); it != view.rend(); ++it) {
-                Entity entity(*it, m_Scene);
+            // Oldest first, so loading restores the order. EnTT's own changes when an entity is destroyed.
+            std::vector<std::pair<uint64_t, entt::entity>> ordered;
+            for (auto&& [handle, order] : registry->view<CreationOrderComponent>().each())
+                ordered.emplace_back(order.Index, handle);
+            std::sort(ordered.begin(), ordered.end());
+            for (const auto& [order, handle] : ordered) {
+                Entity entity(handle, m_Scene);
                 if (!entity)
                     continue;
                 SerializeEntity(entity, out);
