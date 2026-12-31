@@ -125,7 +125,7 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Started() {
-        m_InputOpen = m_CursorReleased = m_Stopping = false;
+        m_InputOpen = m_CursorReleased = false;
         m_LastMouse.reset();
         m_Elapsed = 0.0;
         m_TickClones = m_TickEvents = 0;
@@ -220,7 +220,6 @@ namespace Echelon {
     // ---- What scripts ask for ----
 
     ScriptEntity ScriptRuntime::Clone(const ScriptEntity& source) {
-        if (m_Stopping) return {};
         if (!m_Current) { Throw("Clone works only in a callback"); return {}; }
         const Ref<Scene>& scene = GetScene();
         const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
@@ -274,7 +273,6 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Destroy(const ScriptEntity& entity) {
-        if (m_Stopping) return;
         if (!m_Current) { Throw("Destroy works only in a callback"); return; }
         if (!entity.Owner.expired() && GetScene()->GetEntityRegistry().lock()->valid(entity.Handle))
             m_Destroyed.push_back(entity.Handle);   // the same one twice is skipped at the flush
@@ -290,7 +288,6 @@ namespace Echelon {
     }
 
     void ScriptRuntime::SendEvent(const std::string& name, float value) {
-        if (m_Stopping) return;
         if (!m_Current) { Throw("SendEvent works only in a callback"); return; }
         if (m_TickEvents >= kMaxEventsPerTick) {
             Throw("Too many events: the limit is " + std::to_string(kMaxEventsPerTick) + " a tick");
@@ -301,7 +298,6 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Invoke(const std::string& method, float delay, float interval) {
-        if (m_Stopping) return;
         if (!m_Current) { Throw("Invoke works only in a callback"); return; }
         asITypeInfo* type = m_Current->Object->GetObjectType();
         if (!type->GetMethodByDecl(("void " + method + "()").c_str())) {
@@ -377,7 +373,7 @@ namespace Echelon {
 
         std::unordered_set<entt::entity> dying;
         for (const entt::entity root : roots)
-            if (registry->valid(root))
+            if (registry->valid(root) && !dying.count(root))   // once, however often it was asked
                 for (const Entity& entity : scene->GetSubtree(Entity(root, CreateWeakRef(scene))))
                     dying.insert(entity);
         for (Instance& instance : m_Instances) {
@@ -484,7 +480,7 @@ namespace Echelon {
     void ScriptRuntime::Stopping() {
         m_InputOpen = false;
         if (m_Scripts) m_Scripts->GetState().Input = false;
-        m_Stopping = true;   // OnDestroy's clones, destroys, events and timers are ignored
+        m_TickClones = m_TickEvents = 0;   // OnDestroy's own calls work; what they queue is dropped below
         for (Instance& instance : m_Instances) {
             instance.Failed = false;
             if (instance.Started) Run(instance, OnDestroy);

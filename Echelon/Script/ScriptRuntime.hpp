@@ -119,7 +119,6 @@ namespace Echelon {
         size_t    m_TickClones = 0;
         size_t    m_TickEvents = 0;
         uint64_t  m_NextTimer  = 0;
-        bool      m_Stopping   = false;
 
         bool       m_InputEnabled   = false;   // the host's; outlives a run
         bool       m_InputOpen      = false;

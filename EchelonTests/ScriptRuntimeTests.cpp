@@ -749,6 +749,7 @@ TEST_CASE("scripts: clones, events and timers without end are capped, logged and
         CHECK_FALSE(runtime.IsPaused());
         runtime.Tick(kFrame);               // the clones start and send 1000 events each, over the cap
         CHECK(f.Logged("Too many events:") >= 1);
+        CHECK(f.Logged("Too many event calls") == 1);
     } else {
         CHECK(f.Logged(what) == 1);
     }
@@ -785,4 +786,16 @@ TEST_CASE("scripts: math, and new temporaries passed where the compiler has had 
     REQUIRE(engine.Build("a", "Entity target = Find(\"e\"); void f(Entity e, float) { e.Destroy(); }"));
     CHECK_FALSE(engine.Call("a", "f", {}, 0.0f));
     CHECK(engine.GetError().find("Only a running game") != std::string::npos);
+}
+
+TEST_CASE("scripts: OnDestroy at Stop may clone and use the copy") {
+    Fixture f;
+    f.Write("Debris.as", "class Debris { void OnDestroy() { Entity d = entity.Clone(); d.transform.position.x = 1; "
+                         "d.Destroy(); SendEvent(\"gone\"); } void OnUpdate(float) {} }");
+    f.Add("e", { "Debris.as" });
+    ScriptRuntime runtime;
+    runtime.Start(Scene::Copy(f.Edit));
+    runtime.Tick(kFrame);
+    runtime.Stop();
+    CHECK(f.Logged("Scripts/Debris.as") == 0);
 }
