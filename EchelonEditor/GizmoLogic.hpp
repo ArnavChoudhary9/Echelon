@@ -125,6 +125,9 @@ inline void ApplyHandle(GizmoMode mode, const glm::mat4& parentWorld, const glm:
  * ImGuizmo starts its mouse ray at clip depth 0, the middle of an orthographic range, and a move drag
  * mirrors whatever is in front of that start. So depth is replaced: the ray starts at the eye, and the
  * eye is moved along its own axis until the entity is far in front of it.
+ *
+ * It also reads which way the camera looks from the w row, which is zero here, and draws the far half
+ * of each rotation ring: a vanishing term gives it the sign and leaves w at 1.
  */
 inline void HandleCamera(glm::mat4& view, glm::mat4& projection, const glm::vec3& at) {
     if (projection[3][3] != 1.0f) return;
@@ -132,6 +135,7 @@ inline void HandleCamera(glm::mat4& view, glm::mat4& projection, const glm::vec3
     view[3][2] -= distance + (view * glm::vec4(at, 1.0f)).z;
     projection[2][2] = -0.5f / distance;                          // clip depth 0 to 1: eye to twice that
     projection[3][2] = 0.0f;
+    projection[2][3] = -1e-30f;
 }
 
 /** @brief The camera Play looks through: the first Primary one, as GetPrimaryCameraView takes it. */

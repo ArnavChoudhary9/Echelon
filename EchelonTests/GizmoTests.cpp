@@ -167,6 +167,7 @@ TEST_CASE("Gizmo: through an orthographic camera the mouse ray starts in front o
         CHECK(is.x == doctest::Approx(was.x).epsilon(0.001));
         CHECK(is.y == doctest::Approx(was.y).epsilon(0.001));
         CHECK(is.w == was.w);
+        CHECK(p[2][3] < 0.0f);   // or ImGuizmo draws the far half of the rotation rings
         CHECK(depthOf(v, rayEnd(v, p, 0)) < depthOf(v, at));
         CHECK(depthOf(v, rayEnd(v, p, 1)) > depthOf(v, at));
         CHECK(std::abs(depthOf(v, rayEnd(v, p, 0))) < std::abs(depthOf(v, rayEnd(v, p, 1))));
