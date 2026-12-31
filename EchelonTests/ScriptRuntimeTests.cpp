@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "ScriptCall.hpp"
+#include "CountLogged.hpp"
 #include "TempDir.hpp"
 
 #include "Asset/AssetManager.hpp"
@@ -55,14 +56,7 @@ namespace {
             return e;
         }
         /** @brief Log lines since the start that contain @p part. */
-        int Logged(const std::string& part) const {
-            std::vector<LogEntry> entries;
-            LogBuffer::Get().ReadSince(Before, entries);
-            int count = 0;
-            for (const LogEntry& entry : entries)
-                if (entry.Message.find(part) != std::string::npos) ++count;
-            return count;
-        }
+        int Logged(const std::string& part) const { return CountLogged(Before, part); }
     };
 
     TransformComponent& Twin(const Ref<Scene>& scene, Entity source) {
