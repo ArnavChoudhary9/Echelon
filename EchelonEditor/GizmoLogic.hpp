@@ -86,7 +86,9 @@ inline glm::vec3 EulerNear(const glm::mat3& m, const glm::vec3& last) {
 inline bool CanHaveHandles(const glm::mat4& parentWorld, const Echelon::TransformComponent& tc) {
     for (int i = 0; i < 3; ++i)
         if (std::abs(tc.Scale[i]) < 1e-6f) return false;
-    return std::abs(glm::determinant(glm::mat3(parentWorld))) > 1e-10f;
+    // Relative to the parent's size: two small scales in a row are not a zero one.
+    const glm::mat3 p(parentWorld);
+    return std::abs(glm::determinant(p)) > 1e-6f * glm::length(p[0]) * glm::length(p[1]) * glm::length(p[2]);
 }
 
 /**

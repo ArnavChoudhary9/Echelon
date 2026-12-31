@@ -72,6 +72,28 @@ TEST_CASE("Gizmo: rotating under an unevenly scaled parent still gives a rotatio
     CheckSame(RotationOf(tc.Rotation), RotationOf(kChild.Rotation));
 }
 
+TEST_CASE("Gizmo: many small turns through 90 degrees of pitch do not jump") {
+    const glm::mat4 parent = ComposeLocalTransform(kParent);   // uneven, so every step is squared up
+    for (const glm::vec3& scale : { glm::vec3(1, 2, 3), kChild.Scale }) {
+        for (const glm::vec3& axis : { glm::vec3(0, 1, 0), glm::vec3(1, 0, 0), glm::vec3(1, 1, 1) }) {
+            TransformComponent tc(kChild.Position, { 30, 0, 50 }, scale);
+            for (int step = 0; step < 144; ++step) {
+                const TransformComponent start = tc;
+                const glm::mat4 before = parent * ComposeLocalTransform(tc);
+                glm::mat4 world = glm::rotate(glm::mat4(1.0f), glm::radians(5.0f), glm::normalize(axis)) * before;
+                world[3] = before[3];
+                ApplyHandle(GizmoMode::Rotate, parent, world, start, before, tc);
+                CHECK(tc.Position == kChild.Position);
+                CHECK(tc.Scale == scale);
+                // The turn itself is small. A shearing parent magnifies it, but never to a flip.
+                const glm::quat a(glm::radians(start.Rotation)), b(glm::radians(tc.Rotation));
+                CHECK(std::abs(glm::dot(a, b)) > std::cos(glm::radians(45.0f)));
+                for (int i = 0; i < 3; ++i) CHECK(std::abs(tc.Rotation[i] - start.Rotation[i]) <= 180.0f);
+            }
+        }
+    }
+}
+
 TEST_CASE("Gizmo: Euler angles stay nearest the last ones") {
     // The same rotation in other numbers is not swapped for the textbook ones.
     for (const glm::vec3& angles : { glm::vec3(0, 170, 0), glm::vec3(10, 100, -20), glm::vec3(350, 0, 725),
@@ -98,6 +120,7 @@ TEST_CASE("Gizmo: Euler angles stay nearest the last ones") {
 TEST_CASE("Gizmo: no handles where a drag could not be written back") {
     CHECK(CanHaveHandles(ComposeLocalTransform(kParent), kChild));
     CHECK_FALSE(CanHaveHandles(glm::scale(glm::mat4(1.0f), { 1, 0, 1 }), kChild));
+    CHECK(CanHaveHandles(glm::scale(glm::mat4(1.0f), glm::vec3(1e-4f)), kChild));
     CHECK_FALSE(CanHaveHandles(glm::mat4(1.0f), TransformComponent({ 0, 0, 0 }, { 0, 0, 0 }, { 1, 1, 0 })));
 }
 
@@ -146,4 +169,13 @@ TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {
     CHECK(bad.MoveStep == 0.5f);
     CHECK(bad.RotateStep == 15.0f);
     CHECK(bad.ScaleStep == 0.1f);
+
+    for (const char* text : { "", "7", "[1, 2]", "MoveStep: [", "MoveStep: 0\nRotateStep: .inf\n" }) {
+        std::ofstream(file) << text;
+        GizmoSettings broken;
+        broken.Load(file);
+        CHECK(broken.MoveStep == 0.5f);
+        CHECK(broken.RotateStep == 15.0f);
+        CHECK_FALSE(broken.Snap);
+    }
 }
