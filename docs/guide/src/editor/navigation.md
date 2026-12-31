@@ -5,7 +5,7 @@
 The editor camera only moves while **camera mode** is active:
 
 - **Hold Left Alt**, or
-- press **`` ` ``** (backtick) with the viewport focused to toggle **free
+- press **`F1`** to toggle **free
   camera**, which keeps camera mode on without holding Alt. The *Free Camera*
   checkbox in the Stats panel does the same thing.
 
@@ -33,8 +33,8 @@ object under the cursor.
 | `Ctrl+S`        | anywhere*          | Save the current scene |
 | `Ctrl+O`        | anywhere*          | Open a project |
 | `Ctrl+Shift+N`  | anywhere*          | Create a new project |
-| `P`             | viewport focused   | Toggle Play / Stop |
-| `` ` ``         | viewport focused   | Toggle free camera |
+| `Ctrl+P`        | anywhere*          | Toggle Play / Stop |
+| `F1`            | anywhere           | Toggle free camera |
 | `Esc`           | exit dialog        | Cancel exit |
 
 \* Except while you're typing in the [Console](console.md)'s command line or

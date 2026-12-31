@@ -29,7 +29,7 @@ paused).
 The viewport shows the scene through the **editor camera**.
 
 - **Left-click** an object to select it.
-- Hold **Left Alt** (or toggle free-camera with `` ` ``) to fly the camera.
+- Hold **Left Alt** (or toggle free-camera with `F1`) to fly the camera.
   See [Moving Around and Shortcuts](../editor/navigation.md).
 - **Drag a mesh** from the Content Browser into the viewport to add it to the
   scene.
@@ -72,6 +72,8 @@ The **Content Browser** is a file browser rooted at your project folder.
   or click a breadcrumb.
 - Images show a thumbnail, and materials a lit sphere drawn by the project's
   renderer from the **saved** file. Hover any file for its full name and type.
+- **+ New → Script** writes a new [script](../editor/components.md#scripts) under `Assets/Scripts/`.
+- Double-click a script to open it in your system's text editor.
 - **+ New → Material** creates a copy of the renderer's default material in the current folder.
 - **+ New → Material Template** creates a copy of the default material's
   template that you can customise.
@@ -84,6 +86,9 @@ The **Content Browser** is a file browser rooted at your project folder.
 | `.ehmaterial`       | Inspector → Material field        | Swap the material |
 | image (`.png`, …)   | Inspector → material texture slot | Assign the texture |
 | `.ehscene`          | Viewport                          | Open that scene |
+| `.as` script        | Inspector                         | Add the script to the entity |
+| entity (Hierarchy)  | Inspector → script field          | Set an `Entity` reference |
+| `.obj`, `.ehmaterial` | Inspector → script field        | Set a `Mesh` or `Material` reference |
 
 ## Console
 
