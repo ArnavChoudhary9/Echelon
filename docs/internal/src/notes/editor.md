@@ -207,14 +207,14 @@ goes up and focus stays where it was.
 Exception: a panel behind a modal can't be seen. Browse… and Create failures in
 the New Project modal are shown inline **and** printed to the Console, without
 focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
-`log_level` and Dist can't hide them; they are not in `ECHELON.log`.
+`log_level` and Dist can't hide them; they are not in the engine log (`ECHELON-<executable>.log`).
 
 ### The renderer's logger shares the core logger's sinks
 
 A renderer on the base logs through `RENDERER_LOG_*` (`RendererBase/RendererLog.hpp`), which makes it a separate
 source. The logger is created in `BaseRenderer::Init`, tagged with the renderer's name, and copies the core
 logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
-logger starts at trace). Don't give it its own `FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
+logger starts at trace). Don't give it its own `FileSink(EngineLogFile())`: `FileSink` opens with truncate, so that would wipe
 everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;
 outside that window the macros fall back to the core logger.
 

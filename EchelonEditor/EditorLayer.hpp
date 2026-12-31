@@ -215,7 +215,8 @@ public:
             UpdateEditorCamera(deltaTime);
         }
         m_Ctx->ViewportClicked = false;
-        SyncImGuiWithScripts(m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput);
+        m_GameHasInput = m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput;
+        SyncImGuiWithScripts(m_GameHasInput);
 
         RenderScene();
     }
@@ -265,8 +266,9 @@ public:
             const bool ctrl = !m_Ctx->ConsoleInputActive &&
                               (Input::IsKeyPressed(Key::LeftControl) ||
                                Input::IsKeyPressed(Key::RightControl));
-            // Ctrl+S saves the active scene (matches the File-menu accelerator).
-            if (ctrl && e.GetKeyCode() == Key::S) {
+            // Ctrl+S saves the active scene (matches the File-menu accelerator). Not while the game
+            // has the input: it may use these keys itself.
+            if (ctrl && !m_GameHasInput && e.GetKeyCode() == Key::S) {
                 if (!PromptPending()) RequestSave();
                 else if (!m_OfferRecovery && !m_ConfirmSave && OutsideTarget().empty()) RequestSave();
                 return false;
@@ -275,8 +277,10 @@ public:
             if (PromptPending()) return false;
             const bool shift = Input::IsKeyPressed(Key::LeftShift) ||
                                Input::IsKeyPressed(Key::RightShift);
-            if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
-            if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
+            if (ctrl && !m_GameHasInput) {
+                if (shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
+                if (e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
+            }
             // Ctrl+P toggles play/edit, F1 the free camera; plain P and ` are the game's. Not under a
             // popup. Routed through the bus like the toolbar.
             if (ctrl && e.GetKeyCode() == Key::P && !AnyPopupOpen())
@@ -770,6 +774,7 @@ private:
     // Per-frame camera + render
     // ------------------------------------------------------------------
     void UpdateEditorCamera(float deltaTime) {
+        deltaTime = std::min(deltaTime, SceneRuntime::kMaxDelta);   // no jump after a long frame
         float dx = m_MouseDeltaX;
         float dy = m_MouseDeltaY;
         m_MouseDeltaX = 0.0f;
@@ -929,6 +934,7 @@ private:
     float m_MouseDeltaX = 0.0f;
     float m_MouseDeltaY = 0.0f;
     float m_ScrollDelta = 0.0f;
+    bool  m_GameHasInput = false;   // Play, running, and the viewport has the keyboard
 
     // Viewport resize tracking.
     uint32_t m_LastViewportW = 0;

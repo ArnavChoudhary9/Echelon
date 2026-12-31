@@ -38,7 +38,8 @@ object under the cursor.
 | `Esc`           | exit dialog        | Cancel exit |
 
 \* Except while you're typing in the [Console](console.md)'s command line or
-search box. The command line has [its own keys](console.md#commands).
+search box. `Ctrl+S`, `Ctrl+O` and `Ctrl+Shift+N` are also off while a running game
+has the input (Play, not paused, viewport focused); `Ctrl+P` and `F1` always work. The command line has [its own keys](console.md#commands).
 
 ## Panel layout
 

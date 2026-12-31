@@ -25,11 +25,6 @@ namespace Echelon {
             errors += error;
         }
 
-        void OnMessage(const asSMessageInfo* message, void* error) {
-            if (message->type != asMSGTYPE_ERROR) return;
-            Append(*static_cast<std::string*>(error), Line(message->section, message->row, message->message));
-        }
-
         struct Declared { const char* Section = nullptr; int Line = 0; };
         Declared DeclaredAt(asIScriptFunction& function) {
             Declared at;
@@ -119,7 +114,7 @@ namespace Echelon {
 
     ScriptEngine::ScriptEngine() : m_Engine(asCreateScriptEngine()) {
         assert(m_Engine);
-        m_Engine->SetMessageCallback(asFUNCTION(OnMessage), &m_Error, asCALL_CDECL);
+        m_Engine->SetMessageCallback(asFUNCTION(OnMessage), this, asCALL_CDECL);
         m_Engine->SetEngineProperty(asEP_MAX_STACK_SIZE, kMaxStackBytes);
         m_Engine->SetEngineProperty(asEP_MAX_CALL_STACK_SIZE, kMaxCallDepth);
         m_Engine->SetContextCallbacks(RequestContext, ReturnContext, this);
@@ -154,6 +149,13 @@ namespace Echelon {
         --static_cast<ScriptEngine*>(self)->m_Depth;
     }
 
+    void ScriptEngine::OnMessage(const asSMessageInfo* message, ScriptEngine* self) {
+        if (message->type != asMSGTYPE_ERROR) return;
+        // No section for what is about the whole module, such as an empty file.
+        const char* section = message->section && *message->section ? message->section : self->m_Building.c_str();
+        Append(self->m_Error, Line(section, message->row, message->message));
+    }
+
     void ScriptEngine::OnLine(asIScriptContext* context, ScriptEngine* self) {
         if (std::chrono::steady_clock::now() < self->m_Deadline) return;
         const char* section = nullptr;
@@ -164,6 +166,7 @@ namespace Echelon {
 
     bool ScriptEngine::Build(const std::string& name, const std::string& code) {
         m_Error.clear();
+        m_Building = name;
         if (asIScriptModule* old = m_Engine->GetModule(name.c_str())) Discard(*old);
         if (RefusesSource(name, code)) return false;
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);

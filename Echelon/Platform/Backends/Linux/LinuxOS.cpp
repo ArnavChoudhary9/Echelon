@@ -37,6 +37,11 @@ namespace Echelon::OS {
     fs::path GetUserStateDir()  { return UserDir("XDG_STATE_HOME", ".local/state"); }
     fs::path GetUserCacheDir()  { return UserDir("XDG_CACHE_HOME", ".cache"); }
 
+    fs::path ExecutablePath() {
+        std::error_code ec;
+        return fs::read_symlink("/proc/self/exe", ec);
+    }
+
     /** @brief The mount of the AppImage this process runs from; empty if it runs from none. */
     static fs::path AppImageMount() {
         // Another AppImage (a terminal, say) can have left its variables: they count only if we run from that mount.

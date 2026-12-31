@@ -96,6 +96,12 @@ TEST_CASE("script: errors name the file and line") {
                    "test.as:3: Divide by zero"));
 }
 
+TEST_CASE("script: an empty file is named in its error") {
+    ScriptEngine scripts;
+    CHECK_FALSE(scripts.Build("empty.as", ""));
+    CHECK(scripts.GetError().starts_with("empty.as:"));
+}
+
 TEST_CASE("script: the time limit stops a runaway") {
     ScriptEngine scripts;
     scripts.SetTimeLimit(std::chrono::milliseconds(20));
