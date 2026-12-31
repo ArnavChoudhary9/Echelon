@@ -487,13 +487,71 @@ TEST_CASE("scripts: without a readable file every action is an error that says s
 }
 
 TEST_CASE("scripts: a refused input file is reported once, and read when it is replaced") {
-    Play p("");
+    Play p("if (Input::GetKey(Key::Space) && Input::Pressed(\"a\")) entity.transform.position.x += 1;");
     const fs::path outside = p.Dir.Write("elsewhere.ehinput", "Actions: []\n");
     fs::remove(p.File());
     fs::create_symlink(outside, p.File());
     p.Runtime.Start(p.Scene_);
     for (int i = 0; i < 5; ++i) p.Runtime.Tick(kDt);
     CHECK(p.Logged("not an asset file inside") == 1);
+
+    fs::remove(p.File());
+    p.Dir.Write("Project/Assets/Input.ehinput", "Actions:\n  - {Name: a, Type: Button, Bindings: [{Input: Space}]}\n");
+    p.Press(Key::Space);
+    p.Runtime.Tick(kDt);
+    CHECK(p.At().x == 1.0f);
+}
+
+TEST_CASE("scripts: the Hold and DoubleTap clocks stop on pause, and input closing drops a Hold") {
+    Play p(R"(
+        if (Input::Pressed("twice")) entity.transform.position.x += 1;
+        if (Input::Pressed("long")) entity.transform.position.y += 1;
+    )");
+    InputBinding twice = Bind("D"), hold = Bind("E");
+    twice.Trigger = InputTrigger::DoubleTap;
+    hold.Trigger = InputTrigger::Hold;
+    std::string error;
+    REQUIRE(WriteInputFile(p.File(), { { "twice", ActionType::Button, { twice } },
+                                       { "long", ActionType::Button, { hold } } }, error));
+    p.Runtime.Start(p.Scene_);
+    p.Runtime.Tick(kDt);
+    const auto up = [&](KeyCode key) { p.Backend.Keys.erase(key); p.Runtime.OnInputEvent(KeyReleasedEvent(key)); };
+    const auto tap = [&] { p.Press(Key::D); up(Key::D); p.Runtime.Tick(kDt); };
+    const auto wait = [&] { for (int i = 0; i < 60; ++i) p.Runtime.Tick(kDt); };
+
+    tap();
+    p.Runtime.SetPaused(true);
+    wait();
+    p.Runtime.SetPaused(false);
+    tap();
+    CHECK(p.At().x == 1.0f);   // a second paused is not counted
+
+    tap();
+    p.Backend.Focused = false;
+    wait();
+    p.Backend.Focused = true;
+    tap();
+    CHECK(p.At().x == 1.0f);   // without focus the game runs on, and so does the clock
+
+    for (const bool pause : { true, false }) {
+        CAPTURE(pause);
+        p.Press(Key::E);
+        p.Runtime.Tick(kDt);
+        if (pause) p.Runtime.SetPaused(true); else p.Backend.Focused = false;
+        wait();
+        p.Runtime.SetPaused(false);
+        p.Backend.Focused = true;
+        wait();
+        CHECK(p.At().y == 0.0f);   // still down, but that press is over
+        up(Key::E);
+        p.Runtime.Tick(kDt);
+    }
+
+    p.Press(Key::E);
+    for (int i = 0; i < 4; ++i) p.Runtime.Tick(1.0f);
+    CHECK(p.At().y == 0.0f);   // a long frame counts as at most 0.1 s
+    p.Runtime.Tick(1.0f);
+    CHECK(p.At().y == 1.0f);
 }
 
 TEST_CASE("scripts: mouse movement times dt is exact on a long and on a stepped frame") {

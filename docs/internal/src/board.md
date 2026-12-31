@@ -35,7 +35,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 **Found during v0.2.1**
 - *v0.2.2:* a key held while switching away from the window and back may read as a second press on X11, or as up on Wayland (found by reading GLFW, not run)
-- *v0.2.2:* an asset file replaced by a link out of the project while it is loaded is followed on hot reload: `ReloadAsset` does not check the path again (all asset types; found by reading)
+- *v0.2.2:* an asset file replaced by a link out of the project while it is loaded is followed on hot reload: `ReloadAsset` does not check the path again (all asset types; a link moved over `Input.ehinput` was followed in a test)
 
 **Found during v0.2.0**
 - *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
