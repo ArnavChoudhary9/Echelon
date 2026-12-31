@@ -3,6 +3,7 @@
 #include "Core/FileUtils.hpp"
 #include "Core/Log.hpp"
 #include "Core/Version.hpp"
+#include "Platform/InputActions.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneSerializer.hpp"
 #include "Asset/AssetManager.hpp"
@@ -175,6 +176,13 @@ namespace Echelon {
                 "        - { resource: \"$backbuffer\", load: clear, store: store, clear: [0.1, 0.1, 0.12, 1.0] }\n"
                 "      depth: { resource: depth, load: clear, store: dontcare }\n";
             ECHELON_LOG_INFO("[Project] Created basic render pipeline: {}", pipelinePath.string());
+        }
+
+        const auto inputPath = project->m_Config.AssetsDirectory / kInputFile;
+        if (!fs::exists(fs::symlink_status(inputPath, ec)) && inside(inputPath)) {
+            std::string error;
+            if (!WriteInputFile(inputPath, DefaultInputActions(), error))
+                ECHELON_LOG_ERROR("[Project] Could not create {}: {}", inputPath.string(), error);
         }
 
         // StartScene is stored relative to the Scenes directory (see OpenScene),

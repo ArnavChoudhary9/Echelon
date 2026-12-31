@@ -7,6 +7,7 @@
 #include "Asset/AssetManager.hpp"
 #include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Importers/Script/ScriptImporter.hpp"
+#include "Asset/Importers/Input/InputImporter.hpp"
 #include "Core/Version.hpp"
 #include "ECS/Components.hpp"
 #include "Logger/LogBuffer.hpp"
@@ -565,6 +566,7 @@ TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range
                       "if (Input::GetKey(-1) || Input::GetKey(100000) || Input::GetMouseButton(-1) || Input::GetMouseButton(8))\n"
                       "    Debug::Log(\"pressed\"); } }");
     f.Add("say", { "Say.as" });
+    fs::remove(f.Dir.Path() / "Project/Assets/Input.ehinput");   // bound keys are polled too
 
     ScriptRuntime runtime;
     runtime.SetInputEnabled(true);
@@ -1267,6 +1269,7 @@ TEST_CASE("scripts: the sample project's demo can be played to the end") {
     fs::copy(fs::path(ECHELON_REPO_DIR) / "DefaultProject", project, fs::copy_options::recursive);
     f.Manager.Shutdown();
     f.Manager.RegisterImporter(CreateRef<ScriptImporter>());
+    f.Manager.RegisterImporter(CreateRef<InputImporter>());
     REQUIRE(Project::Open(project));
     const Ref<Scene> scene = CreateRef<Scene>("Sample");
     REQUIRE(SceneSerializer(scene).Deserialize(project / "Scenes/Default.ehscene"));
@@ -1284,10 +1287,20 @@ TEST_CASE("scripts: the sample project's demo can be played to the end") {
     REQUIRE(spot);
     REQUIRE(spheres.size() == 5);
 
+    FakeInput input;
     ScriptRuntime runtime;
+    runtime.SetInputEnabled(true);
     runtime.Start(scene);
     runtime.Tick(kFrame);
     runtime.Tick(kFrame);
+    // Player.as moves by the Move action: W is away from the camera, D to the right.
+    const glm::vec3 before = monkey.GetComponent<TransformComponent>().Position;
+    input.Keys = { Key::W, Key::D };
+    runtime.Tick(kFrame);
+    const glm::vec3 step = monkey.GetComponent<TransformComponent>().Position - before;
+    CHECK(step.x == doctest::Approx(6.0f * kFrame * 0.70710678f));
+    CHECK(step.z == doctest::Approx(-6.0f * kFrame * 0.70710678f));
+    input.Keys.clear();
     const float rest = spot.GetComponent<LightComponent>().Intensity;
     for (const auto& [id, at] : spheres) {
         monkey.GetComponent<TransformComponent>().Position = { at.x, 1.0f, at.z };

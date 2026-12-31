@@ -58,6 +58,8 @@ namespace Echelon {
 
         // A pad is a controller number; one out of range or not connected reads as at rest.
         bool GamepadConnected(int pad) const { return Valid(pad) && m_Pads[pad].Device >= 0; }
+        /** @brief Just connected, or input just reopened: what is down now is not a press, what was is released. */
+        bool GamepadFresh(int pad) const { return Valid(pad) && m_Pads[pad].Fresh; }
         bool GamepadDown(int pad, Gamepad::Button button) const { return Valid(pad) && m_Pads[pad].Down.Buttons[button]; }
         bool GamepadPressed(int pad, Gamepad::Button button) const { return Valid(pad) && m_Pads[pad].Pressed[button]; }
         bool GamepadReleased(int pad, Gamepad::Button button) const { return Valid(pad) && m_Pads[pad].Released[button]; }
@@ -81,6 +83,7 @@ namespace Echelon {
         struct Pad {
             int           Device = -1;
             GamepadSample Down;   // as read: at rest while closed
+            bool          Fresh = false;
             std::bitset<Gamepad::ButtonCount> Pressed, Released;
         };
 

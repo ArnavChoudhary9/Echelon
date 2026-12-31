@@ -49,7 +49,7 @@ namespace Echelon {
         virtual void Started() {}
         virtual void Stopping() {}
         virtual void BetweenTicks() {}   ///< every Tick of a run, paused ones too
-        virtual void BeginTick() {}   ///< before the fixed updates of a Tick that runs
+        virtual void BeginTick(float /*dt*/) {}   ///< before the fixed updates of a Tick that runs, with Update's dt
         virtual void Update(float /*dt*/) {}
         virtual void FixedUpdate() {}
         virtual void PauseChanged() {}   ///< an error pause comes through here too

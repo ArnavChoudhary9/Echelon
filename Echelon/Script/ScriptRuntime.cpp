@@ -1,6 +1,7 @@
 #include "Script/ScriptRuntime.hpp"
 
 #include "Asset/AssetManager.hpp"
+#include "Asset/Input/InputActionsAsset.hpp"
 #include "Asset/Script/ScriptAsset.hpp"
 #include "ECS/Components.hpp"
 #include "Project/Project.hpp"
@@ -82,6 +83,11 @@ namespace Echelon {
         m_Input.Discard();
         m_Elapsed = 0.0;
         m_TickClones = m_TickEvents = 0;
+        m_ActionsFile = UUID::Null();   // another project may be open
+        m_ActionsRefused = false;
+        m_Actions.SetActions({});
+        m_Actions.Reset();
+        LoadActions();   // before the constructors
 
         // EnTT iterates newest first: go backwards, so scripts run in the order of the scene file.
         const Ref<EntityRegistry> registry = Registry();
@@ -108,6 +114,7 @@ namespace Echelon {
         if (!m_Scripts) {
             m_Scripts = CreateScope<ScriptEngine>();
             m_Scripts->GetState().Host = this;
+            m_Scripts->GetState().Actions = &m_Actions;
         }
 
         UUID handle = slot.Script;
@@ -168,7 +175,23 @@ namespace Echelon {
 
     // ---- Hot reload ----
 
+    void ScriptRuntime::LoadActions() {
+        const auto project = Project::GetActive();
+        std::error_code ec;
+        // Looked for until it is there: it can be created during Play.
+        if (m_ActionsFile.IsNull() && project &&
+            fs::exists(fs::symlink_status(project->GetAssetsDirectory() / kInputFile, ec))) {
+            // A file that is refused (a link out of the project, a folder) is reported once, not every tick.
+            m_ActionsFile = AssetManager::Get().GetHandle(kInputFile, !m_ActionsRefused);
+            m_ActionsRefused = m_ActionsFile.IsNull();
+        }
+        // A file that stops being readable stays loaded as it was.
+        if (const auto input = AssetManager::Get().GetAssetAs<InputActionsAsset>(m_ActionsFile))
+            m_Actions.SetActions(input->Actions);
+    }
+
     void ScriptRuntime::BetweenTicks() {
+        LoadActions();
         // Listed first: a reload may add to m_Classes.
         std::vector<UUID> changed;
         for (auto& [handle, cls] : m_Classes) {
@@ -475,13 +498,14 @@ namespace Echelon {
         ApplyCursor();
     }
 
-    void ScriptRuntime::BeginTick() {
+    void ScriptRuntime::BeginTick(float dt) {
         RefreshInput();
         if (m_InputOpen && Input::IsKeyPressed(Key::Escape)) {
             m_CursorReleased = true;
             ApplyCursor();
         }
         m_Input.Update();   // unconditional: controllers are numbered whether or not input is open
+        m_Actions.Update(m_Input, dt);
         if (m_Scripts) {
             ScriptState& state = m_Scripts->GetState();
             state.Devices = &m_Input;
@@ -526,6 +550,7 @@ namespace Echelon {
         m_Input.SetOpen(false);
         m_Input.Discard();
         if (m_Scripts) m_Scripts->GetState().Input = false;
+        m_Actions.Reset();   // OnDestroy reads no input
         m_TickClones = m_TickEvents = 0;   // OnDestroy's own calls work; what they queue is dropped below
         for (Instance& instance : m_Instances) {
             Revive(instance);
