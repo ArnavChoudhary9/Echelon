@@ -4,6 +4,8 @@
 #include "GizmoLogic.hpp"
 #include "TempDir.hpp"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <fstream>
 
 using namespace Echelon;
@@ -144,6 +146,39 @@ TEST_CASE("Gizmo: the camera and its parents carry the view") {
     CHECK(Carries(reg, rig, eye));
     CHECK_FALSE(Carries(reg, child, eye));
     CHECK_FALSE(Carries(reg, rig, entt::null));
+}
+
+TEST_CASE("Gizmo: through an orthographic camera the mouse ray starts in front of the entity") {
+    const glm::mat4 view = glm::lookAt(glm::vec3(30, 25, 40), glm::vec3(0), glm::vec3(0, 1, 0));
+    const auto depthOf = [](const glm::mat4& v, const glm::vec3& p) { return -(v * glm::vec4(p, 1)).z; };
+    // ImGuizmo's ray runs from clip depth 0 to 1, starting at the one nearer the eye.
+    const auto rayEnd = [](const glm::mat4& v, const glm::mat4& p, float depth) {
+        const glm::vec4 h = glm::inverse(p * v) * glm::vec4(0.3f, -0.4f, depth, 1.0f);
+        return glm::vec3(h) / h.w;
+    };
+    const glm::mat4 ortho = glm::ortho(-8.0f, 8.0f, -5.0f, 5.0f, -200.0f, 1000.0f);   // middle depth 400
+    // Behind the eye, just in front, either side of the middle, near the far plane.
+    for (const float depth : { -199.0f, 0.5f, 399.0f, 401.0f, 999.0f }) {
+        CAPTURE(depth);
+        const glm::vec3 at = glm::vec3(glm::inverse(view) * glm::vec4(3, -2, -depth, 1));
+        glm::mat4 v = view, p = ortho;
+        HandleCamera(v, p, at);
+        const glm::vec4 was = ortho * view * glm::vec4(at, 1), is = p * v * glm::vec4(at, 1);
+        CHECK(is.x == doctest::Approx(was.x).epsilon(0.001));
+        CHECK(is.y == doctest::Approx(was.y).epsilon(0.001));
+        CHECK(is.w == was.w);
+        CHECK(depthOf(v, rayEnd(v, p, 0)) < depthOf(v, at));
+        CHECK(depthOf(v, rayEnd(v, p, 1)) > depthOf(v, at));
+        CHECK(std::abs(depthOf(v, rayEnd(v, p, 0))) < std::abs(depthOf(v, rayEnd(v, p, 1))));
+    }
+    // The fault: untouched, the ray starts beyond a near entity.
+    CHECK(depthOf(view, rayEnd(view, ortho, 0)) > 100.0f);
+
+    const glm::mat4 perspective = glm::perspective(1.0f, 1.6f, 0.1f, 100.0f);
+    glm::mat4 v = view, p = perspective;
+    HandleCamera(v, p, { 1, 2, 3 });
+    CHECK(v == view);
+    CHECK(p == perspective);
 }
 
 TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {

@@ -118,6 +118,22 @@ inline void ApplyHandle(GizmoMode mode, const glm::mat4& parentWorld, const glm:
     }
 }
 
+/**
+ * @brief The view and projection to give ImGuizmo for the handles at @p at; x, y and w on screen
+ *        stay as they are. A perspective pair is left alone.
+ *
+ * ImGuizmo starts its mouse ray at clip depth 0, the middle of an orthographic range, and a move drag
+ * mirrors whatever is in front of that start. So depth is replaced: the ray starts at the eye, and the
+ * eye is moved along its own axis until the entity is far in front of it.
+ */
+inline void HandleCamera(glm::mat4& view, glm::mat4& projection, const glm::vec3& at) {
+    if (projection[3][3] != 1.0f) return;
+    const float distance = 200.0f / std::abs(projection[1][1]);   // 100 view heights
+    view[3][2] -= distance + (view * glm::vec4(at, 1.0f)).z;
+    projection[2][2] = -0.5f / distance;                          // clip depth 0 to 1: eye to twice that
+    projection[3][2] = 0.0f;
+}
+
 /** @brief The camera Play looks through: the first Primary one, as GetPrimaryCameraView takes it. */
 inline entt::entity PrimaryCamera(entt::registry& reg) {
     for (auto&& [entity, camera, tc] : reg.view<Echelon::CameraComponent, Echelon::TransformComponent>().each())
