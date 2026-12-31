@@ -193,26 +193,42 @@ namespace Echelon {
         return false;
     }
 
-    // Two things AngelScript compiles that can use freed memory, so neither is allowed:
+    // What AngelScript compiles that can use freed memory, so none is allowed:
     //  - a returned reference: `Transform& f(Entity e) { return e.transform; }` points into a freed parameter;
+    //  - a `T&` or `const T&` parameter: the caller does not keep the object alive, so
+    //    `@global = null` inside `f(global)` frees what the parameter points at (`&in` copies, and is fine);
     //  - a destructor: one that clears the last handle to its own object frees it twice.
     bool ScriptEngine::Refuses(asIScriptModule& module) {
-        const auto check = [this](asIScriptFunction* function) {
-            asDWORD flags = 0;
-            function->GetReturnTypeId(&flags);
-            if (!(flags & asTM_INOUTREF)) return false;
+        bool refused = false;
+        // Every function the engine holds, as no narrower list has lambdas and funcdefs. Nothing
+        // refused survives a Build, so whatever is found here is from this one.
+        for (int id = 0; id <= m_Engine->GetLastFunctionId(); ++id) {
+            asIScriptFunction* function = m_Engine->GetFunctionById(id);
+            if (!function) continue;
+            const asEFuncType kind = function->GetFuncType();
+            if (kind != asFUNC_SCRIPT && kind != asFUNC_FUNCDEF && kind != asFUNC_INTERFACE) continue;
             const char* section = nullptr;
             int line = 0;
             function->GetDeclaredAt(&section, &line, nullptr);
-            if (!m_Error.empty()) m_Error += '\n';
-            m_Error += Line(section, line, (std::string("Scripts can't return a reference: ")
-                                           + function->GetDeclaration()).c_str());
-            return true;
-        };
+            // A script function on line 0 is the compiler's own, such as a copy constructor taking `const T&`.
+            if (kind == asFUNC_SCRIPT && line == 0) continue;
 
-        bool refused = false;
-        for (asUINT i = 0; i < module.GetFunctionCount(); ++i)
-            refused |= check(module.GetFunctionByIndex(i));
+            const char* problem = nullptr;
+            asDWORD flags = 0;
+            function->GetReturnTypeId(&flags);
+            if (flags & asTM_INOUTREF) problem = "Scripts can't return a reference: ";
+            for (asUINT p = 0; p < function->GetParamCount(); ++p) {
+                function->GetParam(p, nullptr, &flags);
+                if ((flags & asTM_INOUTREF) == asTM_INOUTREF)
+                    problem = "Scripts can't take a parameter by `&`, only by `&in`, value or `@`: ";
+            }
+            if (!problem) continue;
+            if (!m_Error.empty()) m_Error += '\n';
+            m_Error += Line(section ? section : module.GetName(), line,
+                            (std::string(problem) + function->GetDeclaration()).c_str());
+            refused = true;
+        }
+
         for (asUINT i = 0; i < module.GetObjectTypeCount(); ++i) {
             asITypeInfo* type = module.GetObjectTypeByIndex(i);
             // Its objects would belong to several modules, and Discard clears a module's.
@@ -221,8 +237,6 @@ namespace Echelon {
                 m_Error += module.GetName() + std::string(": Scripts can't declare `shared` classes: ") + type->GetName();
                 refused = true;
             }
-            for (asUINT m = 0; m < type->GetMethodCount(); ++m)
-                refused |= check(type->GetMethodByIndex(m, false));
             // Listed only when the class declares `~`.
             for (asUINT b = 0; b < type->GetBehaviourCount(); ++b) {
                 asEBehaviours behaviour;
@@ -236,12 +250,6 @@ namespace Echelon {
                                                + type->GetName()).c_str());
                 refused = true;
             }
-        }
-        // A lambda is in neither list, but needs a funcdef. All of them are the engine's.
-        for (asUINT i = 0; i < m_Engine->GetFuncdefCount(); ++i) {
-            asITypeInfo* funcdef = m_Engine->GetFuncdefByIndex(i);
-            if (funcdef->GetModule() == &module)
-                refused |= check(funcdef->GetFuncdefSignature());
         }
         return refused;
     }

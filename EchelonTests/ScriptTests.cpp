@@ -479,3 +479,36 @@ TEST_CASE("script: string formatting errors are script errors") {
     ScriptEngine scripts;
     CHECK(Run(scripts, "void run(Entity, float) { string s = formatInt(1, \"\", 4294967266); s = formatFloat(1, \"\", 4294967246, 0); }", {}) == "");
 }
+
+TEST_CASE("script: reference parameters are refused") {
+    ScriptEngine scripts;
+    const std::string common = "class E { int hp; string s; }\nE@ g;\n";
+    // Each frees `g`'s object while the parameter still points at it.
+    const char* declarations[] = {
+        "void f(E& e) { @g = null; e.hp -= 1; }",
+        "void f(E &inout e) {}",
+        "void f(const E& e) {}",
+        "void f(int a, E& e) {}",
+        "class C { void f(E& e) {} }",
+        "class C { C(E& e) {} }",
+        "class C { C(const C& other) {} }",
+        "class C { bool opEquals(const E& e) const { return true; } }",
+        "class C { void opAssign(const C& other) {} }",
+        "interface I { void f(E& e); }",
+        "funcdef void F(E& e);",
+        "class C { funcdef void F(E& e); }",
+        "mixin class X { void f(E& e) {} } class C : X {}",
+    };
+    for (const char* declaration : declarations) {
+        CAPTURE(std::string(declaration));
+        CHECK_FALSE(scripts.Build("test.as", common + declaration + "\nvoid run(Entity, float) {}"));
+        CHECK(Contains(scripts.GetError(), "Scripts can't take a parameter by `&`"));
+    }
+    CHECK_FALSE(scripts.Build("test.as", common + "void run(Entity, float) { F@ x = function(e) {}; }\nfuncdef void F(E& e);"));
+
+    // What stays, with the compiler's own copy constructor and assignment.
+    CHECK(Run(scripts, common + R"(
+        class C { C() {} C(const C &in other) {} C(E@ e, int a) {} void f(const E &in e, E@ h, int &in i) {} }
+        class D { E e; string s; }
+        void run(Entity, float) { D a; D b = a; b = a; C c; C d(c); c.f(E(), null, 1); })", {}) == "");
+}

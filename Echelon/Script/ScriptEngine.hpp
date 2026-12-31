@@ -40,8 +40,8 @@ namespace Echelon {
 
         /**
          * @brief Compile `code` as module `name`, replacing it. `name` is the file in errors.
-         * Refused: destructors, functions or funcdefs returning a reference, `&out` parameters and
-         * very deeply nested code.
+         * Refused, because AngelScript gets them wrong: destructors, returned references, parameters
+         * by `&` or `&out`, very deeply nested code and a few more (see Refuses and RefusesSource).
          */
         bool Build(const std::string& name, const std::string& code);
 
