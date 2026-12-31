@@ -166,6 +166,7 @@ group ""
 
 group "App"
     include(appProject)   -- EchelonEditor by default; override with --project=NAME
+    include "EchelonRunner"   -- plays a project without the editor
 group ""
 
 group "Tests"

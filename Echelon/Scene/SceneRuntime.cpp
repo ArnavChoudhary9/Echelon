@@ -36,6 +36,13 @@ namespace Echelon {
         return false;
     }
 
+    void SetSceneViewportSize(Scene& scene, uint32_t width, uint32_t height) {
+        if (auto registry = scene.GetEntityRegistry().lock())
+            for (auto&& [entity, cc] : registry->view<CameraComponent>().each())
+                if (!cc.FixedAspect)
+                    cc.Cam.SetViewportSize(width, height);
+    }
+
     void SceneRuntime::Start(const Ref<Scene>& scene) {
         Stop();
         m_Scene = scene;

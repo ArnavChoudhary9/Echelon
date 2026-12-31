@@ -19,6 +19,9 @@ namespace Echelon {
      */
     bool GetPrimaryCameraView(Scene& scene, RenderView& view);
 
+    /** @brief Give every camera of @p scene without a fixed aspect that of a @p width x @p height picture. */
+    void SetSceneViewportSize(Scene& scene, uint32_t width, uint32_t height);
+
     class SceneRuntime {
     public:
         static constexpr float kFixedStep     = 1.0f / 60.0f;
