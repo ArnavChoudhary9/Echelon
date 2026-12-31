@@ -167,7 +167,10 @@ TEST_CASE("File version: the shipped files are in the current format") {
             if (ext != ".ehproj" && ext != ".ehscene" && ext != ".ehmaterial" && ext != ".ehmaterialtype" &&
                 ext != ".ehpipeline") continue;
             CAPTURE(entry.path());
-            CHECK(YAML::LoadFile(entry.path().string())["Version"].as<int>(0) == kFileVersion);
+            const YAML::Node file = YAML::LoadFile(entry.path().string());
+            bool scripted = false;   // only a scene with scripts is the newer version
+            for (const auto& entity : file["Entities"]) scripted |= static_cast<bool>(entity["ScriptComponent"]);
+            CHECK(file["Version"].as<int>(0) == (scripted ? kSceneFileVersion : kFileVersion));
             ++checked;
         }
     CHECK(checked >= 19);
