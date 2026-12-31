@@ -18,7 +18,7 @@ class Player {
 
         move = normalize(move);   // diagonals are no faster
         vec3 position = entity.transform.position + move * speed * dt;
-        position.x = Clamp(position.x, -8.0f, 8.0f);   // stay where the camera can see
+        position.x = Clamp(position.x, -6.5f, 6.5f);   // stay where the camera can see
         position.z = Clamp(position.z, -6.0f, 5.0f);
         entity.transform.position = position;
         entity.transform.rotation.y = atan2(move.x, move.z) * 57.2958f;   // face the way we go
@@ -33,7 +33,7 @@ class Player {
             if (spheresLeft > 0) {
                 Debug::Log("Got one! " + spheresLeft + " to go.");
             } else {
-                Debug::Log("You collected them all! Stop and play again for another round.");
+                Debug::Log("You collected them all! Play again for another round.");
                 SendEvent("Won");
             }
         }

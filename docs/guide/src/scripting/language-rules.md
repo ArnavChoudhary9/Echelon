@@ -31,6 +31,10 @@ Several of these crash or corrupt memory in AngelScript itself, so Echelon refus
 - Global variables are allowed, start over at every Play and every reload, and are shared by all
   entities running that file.
 
+- A refused funcdef or interface method is reported at line 0.
+- A global variable that fails to initialise is named, but not the reason.
+- A very old `Entity` variable can match a new entity, after its slot has been reused 4096 times.
+
 ## Known holes
 
 The rules above close the crashes found so far. **They are not a sandbox.** Among what is left:
