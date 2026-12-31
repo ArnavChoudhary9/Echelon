@@ -24,7 +24,7 @@ Project:
 ## `.ehinput`
 
 `Assets/Input.ehinput`, the project's [input actions](../editor/input-actions.md), where every key is
-described. An editor that writes the file does not keep comments.
+described. The Input panel writes this file, and does not keep comments.
 
 ```yaml
 Actions:

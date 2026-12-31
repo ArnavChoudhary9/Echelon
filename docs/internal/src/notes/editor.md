@@ -141,6 +141,16 @@ The fly keys (WASD/QE) do check `WantTextInput`, because free-cam stays on while
 typing in a panel. The mouse wheel moves the camera only while
 `ViewportHovered`, so scrolling the Console doesn't.
 
+## Input panel
+
+- While it waits for a press, `EditorContext::BindingInput` turns off the camera and ImGui's keyboard
+  navigation, and the panel marks key presses handled: it is an overlay above `EditorLayer`, so its
+  shortcuts never see them. The flag stays up until the bound key is released, or ImGui would act on
+  the same Space or Enter and the camera on a held Alt or W.
+- It compares a `FileStamp` each frame and before each write, so it never writes over an outside edit.
+- ImGui (1.93) carries a table column's place over by its *name*. Two tables with the same ID and
+  the same names in another order come out reordered: give them different IDs.
+
 ## Debug console
 
 ```text
