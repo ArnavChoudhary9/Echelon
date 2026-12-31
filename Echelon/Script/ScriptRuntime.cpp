@@ -472,7 +472,6 @@ namespace Echelon {
     void ScriptRuntime::PauseChanged() {
         m_Input.SetOpen(false);   // releases what was down and drops pending presses
         m_Input.SetOpen(m_InputOpen);
-        m_Input.ResetMouse();
         ApplyCursor();
     }
 

@@ -108,6 +108,19 @@ TEST_CASE("input: only gamepads get a number, the lowest free one, and unpluggin
     CHECK(state.GamepadDown(1, Gamepad::B));
     CHECK_FALSE(state.GamepadPressed(1, Gamepad::B));
 
+    state.SetOpen(false);                       // closed and reopened between two frames
+    state.SetOpen(true);
+    state.Update();
+    CHECK(state.GamepadReleased(1, Gamepad::B));
+    CHECK(state.GamepadDown(1, Gamepad::B));
+    CHECK_FALSE(state.GamepadPressed(1, Gamepad::B));
+
+    state.Discard();
+    input.Pads[3].Buttons[Gamepad::B] = false;
+    state.Update();
+    CHECK_FALSE(state.GamepadReleased(1, Gamepad::B));
+    CHECK(state.GamepadConnected(1));
+
     for (int device = 8; device < 12; ++device) input.Pads[device] = {};
     state.Update();
     CHECK(state.GamepadConnected(3));          // five at most four numbers

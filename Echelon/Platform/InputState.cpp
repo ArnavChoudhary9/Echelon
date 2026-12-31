@@ -67,6 +67,7 @@ namespace Echelon {
     void InputState::Discard() {
         m_Now = m_Next = {};
         m_Down.reset();
+        for (Pad& pad : m_Pads) pad = { pad.Device };
     }
 
     void InputState::Update() {
@@ -111,7 +112,7 @@ namespace Echelon {
             const bool fresh = joined[number] || m_Reopened;
             for (int button = 0; button < Gamepad::ButtonCount; ++button) {
                 pad.Pressed[button]  = !fresh && now.Buttons[button] && !pad.Down.Buttons[button];
-                pad.Released[button] = !now.Buttons[button] && pad.Down.Buttons[button];
+                pad.Released[button] = pad.Down.Buttons[button] && (fresh || !now.Buttons[button]);
             }
             pad.Down = now;
         }
