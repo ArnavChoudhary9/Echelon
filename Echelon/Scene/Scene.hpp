@@ -24,6 +24,7 @@
 #include "glm/glm.hpp"
 
 #include <string>
+#include <vector>
 
 namespace Echelon {
     class Scene : public Asset {
@@ -57,6 +58,24 @@ namespace Echelon {
          * list so no dangling UUID references remain in the scene graph.
          */
         void DestroyEntity(Entity entity, bool destroyChildren = true);
+
+        /**
+         * @brief A new scene with the same entities (same UUIDs) and components; nullptr for none.
+         *        Mesh and material references are shared.
+         */
+        static Ref<Scene> Copy(const Ref<Scene>& src);
+
+        /** @brief @p root (if it is one) and everything under it, parents before children. */
+        std::vector<Entity> GetSubtree(Entity root);
+
+        /**
+         * @brief Copy @p subtree (as GetSubtree gives it) beside its root, under the same parent.
+         *
+         * The copies get new UUIDs, and parent links and saved "Entity" script values that point
+         * inside the subtree point at the copies. Others are kept.
+         * @return The copies, in the order of @p subtree.
+         */
+        std::vector<Entity> CloneSubtree(const std::vector<Entity>& subtree);
 
         /**
          * @brief Destroy all entities in the scene.
@@ -144,6 +163,7 @@ namespace Echelon {
         Ref<EntityRegistry> m_EntityRegistry;
         Ref<Scene> m_SelfRef;
         SceneGraph m_SceneGraph;
+        uint64_t m_NextOrder = 0;
     };
 }
 

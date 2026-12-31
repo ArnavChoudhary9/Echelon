@@ -93,6 +93,9 @@ the current scene, so nothing from the old project stays loaded.
 If **Open Project…** fails, for example because the file you picked isn't a
 `.ehproj`, the [Console](console.md) comes to the front with the error.
 
+> **Only open projects you trust.** A project's scripts can crash or hang the editor, even without
+> Play: selecting an entity runs their constructors.
+
 A quick way to start with working examples is to copy the sample project from
 the repository:
 

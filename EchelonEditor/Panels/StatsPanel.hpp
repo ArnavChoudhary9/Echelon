@@ -35,9 +35,9 @@ protected:
         ImGui::Text("Viewport: %.0f x %.0f", m_Ctx->ViewportSize.x, m_Ctx->ViewportSize.y);
         ImGui::Text("Cam: %.1f, %.1f, %.1f", m_Ctx->EditorPos.x, m_Ctx->EditorPos.y, m_Ctx->EditorPos.z);
         ImGui::Separator();
-        ImGui::TextWrapped("Camera: hold Left Alt (or toggle Free Camera with `). "
+        ImGui::TextWrapped("Camera: hold Left Alt (or toggle Free Camera with F1). "
                            "LMB look, MMB pan, scroll dolly, WASD/QE fly. "
-                           "Click a mesh (camera inactive) to select it. P toggles play.");
+                           "Click a mesh (camera inactive) to select it. Ctrl+P toggles play.");
     }
 
 private:

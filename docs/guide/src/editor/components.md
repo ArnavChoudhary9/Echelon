@@ -66,3 +66,13 @@ Without a Material component (or with an empty one), a mesh is drawn in solid
 **one light of each type**: the first directional, the first spot and the first
 point light that have *Casts Shadows* ticked. Directional lights ignore
 position; point lights ignore rotation.
+
+## Scripts
+
+AngelScript files (`.as`) that run in [Play Mode](play-mode.md). Add one with **Add Component →
+Script** and **Add Script**, or drag a `.as` from the Content Browser onto the Inspector. An entity
+can have several, and the script's public variables show as fields. See
+[Writing Scripts](../scripting/writing-scripts.md).
+
+Selecting an entity compiles and constructs its scripts, to read the defaults. **Only open projects
+you trust.**

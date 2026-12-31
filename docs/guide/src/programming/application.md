@@ -1,7 +1,7 @@
 # Building Your Own Application
 
-Echelon has no scripting language. Game code is C++ that you compile into
-your own **application**. The editor is itself an application (`EchelonEditor/`),
+Most game logic fits in [scripts](../scripting/writing-scripts.md). For what they
+can't do, you write C++ and compile it into your own **application**. The editor is itself an application (`EchelonEditor/`),
 and yours is built the same way.
 
 ## How applications are structured

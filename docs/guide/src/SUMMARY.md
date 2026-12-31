@@ -25,6 +25,13 @@
 - [Textures](assets/textures.md)
 - [Materials](assets/materials.md)
 
+# Scripting
+
+- [Writing Scripts](scripting/writing-scripts.md)
+- [Script API](scripting/api.md)
+- [Language Rules](scripting/language-rules.md)
+- [The Sample Game](scripting/sample-game.md)
+
 # Rendering
 
 - [Lights, Shadows and Sky](rendering/lighting.md)
@@ -42,6 +49,7 @@
 # Shipping
 
 - [Build Configurations and Options](shipping/configurations.md)
+- [Running Without the Editor](shipping/runner.md)
 
 ---
 

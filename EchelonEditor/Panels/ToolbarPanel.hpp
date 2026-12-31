@@ -104,13 +104,13 @@ public:
 
         auto cmd = [](EditorAction a) { PublishEvent(EditorCommandEvent{ a }); };
 
-        if (iconBtn("##play", icons.Play, editMode || paused, paused ? "Resume" : "Play"))
+        if (iconBtn("##play", icons.Play, editMode || paused, paused ? "Resume" : editMode ? "Play (Ctrl+P)" : "Play"))
             cmd(paused ? EditorAction::Resume : EditorAction::Play);
         ImGui::SameLine();
         if (iconBtn("##pause", icons.Pause, playing, "Pause"))
             cmd(EditorAction::Pause);
         ImGui::SameLine();
-        if (iconBtn("##stop", icons.Stop, m_Ctx->IsPlaying, "Stop"))
+        if (iconBtn("##stop", icons.Stop, m_Ctx->IsPlaying, "Stop (Ctrl+P)"))
             cmd(EditorAction::Stop);
         ImGui::SameLine();
         if (iconBtn("##restart", icons.Restart, m_Ctx->IsPlaying, "Restart"))

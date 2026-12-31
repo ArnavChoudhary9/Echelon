@@ -88,6 +88,49 @@ project "yaml-cpp"
     filter {}
 
 -- ============================================================
+-- AngelScript  (Compiled static library)
+-- ============================================================
+-- shortcut: x64 GCC/Clang/MinGW only; MSVC and arm64 also need upstream's .asm/.S files.
+project "angelscript"
+    location "."   -- its Makefile must not land in the submodule
+    kind "StaticLib"
+    language "C++"
+    cppdialect "C++20"
+    staticruntime "off"
+    warnings "off"
+    buildoptions { "-fno-strict-aliasing" }   -- as upstream's makefile builds it
+
+    filter "system:linux"
+        pic "On"
+    filter {}
+
+    targetdir ("../bin/" .. outputdir .. "/%{prj.name}")
+    objdir ("../bin-int/" .. outputdir .. "/%{prj.name}")
+
+    files
+    {
+        "angelscript/sdk/angelscript/source/*.cpp",
+        "angelscript/sdk/add_on/scriptstdstring/scriptstdstring.cpp",
+        "angelscript/sdk/add_on/scriptmath/scriptmath.cpp",
+    }
+
+    includedirs { "angelscript/sdk/angelscript/include" }
+
+    filter "configurations:Debug"
+        runtime "Debug"
+        symbols "on"
+
+    filter "configurations:Release"
+        runtime "Release"
+        optimize "on"
+
+    filter "configurations:Dist"
+        runtime "Release"
+        optimize "Full"
+
+    filter {}
+
+-- ============================================================
 -- Dear ImGui  (Compiled static library — core only)
 -- ============================================================
 -- Only the core translation units are built here. The platform/renderer

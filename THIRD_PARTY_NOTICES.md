@@ -12,6 +12,7 @@ work below, which keeps its own licence. The full texts follow the tables.
 | stb_image, stb_image_write; stb_rect_pack, stb_textedit, stb_truetype (inside Dear ImGui) | image loading, the editor's preview cache, interface text | MIT or public domain |
 | gl3w (stripped loader inside Dear ImGui) | OpenGL loading | public domain (Unlicense) |
 | EnTT | entity storage | MIT |
+| AngelScript 2.39.0, with its std::string and scriptmath add-ons | game scripting | zlib |
 | GLFW | windows and input | zlib |
 | SDL_GameControllerDB (inside GLFW) | gamepad mappings | zlib |
 | glad (generated) and Khronos headers | OpenGL loading | (WTFPL or CC0-1.0) and Apache-2.0; MIT |
@@ -235,6 +236,32 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
 ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## AngelScript
+
+```text
+AngelCode Scripting Library
+Copyright (c) 2003-2026 Andreas Jönsson
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any
+damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any
+purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+
+ - The origin of this software must not be misrepresented; you
+   must not claim that you wrote the original software. If you use
+   this software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+ - Altered source versions must be plainly marked as such, and
+   must not be misrepresented as being the original software.
+
+ - This notice may not be removed or altered from any source
+   distribution.
 ```
 
 ## EnTT

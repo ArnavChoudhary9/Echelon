@@ -16,6 +16,7 @@ This document outlines best practices for building and maintaining a **modular C
   /Renderers      → Renderer plugins: Ray (default, PBR), Toon, Compute
   /EchelonTests   → Headless tests (doctest)
   /EchelonEditor  → Editor application (the default startup project)
+  /EchelonRunner  → Plays a project without the editor
   /DefaultProject → Example project + test assets (scenes, meshes, images)
   /Vendor         → Third-party dependencies (GLFW, glad, glm, entt, slang, stb, …)
   /bin, /bin-int  → Generated build output (ignored in git)
@@ -86,7 +87,7 @@ This document outlines best practices for building and maintaining a **modular C
   * **GLFW** (windowing/input)
   * **Glad** (OpenGL loader)
   * **ImGui** (UI)
-  * **AngelScript** (scripting, planned)
+  * **AngelScript** (scripting)
   * **STB** libs (images, audio helpers)
 
 ---

@@ -38,7 +38,8 @@ namespace Echelon {
         MaterialTemplate,   ///< A BRDF: shader + render-state + param schema (`.ehmaterialtype`).
         Material,           ///< An instance: a template reference + concrete values (`.ehmaterial`).
         Texture,
-        RenderPipeline
+        RenderPipeline,
+        Script              ///< AngelScript source (`.as`).
     };
 
     inline const char* AssetTypeToString(AssetType type) {
@@ -50,6 +51,7 @@ namespace Echelon {
             case AssetType::Material:         return "Material";
             case AssetType::Texture:          return "Texture";
             case AssetType::RenderPipeline:   return "RenderPipeline";
+            case AssetType::Script:           return "Script";
             default:                          return "None";
         }
     }
@@ -62,6 +64,7 @@ namespace Echelon {
         if (s == "Material")         return AssetType::Material;
         if (s == "Texture")          return AssetType::Texture;
         if (s == "RenderPipeline")   return AssetType::RenderPipeline;
+        if (s == "Script")           return AssetType::Script;
         return AssetType::None;
     }
 

@@ -26,6 +26,9 @@
 
 namespace Echelon {
 
+    /** @brief Locked: hidden, held in place and reporting unbounded movement. */
+    enum class CursorMode { Normal, Hidden, Locked };
+
     /**
      * @brief Backend-agnostic input abstraction.
      *
@@ -93,6 +96,17 @@ namespace Echelon {
             return s_Instance ? s_Instance->GetMousePositionImpl() : std::pair<float, float>{ 0.0f, 0.0f };
         }
 
+        /** @brief Whether the OS window has keyboard focus; true with no backend. */
+        static bool IsWindowFocused()
+        {
+            return !s_Instance || s_Instance->IsWindowFocusedImpl();
+        }
+
+        static void SetCursorMode(CursorMode mode)
+        {
+            if (s_Instance) s_Instance->SetCursorModeImpl(mode);
+        }
+
         // ---- Factory ----
 
         /**
@@ -107,6 +121,9 @@ namespace Echelon {
         static Scope<Input> Create(PlatformBackend backend = PlatformBackend::GLFW);
 
     protected:
+        /** @brief Installs the backend; tests install a fake one this way. */
+        Input() { s_Instance = this; }
+
         // ---- Implementation hooks (overridden by backends) ----
 
         virtual bool  IsKeyPressedImpl(KeyCode keycode) const = 0;
@@ -114,6 +131,8 @@ namespace Echelon {
         virtual float GetMouseXImpl() const = 0;
         virtual float GetMouseYImpl() const = 0;
         virtual std::pair<float, float> GetMousePositionImpl() const = 0;
+        virtual bool  IsWindowFocusedImpl() const = 0;
+        virtual void  SetCursorModeImpl(CursorMode mode) = 0;
 
     private:
         /** @brief The currently installed input backend (singleton). */

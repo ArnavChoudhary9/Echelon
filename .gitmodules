@@ -29,3 +29,6 @@
 [submodule "Vendor/nfd"]
 	path = Vendor/nfd
 	url = https://github.com/btzy/nativefiledialog-extended.git
+[submodule "Vendor/angelscript"]
+	path = Vendor/angelscript
+	url = https://github.com/anjo76/angelscript.git
