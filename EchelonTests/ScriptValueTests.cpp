@@ -242,12 +242,12 @@ TEST_CASE_FIXTURE(Fixture, "script values: asset fields resolve, clone and are a
     ResolveSceneAssets(*Play);
 
     CHECK(Twin(e).GetComponent<TransformComponent>().Position == glm::vec3(1, 0, 0));
-    const auto& mesh = Twin(e).GetComponent<MeshComponent>();
+    const auto mesh = Twin(e).GetComponent<MeshComponent>();
     CHECK(mesh.MeshHandle == tri);
     CHECK(mesh.MeshSource == "Meshes/tri.obj");
     CHECK(mesh.RuntimeMesh == Manager.GetMesh(tri));
     CHECK(mesh.Version > meshVersion);
-    const auto& material = Twin(e).GetComponent<MaterialComponent>();
+    const auto material = Twin(e).GetComponent<MaterialComponent>();
     CHECK(material.MaterialHandle == Blue);
     CHECK(material.MaterialSource == "Materials/blue.ehmaterial");
     CHECK(material.RuntimeMaterial == Load(Blue));
@@ -304,7 +304,7 @@ TEST_CASE_FIXTURE(Fixture, "script values: light and camera") {
     Start();
     Runtime.Tick(kFrame);
     CHECK_FALSE(Runtime.IsPaused());
-    const auto& light = Twin(e).GetComponent<LightComponent>();
+    const auto light = Twin(e).GetComponent<LightComponent>();
     CHECK(light.Color == glm::vec3(1.0f, 0.5f, 0.0f));
     CHECK(light.Intensity == 3.0f);
     CHECK(light.Range == 0.0f);
@@ -312,7 +312,7 @@ TEST_CASE_FIXTURE(Fixture, "script values: light and camera") {
     CHECK(light.OuterAngle == 89.0f);
     CHECK_FALSE(light.Enabled);
     CHECK_FALSE(light.CastsShadows);
-    const auto& camera = Twin(e).GetComponent<CameraComponent>();
+    const auto camera = Twin(e).GetComponent<CameraComponent>();
     CHECK(camera.Cam.GetFOV() == 179.0f);
     CHECK(camera.Cam.GetNearClip() == doctest::Approx(0.001f));
     CHECK(camera.Cam.GetFarClip() == 50.0f);
@@ -357,4 +357,54 @@ TEST_CASE_FIXTURE(Fixture, "script values: numeric properties survive an &out ar
     Runtime.Tick(kFrame);
     CHECK_FALSE(Runtime.IsPaused());
     CHECK(Logged("Scripts/Out.as") == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "script values: NaN and infinity are ignored") {
+    Hook();
+    Entity e = Add("Nan", R"(
+        class Nan {
+            void OnStart() {
+                float nan = sqrt(-1.0f), inf = 1.0f, zero = 0.0f;
+                for (int i = 0; i < 200; ++i) inf = inf * 10.0f;
+                entity.light.intensity = nan;
+                entity.light.range = inf;
+                entity.light.color = vec3(nan, 0, 0);
+                entity.camera.fov = nan;
+                entity.camera.nearClip = nan;
+                entity.camera.farClip = inf;
+                entity.camera.orthographicSize = nan;
+                entity.material.SetFloat("Metallic", nan);
+                entity.material.SetVector("Tint", vec3(0, inf, 0));
+                entity.transform.position.x = 1;
+            }
+        })");
+    Entity c = Add("Clamp", R"(
+        class Clamp {
+            void OnStart() {
+                entity.light.color = vec3(-1, 0.5, 9);
+                entity.camera.orthographicSize = -4;
+            }
+        })");
+    for (Entity* entity : { &e, &c }) {
+        entity->AddComponent<LightComponent>();
+        entity->AddComponent<CameraComponent>();
+    }
+    Start();
+    Runtime.Tick(kFrame);
+    CHECK_FALSE(Runtime.IsPaused());
+    CHECK(Twin(e).GetComponent<TransformComponent>().Position.x == 1.0f);
+    const LightComponent light = Twin(e).GetComponent<LightComponent>();
+    CHECK(light.Intensity == 1.0f);
+    CHECK(light.Range == 10.0f);
+    CHECK(light.Color == glm::vec3(1.0f));
+    const Camera camera = Twin(e).GetComponent<CameraComponent>().Cam;
+    CHECK(camera.GetFOV() == 60.0f);
+    CHECK(camera.GetNearClip() == 0.1f);
+    CHECK(camera.GetFarClip() == 1000.0f);
+    CHECK(camera.GetOrthoSize() == 10.0f);
+    CHECK(Metallic(Load(Red)) == 0.25f);
+    CHECK(Load(Red)->Params.count("Tint") == 0);
+    CHECK(Edits.All().empty());
+    CHECK(Twin(c).GetComponent<LightComponent>().Color == glm::vec3(0.0f, 0.5f, 1.0f));
+    CHECK(Twin(c).GetComponent<CameraComponent>().Cam.GetOrthoSize() == doctest::Approx(0.001f));
 }

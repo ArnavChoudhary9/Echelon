@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <new>
 #include <type_traits>
 
@@ -224,15 +225,19 @@ namespace Echelon {
         T GetLight(const ScriptEntity& light) { return Component<LightComponent>(light).*Member; }
         template<bool LightComponent::* Member>
         void SetLightFlag(bool value, const ScriptEntity& light) { Component<LightComponent>(light).*Member = value; }
+        // A NaN or infinity passes a clamp and blacks out what it lights: such a write is ignored.
         // The Inspector's limits.
         template<float LightComponent::* Member, int Max>
         void SetLightNumber(float value, const ScriptEntity& light) {
-            Component<LightComponent>(light).*Member = std::clamp(value, 0.0f, static_cast<float>(Max));
+            LightComponent& component = Component<LightComponent>(light);
+            if (std::isfinite(value)) component.*Member = std::clamp(value, 0.0f, static_cast<float>(Max));
         }
         glm::vec3& GetLightColor(const ScriptEntity& light) { return Component<LightComponent>(light).Color; }
         void SetLightColor(const glm::vec3& value, const ScriptEntity& light) {
             const glm::vec3 copy = value;
-            Component<LightComponent>(light).Color = copy;
+            LightComponent& component = Component<LightComponent>(light);
+            if (std::isfinite(copy.x) && std::isfinite(copy.y) && std::isfinite(copy.z))
+                component.Color = glm::clamp(copy, 0.0f, 1.0f);
         }
 
         bool Perspective(const Camera& camera) { return camera.GetProjectionType() == ProjectionType::Perspective; }
@@ -258,21 +263,21 @@ namespace Echelon {
         float GetFar(const ScriptEntity& e) { return FarClip(Cam(e)); }
         void SetFov(float v, const ScriptEntity& e) {
             const Camera& c = Cam(e);
-            SetView(e, std::clamp(v, 1.0f, 179.0f), c.GetOrthoSize(), NearClip(c), FarClip(c));
+            if (std::isfinite(v)) SetView(e, std::clamp(v, 1.0f, 179.0f), c.GetOrthoSize(), NearClip(c), FarClip(c));
         }
         void SetSize(float v, const ScriptEntity& e) {
             const Camera& c = Cam(e);
-            SetView(e, c.GetFOV(), v, NearClip(c), FarClip(c));
+            if (std::isfinite(v)) SetView(e, c.GetFOV(), std::max(v, 0.001f), NearClip(c), FarClip(c));
         }
         // A perspective near plane at 0 or behind the camera draws nothing.
         float Plane(const Camera& c, float v) { return Perspective(c) ? std::max(v, 0.001f) : v; }
         void SetNear(float v, const ScriptEntity& e) {
             const Camera& c = Cam(e);
-            SetView(e, c.GetFOV(), c.GetOrthoSize(), Plane(c, v), FarClip(c));
+            if (std::isfinite(v)) SetView(e, c.GetFOV(), c.GetOrthoSize(), Plane(c, v), FarClip(c));
         }
         void SetFar(float v, const ScriptEntity& e) {
             const Camera& c = Cam(e);
-            SetView(e, c.GetFOV(), c.GetOrthoSize(), NearClip(c), Plane(c, v));
+            if (std::isfinite(v)) SetView(e, c.GetFOV(), c.GetOrthoSize(), NearClip(c), Plane(c, v));
         }
         bool GetPrimary(const ScriptEntity& e) { return Component<CameraComponent>(e).Primary; }
         void SetPrimary(bool v, const ScriptEntity& e) { Component<CameraComponent>(e).Primary = v; }
@@ -393,7 +398,10 @@ namespace Echelon {
             const auto* declared = shader ? shader->FindParam(name) : nullptr;
             if (!declared) Throw("The material has no parameter '" + name + "'");
             else if (declared->Type != value.Type) WrongType(name, declared->Type);
-            else Write(self, [&](Material& target) { target.SetParam(name, value); });
+            else if (value.Type == MaterialParamType::Int ||
+                     std::all_of(value.Data, value.Data + value.ByteSize() / sizeof(float),
+                                 [](float v) { return std::isfinite(v); }))
+                Write(self, [&](Material& target) { target.SetParam(name, value); });
         }
         void SetFloat(const std::string& name, float v, const ScriptMaterial& self) { SetParam(self, name, MaterialParam::Make(v)); }
         void SetInt(const std::string& name, int v, const ScriptMaterial& self) { SetParam(self, name, MaterialParam::MakeInt(v)); }
