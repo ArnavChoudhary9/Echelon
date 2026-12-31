@@ -1,0 +1,280 @@
+#include "doctest.h"
+
+#include "ECS/Components.hpp"
+#include "Scene/Scene.hpp"
+#include "Script/ScriptEngine.hpp"
+
+#include <angelscript.h>
+
+using namespace Echelon;
+
+namespace {
+    // Test-only: destroys at once, which no real script function may do.
+    Scene* s_Scene = nullptr;
+    Entity s_Victim;
+    float Kill() { s_Scene->DestroyEntity(s_Victim); return 100; }
+    glm::vec3 KillVec() { Kill(); return glm::vec3(100); }
+
+    glm::vec3& Position(Entity entity) { return entity.GetComponent<TransformComponent>().Position; }
+
+    // Build `code` and call its `run`; the error text, empty on success.
+    std::string Run(ScriptEngine& scripts, const std::string& code, Entity entity = {}, float dt = 0.5f) {
+        if (!scripts.Build("test.as", code) || !scripts.Call("test.as", "run", entity, dt))
+            return scripts.GetError();
+        return {};
+    }
+
+    bool Contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+}
+
+TEST_CASE("script: entity.transform changes the real component") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("player");
+    Position(e) = { 1.0f, 2.0f, 3.0f };
+
+    CHECK(Run(scripts, R"(
+        void run(Entity entity, float dt) {
+            float speed = 4;
+            entity.transform.position.x += speed * dt;
+            entity.transform.position.y -= 1;
+            Transform t = entity.transform;
+            t.position.z *= 2;
+            t.rotation = vec3(10, 20, 30);
+            t.scale = t.scale + vec3(1, 2, 3);
+        })", e) == "");
+
+    CHECK(Position(e) == glm::vec3(3.0f, 1.0f, 6.0f));
+    CHECK(e.GetComponent<TransformComponent>().Rotation == glm::vec3(10, 20, 30));
+    CHECK(e.GetComponent<TransformComponent>().Scale == glm::vec3(2, 3, 4));
+}
+
+TEST_CASE("script: glm vectors work by value") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    // Each failed check moves x, so the number says which one.
+    CHECK(Run(scripts, R"(
+        vec3 twice(vec3 v) { v *= 2; return v; }
+        void check(Entity e, bool ok, int n) { if (!ok && e.transform.position.x == 0) e.transform.position.x = n; }
+        void run(Entity e, float) {
+            vec3 a(1, 2, 3);
+            vec3 b = a;
+            b.x = 9;
+            check(e, a.x == 1 && b.y == 2 && b.z == 3, 1);
+            check(e, twice(a) == vec3(2, 4, 6) && a == vec3(1, 2, 3), 2);
+            check(e, a + b == vec3(10, 4, 6) && b - a == vec3(8, 0, 0), 3);
+            check(e, 2 * a == a * 2 && -a == vec3(-1, -2, -3) && a / 2 == vec3(0.5, 1, 1.5), 4);
+            vec2 c = vec2(1, 2) + vec2(10, 20);
+            check(e, c.x == 11 && c.y == 22, 5);
+            vec4 d = vec4(1, 2, 3, 4) * 2;
+            check(e, d.x == 2 && d.y == 4 && d.z == 6 && d.w == 8, 6);
+            check(e, vec3() == vec3(0, 0, 0), 7);
+            e.transform.position.y = 5;
+            vec3 copy = e.transform.position;
+            copy.y = 100;
+            check(e, e.transform.position.y == 5, 8);
+            string s = "vec " + 3;
+            check(e, s == "vec 3", 9);
+        })", e) == "");
+
+    CHECK(Position(e) == glm::vec3(0.0f, 5.0f, 0.0f));
+}
+
+TEST_CASE("script: errors name the file and line") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    CHECK_FALSE(scripts.Build("bad.as", "void run(Entity e, float dt) {\n  nothing();\n}"));
+    CHECK(Contains(scripts.GetError(), "bad.as:2: "));
+
+    CHECK(Contains(Run(scripts, "void run(Entity e, float dt) {\n  int zero = 0;\n  int x = 1 / zero;\n}", e),
+                   "test.as:3: Divide by zero"));
+}
+
+TEST_CASE("script: the time limit stops a runaway") {
+    ScriptEngine scripts;
+    scripts.SetTimeLimit(std::chrono::milliseconds(20));
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    const std::string cases[] = {
+        "void run(Entity, float) {\n  while (true) {}\n}",
+        "void run(Entity, float) {\n  while (true) { try { while (true) {} } catch {} }\n}",
+        // Global initialiser, run by Build.
+        "int spin() { while (true) {} return 0; }\nint g = spin();\nvoid run(Entity, float) {}",
+        // Destructor, run by AngelScript on a context of its own or nested in ours.
+        "class A { ~A() { while (true) {} } }\nvoid run(Entity, float) {\n  A a;\n}",
+    };
+    for (const std::string& code : cases) {
+        CAPTURE(code);
+        const std::string error = Run(scripts, code, e);
+        CHECK(Contains(error, "test.as:"));
+        CHECK(Contains(error, "too long"));
+    }
+
+    // And the engine still works.
+    CHECK(Run(scripts, "void run(Entity, float) {}", e) == "");
+}
+
+TEST_CASE("script: the stack limit stops runaway recursion") {
+    ScriptEngine scripts;
+    scripts.SetTimeLimit(std::chrono::seconds(5));   // so only the stack limit can be what stops it
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    const std::string error = Run(scripts, "void f() {\n  f();\n}\nvoid run(Entity, float) { f(); }", e);
+    CHECK(Contains(error, "test.as:"));
+    CHECK(Contains(error, "Stack overflow"));
+
+    // Destructors that make objects recurse natively; this must neither crash nor hang.
+    scripts.SetTimeLimit(std::chrono::milliseconds(20));
+    Run(scripts, "class A { ~A() { A a; } }\nvoid run(Entity, float) { A a; }", e);
+    CHECK(Run(scripts, "void run(Entity, float) {}", e) == "");
+}
+
+TEST_CASE("script: a stored Transform of a destroyed entity is an error") {
+    ScriptEngine scripts;
+    auto scene = CreateScope<Scene>();
+    Entity victim = scene->AddEntity("victim");
+    Entity canary = scene->AddEntity("canary");
+
+    REQUIRE(scripts.Build("test.as", R"(
+class Holder { Transform t; Entity e; }
+Holder held;
+Transform never;
+void store(Entity e, float) { held.t = e.transform; held.e = e; }
+void use(Entity, float) {
+    held.t.position.x += 1;
+}
+void write(Entity, float) {
+    held.e.transform.position = vec3(1, 1, 1);
+}
+void empty(Entity, float) {
+    never.position.x = 1;
+}
+void valid(Entity other, float) { other.transform.position.x = held.e.valid ? 1 : 2; }
+)"));
+    REQUIRE(scripts.Call("test.as", "store", victim, 0));
+    REQUIRE(scripts.Call("test.as", "use", {}, 0));
+    CHECK(Position(victim).x == 1);
+
+    CHECK_FALSE(scripts.Call("test.as", "empty", {}, 0));
+    CHECK(Contains(scripts.GetError(), "test.as:13: "));
+
+    scene->DestroyEntity(victim);
+    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK(Contains(scripts.GetError(), "test.as:7: Transform of an entity that no longer exists"));
+    CHECK_FALSE(scripts.Call("test.as", "write", {}, 0));
+    CHECK(Contains(scripts.GetError(), "test.as:10: "));
+    CHECK(Position(canary) == glm::vec3(0.0f));
+
+    // The slot is reused under a new version, so the old handle stays dead.
+    Entity reused = scene->AddEntity("reused");
+    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK(Position(reused) == glm::vec3(0.0f));
+
+    REQUIRE(scripts.Call("test.as", "valid", canary, 0));
+    CHECK(Position(canary).x == 2);
+
+    REQUIRE(scripts.Call("test.as", "store", canary, 0));
+    scene.reset();
+    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK(Contains(scripts.GetError(), "test.as:7: "));
+}
+
+TEST_CASE("script: nothing lets a script keep a reference") {
+    ScriptEngine scripts;
+    const char* attempts[] = {
+        "void run(Entity e, float) { vec3@ p = e.transform.position; }",
+        "void run(Entity e, float) { vec3@ p = @e.transform.position; }",
+        "void run(Entity e, float) { auto@ p = e.transform.position; }",
+        "void run(Entity e, float) { Transform@ t = e.transform; }",
+        "void run(Entity e, float) { vec3& p = e.transform.position; }",
+        "class A { vec3@ p; } void run(Entity, float) {}",
+        "class A { vec3& p; } void run(Entity, float) {}",
+        "vec3@ g; void run(Entity, float) {}",
+        "void f(vec3& v) {} void run(Entity e, float) { f(e.transform.position); }",
+        "void f(vec3 &inout v) {} void run(Entity e, float) { f(e.transform.position); }",
+    };
+    for (const char* code : attempts) {
+        CAPTURE(std::string(code));
+        CHECK_FALSE(scripts.Build("test.as", code));
+    }
+}
+
+
+TEST_CASE("script: no reference outlives a destroy in the same statement") {
+    // Each statement destroys the entity whose position it is using. EnTT then moves the last
+    // entity's component into that slot, so a dangling reference would write to the canary.
+    const char* statements[] = {
+        "e.transform.position.x += kill();",
+        "e.transform.position.x = kill();",
+        "e.transform.position = killVec();",
+        "e.transform.position = e.transform.position + killVec();",
+        "e.transform.position.opAddAssign(killVec());",
+        "e.transform.position.opAddAssign(vec3()).opAddAssign(killVec());",
+        "e.transform.position.opAddAssign(vec3()).x = kill();",
+        "take(e.transform.position, kill());",
+        "outf(e.transform.position.x);",
+        "outv(e.transform.position);",
+        "held.position.x += kill();",
+        "f().x += kill();",
+        "f() = killVec();",
+        "of(e).x += kill();",
+        "f().opMulAssign(kill());",
+        "(kill() > 0 ? f() : f()).x = 5;",
+    };
+    for (const char* statement : statements) {
+        CAPTURE(statement);
+        ScriptEngine scripts;
+        Scene scene;
+        s_Scene = &scene;
+        REQUIRE(scripts.GetNative()->RegisterGlobalFunction("float kill()", asFUNCTION(Kill), asCALL_CDECL) >= 0);
+        REQUIRE(scripts.GetNative()->RegisterGlobalFunction("vec3 killVec()", asFUNCTION(KillVec), asCALL_CDECL) >= 0);
+        s_Victim = scene.AddEntity("victim");
+        Entity canary = scene.AddEntity("canary");
+        Position(canary) = { 7.0f, 8.0f, 9.0f };
+
+        const std::string code = std::string(R"(
+            Transform held;
+            vec3& f() { return held.position; }
+            vec3& of(Entity e) { return e.transform.position; }
+            void take(const vec3 &in v, float k) {}
+            void outv(vec3 &out v) { kill(); v = vec3(1, 1, 1); }
+            void outf(float &out v) { kill(); v = 1; }
+            void run(Entity e, float) { held = e.transform; )") + statement + " }";
+
+        CHECK(Contains(Run(scripts, code, s_Victim), "no longer exists"));
+        CHECK(Position(canary) == glm::vec3(7.0f, 8.0f, 9.0f));
+    }
+}
+
+TEST_CASE("script: position can go to an &out parameter") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    CHECK(Run(scripts, R"(
+        void f(vec3 &out v) { v = vec3(1, 2, 3); }
+        Entity held;
+        Entity get() { return held; }
+        void run(Entity e, float) {
+            held = e;
+            f(e.transform.position);
+            f(get().transform.scale);
+        })", e) == "");
+    CHECK(Position(e) == glm::vec3(1, 2, 3));
+    CHECK(e.GetComponent<TransformComponent>().Scale == glm::vec3(1, 2, 3));
+}
+
+TEST_CASE("script: adding entities does not move a component") {
+    // Cloning is immediate, so a reference held across it must stay good.
+    Scene scene;
+    Entity first = scene.AddEntity("first");
+    const glm::vec3* position = &Position(first);
+    for (int i = 0; i < 5000; ++i) scene.AddEntity("more");
+    CHECK(&Position(first) == position);
+}
