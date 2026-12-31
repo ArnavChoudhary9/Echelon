@@ -24,6 +24,7 @@
 #include "glm/glm.hpp"
 
 #include <string>
+#include <vector>
 
 namespace Echelon {
     class Scene : public Asset {
@@ -63,6 +64,18 @@ namespace Echelon {
          *        Mesh and material references are shared.
          */
         static Ref<Scene> Copy(const Ref<Scene>& src);
+
+        /** @brief @p root (if it is one) and everything under it, parents before children. */
+        std::vector<Entity> GetSubtree(Entity root);
+
+        /**
+         * @brief Copy @p source and everything under it, beside it under the same parent.
+         *
+         * The copies get new UUIDs, and parent links and saved "Entity" script values that point
+         * inside the subtree point at the copies. Others are kept.
+         * @return The copy of @p source, or an invalid Entity.
+         */
+        Entity Clone(Entity source);
 
         /**
          * @brief Destroy all entities in the scene.

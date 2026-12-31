@@ -6,9 +6,24 @@
 #include "glm/gtc/matrix_transform.hpp"
 
 #include <algorithm>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Echelon {
+
+    namespace {
+        // Everything but the ID and the name, which the new entity already has.
+        void CopyComponents(const EntityRegistry& s, entt::entity e, EntityRegistry& d, entt::entity nh) {
+            if (s.all_of<TransformComponent>(e))    d.get<TransformComponent>(nh)          = s.get<TransformComponent>(e);
+            if (s.all_of<RelationshipComponent>(e)) d.get<RelationshipComponent>(nh)       = s.get<RelationshipComponent>(e);
+            if (s.all_of<MeshComponent>(e))         d.emplace_or_replace<MeshComponent>(nh,     s.get<MeshComponent>(e));
+            if (s.all_of<MaterialComponent>(e))     d.emplace_or_replace<MaterialComponent>(nh, s.get<MaterialComponent>(e));
+            if (s.all_of<CameraComponent>(e))       d.emplace_or_replace<CameraComponent>(nh,   s.get<CameraComponent>(e));
+            if (s.all_of<LightComponent>(e))        d.emplace_or_replace<LightComponent>(nh,    s.get<LightComponent>(e));
+            if (s.all_of<ScriptComponent>(e))       d.emplace_or_replace<ScriptComponent>(nh,   s.get<ScriptComponent>(e));
+        }
+    }
 
     Scene::Scene(const std::string& name)
         : m_Name(name)
@@ -109,16 +124,72 @@ namespace Echelon {
             Entity ne = dst->AddEntityWithUUID(uuid, name);
             const entt::entity nh = static_cast<entt::entity>(ne);
 
-            if (s.all_of<TransformComponent>(e))    d.get<TransformComponent>(nh)          = s.get<TransformComponent>(e);
-            if (s.all_of<RelationshipComponent>(e)) d.get<RelationshipComponent>(nh)       = s.get<RelationshipComponent>(e);
-            if (s.all_of<MeshComponent>(e))         d.emplace_or_replace<MeshComponent>(nh,     s.get<MeshComponent>(e));
-            if (s.all_of<MaterialComponent>(e))     d.emplace_or_replace<MaterialComponent>(nh, s.get<MaterialComponent>(e));
-            if (s.all_of<CameraComponent>(e))       d.emplace_or_replace<CameraComponent>(nh,   s.get<CameraComponent>(e));
-            if (s.all_of<LightComponent>(e))        d.emplace_or_replace<LightComponent>(nh,    s.get<LightComponent>(e));
-            if (s.all_of<ScriptComponent>(e))       d.emplace_or_replace<ScriptComponent>(nh,   s.get<ScriptComponent>(e));
+            CopyComponents(s, e, d, nh);
         }
         dst->MarkSceneGraphDirty();
         return dst;
+    }
+
+    std::vector<Entity> Scene::GetSubtree(Entity root) {
+        if (!root || !m_EntityRegistry->valid(static_cast<entt::entity>(root))) return {};
+        std::vector<Entity> tree{ root };
+        if (root.GetComponent<RelationshipComponent>().Children.empty()) return tree;
+
+        std::unordered_map<UUID, entt::entity> ids;
+        for (auto&& [entity, id] : m_EntityRegistry->view<IDComponent>().each())
+            ids.emplace(id.ID, entity);
+        std::unordered_set<entt::entity> seen{ static_cast<entt::entity>(root) };   // a file can hold a cycle
+        for (size_t i = 0; i < tree.size(); ++i)
+            for (const UUID& child : tree[i].GetComponent<RelationshipComponent>().Children) {
+                const auto found = ids.find(child);
+                if (found != ids.end() && seen.insert(found->second).second)
+                    tree.emplace_back(found->second, CreateWeakRef(m_SelfRef));
+            }
+        return tree;
+    }
+
+    Entity Scene::Clone(Entity source) {
+        std::vector<Entity> sources = GetSubtree(source);
+        if (sources.empty()) return {};
+
+        std::vector<Entity> copies;
+        std::unordered_map<UUID, UUID> ids;               // original -> copy
+        std::unordered_map<std::string, std::string> texts;
+        for (Entity& original : sources) {
+            Entity copy = AddEntity(original.GetComponent<TagComponent>().Tag);
+            CopyComponents(*m_EntityRegistry, original, *m_EntityRegistry, copy);
+            const UUID from = original.GetComponent<IDComponent>().ID, to = copy.GetComponent<IDComponent>().ID;
+            ids.emplace(from, to);
+            texts.emplace(from.ToString(), to.ToString());
+            copies.push_back(copy);
+        }
+
+        for (Entity& copy : copies) {
+            auto& links = copy.GetComponent<RelationshipComponent>();
+            if (links.Parent)
+                if (const auto found = ids.find(*links.Parent); found != ids.end()) links.Parent = found->second;
+            std::vector<UUID> children;   // a child that does not exist is dropped
+            for (const UUID& child : links.Children)
+                if (const auto found = ids.find(child); found != ids.end()) children.push_back(found->second);
+            links.Children = std::move(children);
+
+            if (!copy.HasComponent<ScriptComponent>()) continue;
+            for (ScriptSlot& slot : copy.GetComponent<ScriptComponent>().Scripts)
+                for (ScriptField& field : slot.Fields)
+                    if (field.Type == "Entity" || field.Type.empty())
+                        if (const auto found = texts.find(field.Value); found != texts.end()) field.Value = found->second;
+        }
+
+        // The root still names the original's parent, which does not list it yet.
+        auto& links = copies.front().GetComponent<RelationshipComponent>();
+        if (links.Parent) {
+            if (Entity parent = FindEntityByUUID(*links.Parent))
+                parent.GetComponent<RelationshipComponent>().Children.push_back(copies.front().GetComponent<IDComponent>().ID);
+            else
+                links.Parent = std::nullopt;
+        }
+        m_SceneGraph.MarkDirty();
+        return copies.front();
     }
 
     void Scene::Clear() {
