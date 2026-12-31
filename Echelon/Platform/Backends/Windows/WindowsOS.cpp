@@ -25,6 +25,11 @@ namespace Echelon::OS {
         return false;
     }
 
+    bool OpenInTextEditor(const fs::path&) {
+        ECHELON_LOG_ERROR("[OS] OpenInTextEditor not implemented on Windows");
+        return false;
+    }
+
 }
 
 #endif // ECHELON_PLATFORM_WINDOWS

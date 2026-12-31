@@ -33,6 +33,9 @@ using namespace Echelon;
 // EventBus message types (any-type pub/sub; no base class required)
 // ------------------------------------------------------------------
 
+// Drag and drop payload of a Hierarchy row: its entt::entity.
+inline constexpr const char* kEntityPayload = "ECHELON_ENTITY";
+
 // Selection changed. Entity == entt::null means "deselect".
 struct EntitySelectedEvent {
     entt::entity Entity{ entt::null };

@@ -3,6 +3,7 @@
 #include "TempDir.hpp"
 
 #include "Asset/AssetManager.hpp"
+#include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Importers/Script/ScriptImporter.hpp"
 #include "Core/Version.hpp"
 #include "ECS/Components.hpp"
@@ -13,8 +14,12 @@
 #include "Scene/SceneSerializer.hpp"
 #include "Script/ScriptEngine.hpp"
 #include "Script/ScriptRuntime.hpp"
+#include "../EchelonEditor/ScriptFiles.hpp"
 
 #include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <optional>
 #include <set>
 #include <thread>
 
@@ -873,3 +878,128 @@ TEST_CASE("scripts: Find keeps returning the original after older entities are d
     CHECK(orbs == 1);
     CHECK(order(copy->AddEntity("new")) > order(copy->FindEntityByUUID(d.GetComponent<IDComponent>().ID)));
 }
+
+// ---- What the editor does: read defaults, make and open script files ----
+
+TEST_CASE("script editor: defaults are read by type, in order, without touching a scene") {
+    const ScriptDefaults read = ReadScriptDefaults("Scripts/All.as", R"(
+        class All {
+            bool b = true; int i = -3; uint u = 4; float f = 1.5f; double d = 2.5;
+            string s = "null"; vec2 v2; vec3 v3 = vec3(1, 2, 3); vec4 v4;
+            Entity target; Entity self = entity; Mesh mesh; Material material;
+            private int hidden = 1; protected int alsoHidden = 2;
+            float startX = entity.transform.position.x;
+            All() { entity.transform.position.x = 5; }
+        })");
+    REQUIRE(read.Error == "");
+    std::string got;
+    for (const ScriptField& field : read.Fields) got += field.Type + " " + field.Name + "=" + field.Value + ";";
+    CHECK(got == "bool b=true;int i=-3;uint u=4;float f=1.5;double d=2.5;string s=null;vec2 v2=[0, 0];"
+                 "vec3 v3=[1, 2, 3];vec4 v4=[0, 0, 0, 0];Entity target=;Entity self=;Mesh mesh=;Material material=;"
+                 "float startX=0;");
+}
+
+TEST_CASE("script editor: a script whose defaults can't be read says why and ends") {
+    CHECK(ReadScriptDefaults("Scripts/Bad.as", "class Bad { int x = ; }").Error.find("Scripts/Bad.as:1") == 0);
+    CHECK(ReadScriptDefaults("Scripts/Loop.as", "class Loop { int x; Loop() { while (true) {} } }").Error.find("too long")
+          != std::string::npos);
+    CHECK(ReadScriptDefaults("Scripts/G.as", "int F() { while (true) {} return 0; } int g = F(); class G {}").Error != "");
+    CHECK(ReadScriptDefaults("Scripts/Play.as", "class Play { Play() { SendEvent(\"x\"); } }").Error != "");
+}
+
+TEST_CASE("script editor: New > Script writes a template that compiles") {
+    Fixture f;
+    fs::path first, second;
+    REQUIRE(CreateScript(first) == "");
+    REQUIRE(CreateScript(second) == "");
+    CHECK(first.filename() == "NewScript.as");
+    CHECK(second.filename() == "NewScript1.as");
+    std::ifstream file(second);
+    const std::string code{ std::istreambuf_iterator<char>(file), {} };
+    const ScriptDefaults read = ReadScriptDefaults("Scripts/NewScript1.as", code);
+    CHECK(read.Error == "");
+    REQUIRE(read.Fields.size() == 1);
+    CHECK(read.Fields[0].Name == "speed");
+
+    f.Add("one", { "NewScript1.as" });
+    ScriptRuntime runtime;
+    runtime.Start(Scene::Copy(f.Edit));
+    runtime.Tick(kFrame);
+    CHECK_FALSE(runtime.IsPaused());
+    CHECK(f.Logged("[Script]") == 0);   // neither an error nor a callback declared wrongly
+}
+
+TEST_CASE("script editor: values and references hold after save and reopen") {
+    Fixture f;
+    f.Write("Ref.as", "class Ref { Entity other; Mesh mesh; float speed = 1; string s = \"d\";"
+                      " void OnStart() { if (other.valid && mesh.valid) entity.transform.position.x = speed; } }");
+    Entity target = f.Add("target", {});
+    Entity one = f.Add("one", { "Ref.as" });
+    const std::string id = target.GetComponent<IDComponent>().ID.ToString();
+    const std::string cube = f.Manager.RegisterPrimitive("Cube", AssetType::Mesh, [] { return CreateRef<Mesh>(); }).ToString();
+    one.GetComponent<ScriptComponent>().Scripts[0].Fields = {
+        { "other", "Entity", id }, { "mesh", "Mesh", cube }, { "speed", "float", "7" }, { "s", "string", "[1, 2]" } };
+
+    const fs::path file = f.Dir.Path() / "Project/Assets/held.ehscene";
+    REQUIRE(SceneSerializer(f.Edit).Serialize(file));
+    const Ref<Scene> reopened = CreateRef<Scene>();
+    REQUIRE(SceneSerializer(reopened).Deserialize(file));
+    const auto saved = reopened->FindEntityByUUID(one.GetComponent<IDComponent>().ID).GetComponent<ScriptComponent>();
+    REQUIRE(saved.Scripts.size() == 1);
+    REQUIRE(saved.Scripts[0].Fields.size() == 4);
+    CHECK(saved.Scripts[0].Fields[0].Value == id);
+    CHECK(saved.Scripts[0].Fields[3].Value == "[1, 2]");
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(reopened);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, one).Position.x == doctest::Approx(7.0f));
+}
+
+#if defined(ECHELON_PLATFORM_LINUX) || defined(__linux__)
+namespace {
+    struct EnvironmentGuard {
+        std::string Name;
+        std::optional<std::string> Old;
+        EnvironmentGuard(const char* name, const std::string& value) : Name(name) {
+            if (const char* old = std::getenv(name)) Old = old;
+            ::setenv(name, value.c_str(), 1);
+        }
+        ~EnvironmentGuard() {
+            if (Old) ::setenv(Name.c_str(), Old->c_str(), 1);
+            else ::unsetenv(Name.c_str());
+        }
+    };
+}
+
+TEST_CASE("script editor: opening passes the file as one argument and keeps the AppImage's environment back") {
+    Fixture f;
+    const fs::path script = f.Write("-a b;$(touch pwned) 'q'.as", "class A {}");
+    const fs::path tools = f.Dir.Path() / "tools", out = f.Dir.Path() / "out";
+    f.Dir.Write("tools/xdg-mime", "#!/bin/sh\necho fake.desktop\n");
+    f.Dir.Write("tools/gtk-launch", "#!/bin/sh\n{ for a; do echo \"arg:$a\"; done; echo \"appimage:${APPIMAGE-unset}\";"
+                                    " echo \"libs:$LD_LIBRARY_PATH\"; } > '" + out.string() + ".part'\n"
+                                    "/bin/mv '" + out.string() + ".part' '" + out.string() + "'\n");
+    for (const char* tool : { "xdg-mime", "gtk-launch" })
+        fs::permissions(tools / tool, fs::perms::owner_all);
+
+    // As inside an AppImage mounted where this binary is.
+    const fs::path mount = fs::read_symlink("/proc/self/exe").parent_path();
+    const EnvironmentGuard path("PATH", tools.string());
+    const EnvironmentGuard image("APPIMAGE", script.string()), appdir("APPDIR", mount.string());
+    const EnvironmentGuard libs("LD_LIBRARY_PATH", (mount / "lib").string() + ":/keep");
+
+    CHECK(OpenScript(tools / "gtk-launch") != "");   // not a script
+    f.Dir.Write("outside.as", "class A {}");
+    fs::create_symlink(f.Dir.Path() / "outside.as", f.Dir.Path() / "Project/Assets/Scripts/link.as");
+    CHECK(OpenScript(f.Dir.Path() / "Project/Assets/Scripts/link.as") != "");
+    CHECK_FALSE(fs::exists(out));
+
+    REQUIRE(OpenScript(script) == "");
+    for (int i = 0; i < 500 && !fs::exists(out); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::ifstream file(out);
+    const std::string got{ std::istreambuf_iterator<char>(file), {} };
+    CHECK(got == "arg:fake.desktop\narg:" + fs::canonical(script).string() + "\nappimage:unset\nlibs:/keep\n");
+}
+#endif

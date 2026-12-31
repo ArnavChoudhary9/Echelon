@@ -22,6 +22,7 @@
 
 #include "Core/Base.hpp"
 #include "Core/UUID.hpp"
+#include "ECS/Components.hpp"
 #include "Platform/Input.hpp"
 #include "Scene/SceneRuntime.hpp"
 #include "Script/ScriptEngine.hpp"
@@ -32,6 +33,20 @@
 #include <vector>
 
 namespace Echelon {
+
+    /** @brief The public variables of a script that a scene saves, in declaration order, with their
+     *         default values as ScriptField text. Or why they can't be read. */
+    struct ScriptDefaults {
+        std::string Error;
+        std::vector<ScriptField> Fields;
+    };
+
+    /**
+     * @brief Compile @p code and construct its class, outside Play: for the Inspector. It runs script code
+     *        (globals, constructor) under the time and stack limits, with `entity` a scratch entity and
+     *        every Play call refused. Not for every frame: keep the result until the code changes.
+     */
+    ENGINE_API ScriptDefaults ReadScriptDefaults(const std::string& name, const std::string& code);
 
     class ENGINE_API ScriptRuntime : public SceneRuntime, private ScriptHost {
     public:

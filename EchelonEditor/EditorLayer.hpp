@@ -278,14 +278,12 @@ public:
                                Input::IsKeyPressed(Key::RightShift);
             if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
             if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
-            // P toggles play/edit — viewport must be focused so it does not fire while
-            // typing in another panel. Routed through the bus like the toolbar.
-            if (m_Ctx->ViewportFocused && e.GetKeyCode() == Key::P)
+            // Ctrl+P toggles play/edit, F1 the free camera; plain P and ` are the game's. Not under a
+            // popup (the project manager's dialogs are popups). Routed through the bus like the toolbar.
+            if (ctrl && e.GetKeyCode() == Key::P && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
                 PublishEvent(EditorCommandEvent{ m_Ctx->IsPlaying ? EditorAction::Stop
                                                                   : EditorAction::Play });
-            // ` (grave) toggles free-camera mode — gated on viewport focus (like P) so
-            // it does not fire while typing a `` ` `` into a text field.
-            if (m_Ctx->ViewportFocused && e.GetKeyCode() == Key::GraveAccent)
+            if (e.GetKeyCode() == Key::F1)
                 m_Ctx->FreeCam = !m_Ctx->FreeCam;
             return false;
         });

@@ -66,3 +66,26 @@ Without a Material component (or with an empty one), a mesh is drawn in solid
 **one light of each type**: the first directional, the first spot and the first
 point light that have *Casts Shadows* ticked. Directional lights ignore
 position; point lights ignore rotation.
+
+## Scripts
+
+AngelScript files (`.as`) with a class that runs in [Play Mode](play-mode.md).
+Add one with **Add Component → Script** and **Add Script**, or drag a `.as` from
+the Content Browser onto the Inspector. An entity can have several.
+
+The class's public variables of type `bool`, `int`, `uint`, `float`, `double`,
+`string`, `vec2`, `vec3`, `vec4`, `Entity`, `Mesh` and `Material` show as fields.
+Drag an entity from the Hierarchy onto an `Entity` field; drag or pick a mesh or
+material for the others. Only values you change are saved in the scene (their
+names are highlighted); **x** goes back to the script's default.
+
+A script that does not compile, or is missing, shows why in place of its fields,
+and keeps its saved values. Fields are read-only during Play.
+
+To show the defaults, the editor compiles the script and constructs its class
+when you select the entity, so global initialisers and the constructor run
+outside Play too. They can't reach your scene there: `entity` is a blank
+stand-in. Only open projects you trust.
+
+On Linux, double-clicking a script opens it with the application set for plain
+text files (needs `xdg-mime` and `gtk-launch`).

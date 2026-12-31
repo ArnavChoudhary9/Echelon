@@ -4,9 +4,9 @@ Play Mode previews the scene through its **primary camera**.
 
 | Button  | Action |
 | ------- | ------ |
-| Play    | Start (or resume) Play Mode (`P` with the viewport focused) |
+| Play    | Start (or resume) Play Mode (`Ctrl+P`) |
 | Pause   | Freeze the simulation |
-| Stop    | Leave Play Mode (`P` again) |
+| Stop    | Leave Play Mode (`Ctrl+P` again) |
 | Restart | Stop and immediately play again from the saved edit state |
 | Step    | While paused, advance exactly one frame |
 
@@ -20,11 +20,12 @@ Play Mode previews the scene through its **primary camera**.
 3. On **Stop**, the copy is thrown away and you're back to the scene exactly as
    it was. Changes made during Play are never saved.
 
-## Current limitations
+## Scripts
 
-There is no gameplay runtime yet, so nothing moves while playing: Play shows the
-scene through its primary camera. Real behaviour has to come from C++. See
-[Building Your Own Application](../programming/application.md).
+Play runs the [scripts](components.md#scripts) on the scene's entities. Plain
+keys, `P` and `` ` `` included, go to them while the viewport has focus.
+
+## Current limitations
 
 You can't open a different scene or spawn meshes by drag-and-drop during Play
 Mode.

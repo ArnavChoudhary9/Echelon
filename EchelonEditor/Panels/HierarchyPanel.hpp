@@ -66,13 +66,13 @@ protected:
         }
 
         ImGui::EndChild();
+        // Or a later drag from elsewhere, released over that row, would select it again.
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) m_Pressed = entt::null;
 
         ApplyPending(scene, *registry);
     }
 
 private:
-    static constexpr const char* kEntityPayload = "ECHELON_ENTITY";
-
     // Deferred structural ops, applied after the tree is fully drawn.
     struct Pending {
         bool         createEmptyRoot = false;
@@ -102,8 +102,11 @@ private:
         ImGui::PushID(static_cast<int>(entt::to_integral(e)));
         const bool open = DrawRow(label, flags);
 
-        // Select on click, but not when the click was on the arrow (toggle).
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+        // Select on release, not on press: a row dragged onto an Inspector field must not take the
+        // selection with it. A press on the arrow only toggles.
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+            m_Pressed = ImGui::IsItemToggledOpen() ? entt::null : e;
+        if (m_Pressed == e && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::IsItemHovered())
             PublishEvent(EntitySelectedEvent{ e });
 
         // Drag source: carry the entity handle (valid this frame, same registry).
@@ -249,4 +252,5 @@ private:
 
     Ref<EditorContext> m_Ctx;
     Pending            m_Pending;
+    entt::entity       m_Pressed{ entt::null };
 };

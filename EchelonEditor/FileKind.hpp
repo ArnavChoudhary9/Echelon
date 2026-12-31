@@ -10,7 +10,7 @@
 #include <cctype>
 #include <string>
 
-enum class FileKind { File, Folder, Scene, Mesh, Material, MaterialTemplate, Pipeline, Shader, Image, Font, Project };
+enum class FileKind { File, Folder, Scene, Mesh, Material, MaterialTemplate, Pipeline, Shader, Image, Font, Project, Script };
 
 struct FileKindInfo {
     const char* Icon;    ///< EditorResources/Icons/Flat/<Icon>.png
@@ -18,7 +18,7 @@ struct FileKindInfo {
 };
 
 /// Indexed by FileKind.
-inline constexpr std::array<FileKindInfo, 11> kFileKinds{ {
+inline constexpr std::array<FileKindInfo, 12> kFileKinds{ {
     { "file",              "File"              },
     { "folder",            "Folder"            },
     { "scene",             "Scene"             },
@@ -30,6 +30,7 @@ inline constexpr std::array<FileKindInfo, 11> kFileKinds{ {
     { "image",             "Image"             },
     { "font",              "Font"              },
     { "project",           "Project"           },
+    { "shader",            "Script"            },
 } };
 
 inline const FileKindInfo& Info(FileKind kind) { return kFileKinds[static_cast<size_t>(kind)]; }
@@ -49,5 +50,6 @@ inline FileKind FileKindOf(std::string ext) {
     if (is({ ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".psd", ".gif", ".hdr" })) return FileKind::Image;   // what TextureImporter reads
     if (is({ ".ttf", ".otf" }))             return FileKind::Font;
     if (is({ ".ehproj" }))                  return FileKind::Project;
+    if (is({ ".as" }))                      return FileKind::Script;
     return FileKind::File;
 }
