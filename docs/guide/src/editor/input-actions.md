@@ -21,12 +21,31 @@ A new project has these:
 | `Jump` | Button | Space | A |
 | `Fire` | Button | Left mouse button | Right trigger |
 
-A project made before 0.2.1 has no file: create one.
+A project made before 0.2.1 has no file: it gets one when you add the first action in the panel.
+
+## The Input panel
+
+Open it with **View > Input**, or double-click `Assets/Input.ehinput` in the Content Browser.
+
+- **+ Action** adds an action; its row has the name, the type and **Delete Action**.
+- **+ Binding** adds a binding. Click the input on a binding to change it; **x** removes it.
+- The other columns are the [binding settings](#binding-settings). The panel sets `Sensitivity` to
+  0.002 when a binding becomes mouse movement and back to 1 when it stops being it.
+
+To bind, press a key or a controller button, or push a stick or trigger. For a mouse button, click
+outside the box. Mouse movement, the wheel, `Escape` and whatever else you cannot press there are in
+the list in the box. `Esc` or **Cancel** leaves the binding as it was. While the box waits, editor
+shortcuts and the camera keys do nothing, so `F1` and `Alt` can be bound.
+
+Every finished change is saved at once; there is nothing else to save, and no undo. It also applies to
+a running game. A type that one of the bindings cannot have (`Mouse` on a button) is greyed out:
+delete that binding first.
 
 ## The file
 
-There is no editor panel for it yet: edit the file with a text editor. It is reloaded when you save
-it, during Play too. A key held at that moment counts as held, not pressed.
+You can also edit the file with a text editor. It is reloaded when you save it, during Play too, and
+the panel shows the new content. A key held at that moment counts as held, not pressed. The panel
+does not keep comments when it writes.
 
 ```yaml
 Version: 1
@@ -50,7 +69,8 @@ Actions:
 ```
 
 A file with a mistake logs one error with the line, and the actions that were loaded before stay.
-If none were, reading any action is a script error. A file can have 256 actions, with 64 bindings each.
+If none were, reading any action is a script error. The panel shows the error and does not
+write over such a file. A file can have 256 actions, with 64 bindings each.
 
 ### Inputs
 

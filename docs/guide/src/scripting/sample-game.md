@@ -27,6 +27,6 @@ All in `Assets/Scripts/`:
 | `Lamp.as` | Spot | Follows the monkey and reacts to events |
 
 `Player.as` moves by the `Move` [action](../editor/input-actions.md), from `Assets/Input.ehinput`: add
-your own keys there.
+your own keys in [the Input panel](../editor/input-actions.md#the-input-panel).
 
 Try changing `speed` in the Inspector, or edit `Lamp.as` while the game runs.

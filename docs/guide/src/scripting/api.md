@@ -69,7 +69,7 @@ controller number, 0 to 3; without it keyboard, mouse and every controller are r
 | `Input::Axis2("Move")` | A 2D axis action, `vec2`, +y up, per second |
 
 An unknown name is a script error, and so is asking an action for another type than it has, or a
-controller number outside 0 to 3.
+controller number other than 0 to 3 (-1 is the same as leaving it out).
 
 The raw keys and mouse:
 

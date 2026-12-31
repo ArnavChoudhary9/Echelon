@@ -26,6 +26,7 @@
 #include "Panels/StatsPanel.hpp"
 #include "Panels/ContentBrowserPanel.hpp"
 #include "Panels/ConsolePanel.hpp"
+#include "Panels/InputPanel.hpp"
 #include "ProjectManager.hpp"
 #include "Recovery.hpp"
 #include "Theme.hpp"
@@ -164,6 +165,7 @@ public:
         m_Stats          = CreateRef<StatsPanel>(m_Ctx);
         m_ContentBrowser = CreateRef<ContentBrowserPanel>(m_Ctx);
         m_Console        = CreateRef<ConsolePanel>(m_Ctx);
+        m_Input          = CreateRef<InputPanel>(m_Ctx);
         auto& app = Application::Get();
         app.PushOverlay(m_Viewport);
         app.PushOverlay(m_Hierarchy);
@@ -172,6 +174,7 @@ public:
         app.PushOverlay(m_ContentBrowser);
         app.PushOverlay(m_Console);          // after the Content Browser: docks beside it
         app.PushOverlay(m_Toolbar);
+        app.PushOverlay(m_Input);
     }
 
     virtual void OnDetach() override {
@@ -335,6 +338,7 @@ public:
                 if (m_Stats)          ImGui::MenuItem("Stats",            nullptr, m_Stats->OpenPtr());
                 if (m_ContentBrowser) ImGui::MenuItem("Content Browser",  nullptr, m_ContentBrowser->OpenPtr());
                 if (m_Console)        ImGui::MenuItem("Console",          nullptr, m_Console->OpenPtr());
+                if (m_Input)          ImGui::MenuItem("Input",            nullptr, m_Input->OpenPtr());
                 if (m_Toolbar)        ImGui::MenuItem("Toolbar",          nullptr, m_Toolbar->OpenPtr());
                 ImGui::Separator();
                 if (ImGui::BeginMenu("Theme")) {
@@ -745,7 +749,7 @@ private:
         m_Ctx->CursorLocked = cursor == CursorMode::Locked;
         ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
         const auto set = [&flags](int flag, bool on) { flags = on ? flags | flag : flags & ~flag; };
-        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys);
+        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys && !m_Ctx->BindingInput);
         set(ImGuiConfigFlags_NoMouseCursorChange, cursor != CursorMode::Normal);
         set(ImGuiConfigFlags_NoMouse, m_Ctx->CursorLocked);
     }
@@ -920,6 +924,7 @@ private:
     Ref<StatsPanel>          m_Stats;
     Ref<ContentBrowserPanel> m_ContentBrowser;
     Ref<ConsolePanel>        m_Console;
+    Ref<InputPanel>          m_Input;
 
     // Bus subscriptions (RAII).
     ScopedSubscription m_CmdSub;

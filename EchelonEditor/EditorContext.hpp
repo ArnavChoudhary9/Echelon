@@ -80,6 +80,9 @@ struct RendererSwitchRequestedEvent {
     std::string Renderer;
 };
 
+// Open the Input panel (double-click on Assets/Input.ehinput).
+struct ShowInputEvent {};
+
 // Bring the Console tab to the front (published when an action the user started fails).
 struct ShowConsoleEvent {};
 
@@ -117,6 +120,7 @@ struct EditorContext {
     float     MoveSpeed       = 10.0f;
     float     LookSensitivity = 0.08f;
     bool      FreeCam         = false;           // control camera without holding Alt
+    bool      BindingInput    = false;           // the Input panel waits for a key: it moves and triggers nothing
 
     // Viewport metrics (written by ViewportPanel, consumed by EditorLayer)
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
@@ -150,6 +154,6 @@ struct EditorContext {
 
     // The camera is driven whenever Alt is held (momentary) or free-cam is on.
     bool CameraActive() const {
-        return FreeCam || Input::IsKeyPressed(Key::LeftAlt);
+        return !BindingInput && (FreeCam || Input::IsKeyPressed(Key::LeftAlt));
     }
 };
