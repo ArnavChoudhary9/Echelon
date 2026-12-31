@@ -89,7 +89,8 @@ public:
             m_Start      = before;
             m_StartWorld = beforeWorld;
         }
-        if (changed && m_Dragging) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
+        // No mouse position (focus lost, pointer out of the window) would be read as a huge move, or NaN.
+        if (changed && m_Dragging && ImGui::IsMousePosValid()) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
 
         m_Hot = ImGuizmo::IsUsing() || (!m_Cancelled && ImGuizmo::IsOver(operation));
         // Released over another panel, ImGuizmo does not hear of it.
