@@ -51,6 +51,14 @@ namespace Echelon {
         return glfwGetWindowAttrib(GetGLFWWindow(), GLFW_FOCUSED) == GLFW_TRUE;
     }
 
+    bool GLFWInput::GetGamepadImpl(int device, GamepadSample& sample) const
+    {
+        GLFWgamepadstate state;   // false for anything glfwJoystickIsGamepad rejects
+        if (device > GLFW_JOYSTICK_LAST || !glfwGetGamepadState(device, &state)) return false;
+        sample = FromGLFWGamepad(state.buttons, state.axes);
+        return true;
+    }
+
     void GLFWInput::SetCursorModeImpl(CursorMode mode)
     {
         glfwSetInputMode(GetGLFWWindow(), GLFW_CURSOR,

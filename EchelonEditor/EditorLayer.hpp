@@ -208,6 +208,7 @@ public:
         const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() && !AnyPopupOpen();
         if (m_Ctx->IsPlaying) {
             m_Runtime.SetInputEnabled(scriptInput);
+            m_Runtime.SetMouseOrigin(m_Ctx->ViewportOrigin);
             if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();
             m_Runtime.Tick(deltaTime);
             if (m_Runtime.IsPaused() && !m_Ctx->IsPaused) SetPaused(true);   // a script error paused it
@@ -230,6 +231,12 @@ public:
 
     virtual void OnEvent(Event& event) override {
         EventDispatcher dispatcher(event);
+
+        // Focus changes a frame after a click, so a press or wheel over another panel is stopped here.
+        const EventType type = event.GetEventType();
+        const bool elsewhere = !m_Ctx->ViewportHovered && !m_Ctx->CursorLocked &&
+                               (type == EventType::MouseButtonPressed || type == EventType::MouseScrolled);
+        if (!elsewhere) m_Runtime.OnInputEvent(event);
 
         // Intercept the window-close request: veto the immediate shutdown (return
         // true = Handled) and raise the confirm modal instead. The app cancels the

@@ -62,10 +62,15 @@ namespace Echelon {
     };
 
     /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
+    class InputState;
+
     struct ScriptState {
         float     DeltaTime = 0.0f;
         float     Time      = 0.0f;      ///< seconds of Play, pauses left out
         glm::vec2 MouseDelta{ 0.0f };    ///< pixels since the last tick, +y down
+        glm::vec2 MousePosition{ 0.0f }; ///< pixels from the picture's top-left
+        glm::vec2 Scroll{ 0.0f };        ///< wheel steps in this tick, +y away from the user
+        const InputState* Devices = nullptr;   ///< the run's; none outside Play
         bool      Input         = false; ///< keys and buttons read as up while false
         bool      CursorLocked  = false; ///< a request: see ScriptRuntime
         bool      CursorVisible = true;  ///< a request

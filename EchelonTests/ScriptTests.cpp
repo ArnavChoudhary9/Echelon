@@ -600,7 +600,8 @@ TEST_CASE("script: the new values don't bring the &out compiler abort back") {
     Entity e = scene.AddEntity("e");
     // Each must compile or be refused with an error; an abort would take the tests down.
     for (const char* value : { "entity.transform.forward.x", "Transform().forward.x", "Transform().worldPosition.x",
-                               "Time::time", "Time::deltaTime", "Input::mouseDelta.x", "Cursor::locked" }) {
+                               "Time::time", "Time::deltaTime", "Input::mouseDelta.x", "Input::mousePosition.x",
+                               "Input::scroll.y", "Cursor::locked" }) {
         CAPTURE(value);
         Run(scripts, std::string("void run(Entity entity, float) { parseFloat(\"1\", ") + value + "); }", e);
     }

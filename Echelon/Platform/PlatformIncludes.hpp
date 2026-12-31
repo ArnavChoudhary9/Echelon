@@ -14,3 +14,4 @@
 // Core interfaces
 #include "Echelon/Platform/Window.hpp"
 #include "Echelon/Platform/Input.hpp"
+#include "Echelon/Platform/InputState.hpp"

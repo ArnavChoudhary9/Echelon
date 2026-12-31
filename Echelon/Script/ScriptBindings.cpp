@@ -1,4 +1,5 @@
 #include "BindingUtils.hpp"
+#include "Platform/InputState.hpp"
 
 #include "ECS/Components.hpp"
 #include "Logger/LogBuffer.hpp"
@@ -205,6 +206,16 @@ namespace Echelon {
             return State().Input && button >= 0 && button <= Mouse::ButtonLast &&
                    Input::IsMouseButtonPressed(static_cast<MouseCode>(button));
         }
+        // Edges need no gate: InputState records none while input is closed, but the releases of closing.
+        template<bool (InputState::*Edge)(uint16_t) const>
+        bool GetEdge(int code) {
+            const InputState* devices = State().Devices;
+            return devices && code >= 0 && code <= Key::Menu && (devices->*Edge)(static_cast<uint16_t>(code));
+        }
+        bool IsGamepadConnected(int pad) {
+            const InputState* devices = State().Devices;
+            return devices && devices->GamepadConnected(pad);
+        }
 
         bool GetLocked()           { return State().CursorLocked; }
         void SetLocked(bool value) { State().CursorLocked = value; }
@@ -266,7 +277,14 @@ namespace Echelon {
             space("Input");
             function("bool GetKey(int)", asFUNCTION(GetKey));
             function("bool GetMouseButton(int)", asFUNCTION(GetMouseButton));
+            function("bool GetKeyDown(int)", asFUNCTION(GetEdge<&InputState::KeyPressed>));
+            function("bool GetKeyUp(int)", asFUNCTION(GetEdge<&InputState::KeyReleased>));
+            function("bool GetMouseButtonDown(int)", asFUNCTION(GetEdge<&InputState::MousePressed>));
+            function("bool GetMouseButtonUp(int)", asFUNCTION(GetEdge<&InputState::MouseReleased>));
+            function("bool IsGamepadConnected(int)", asFUNCTION(IsGamepadConnected));
             value("const vec2 mouseDelta", &state.MouseDelta);
+            value("const vec2 mousePosition", &state.MousePosition);
+            value("const vec2 scroll", &state.Scroll);
 
             space("Cursor");
             function("bool get_locked() property", asFUNCTION(GetLocked));

@@ -18,8 +18,8 @@
  * kept; other state starts over, constructors run again, OnStart and OnDestroy don't. If the new code
  * does not compile, has no class to run or a constructor fails, the old code keeps running.
  *
- * Input: scripts read keys, buttons and mouse movement only while the host has input enabled and the
- * window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
+ * Input: scripts read keys, buttons, mouse and controllers only while the host has input enabled and
+ * the window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
  * (error pause too), Stop, or when input closes. After Esc or a lost window focus it is taken again
  * only when the host calls CaptureCursor() (or a new run starts): input reopening, as when a dialog
  * closes, does not.
@@ -28,12 +28,11 @@
 #include "Core/Base.hpp"
 #include "Core/UUID.hpp"
 #include "ECS/Components.hpp"
-#include "Platform/Input.hpp"
+#include "Platform/InputState.hpp"
 #include "Scene/SceneRuntime.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #include <functional>
-#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -79,6 +78,10 @@ namespace Echelon {
         void SetSwitchOffFailed(bool enabled) { m_SwitchOffFailed = enabled; }
         /** @brief The editor: while the viewport has focus. A runner: always. */
         void SetInputEnabled(bool enabled) { m_InputEnabled = enabled; RefreshInput(); }
+        /** @brief The host passes every input event on; scripts' presses and scroll come from these. */
+        void OnInputEvent(const Echelon::Event& event);
+        /** @brief Where the game's picture starts in the window, for Input::mousePosition. */
+        void SetMouseOrigin(const glm::vec2& origin) { m_MouseOrigin = origin; }
         /** @brief Take the cursor back: the host saw a click in the game's picture. */
         void CaptureCursor() { m_CursorReleased = false; ApplyCursor(); }
         /** @brief What the cursor is now, not what a script asked for. */
@@ -196,8 +199,8 @@ namespace Echelon {
         bool       m_InputOpen      = false;
         bool       m_CursorReleased = false;   // by Esc or a lost focus
         CursorMode m_Cursor         = CursorMode::Normal;
-        std::optional<glm::vec2> m_LastMouse;  // none: the next delta is zero
-        bool       m_CursorMoved    = false;   // by a mode change: don't measure from the next sample
+        InputState m_Input;                     // controller numbers outlive a run
+        glm::vec2  m_MouseOrigin{ 0.0f };
         double     m_Elapsed        = 0.0;
         bool       m_SwitchOffFailed = false;  // the host's; outlives a run
         bool       m_FloodLogged     = false;
