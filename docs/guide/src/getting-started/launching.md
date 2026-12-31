@@ -10,8 +10,8 @@ With no arguments the editor opens the **most recent project**. If there is none
 is gone or can't be loaded, it opens your own copy of the sample project, in
 `~/.local/share/Echelon/DefaultProject`. The copy is made from the `DefaultProject` beside
 the executable the first time it's needed, and never overwritten: delete the folder to get a fresh one.
-That's a sample project with a ground plane, five PBR spheres, a textured cube,
-a monkey model, and four lights.
+That's a small [game](../scripting/sample-game.md): press Play and collect the spheres with the monkey.
+A copy made by an older version is kept as it is; move the folder away to get the new sample.
 
 ## Opening a different project
 

@@ -22,12 +22,16 @@ Play Mode previews the scene through its **primary camera**.
 
 ## Scripts
 
-Play runs the [scripts](components.md#scripts) on the scene's entities. Plain
-keys, `P` and `` ` `` included, go to them while the viewport has focus.
+Play runs the [scripts](../scripting/writing-scripts.md) on the scene's entities. Plain keys, `P`
+and `` ` `` included, go to them while the viewport has focus; after pressing the **Play** button,
+click the viewport. **Esc** releases a locked cursor.
+
+A script error pauses Play and shows the file and line in the [Console](console.md). Saving a
+script during Play [reloads it](../scripting/writing-scripts.md#changing-a-script-while-it-runs).
 
 To play a project outside the editor, see [the runner](../shipping/runner.md).
 
 ## Current limitations
 
-You can't open a different scene or spawn meshes by drag-and-drop during Play
-Mode.
+You can't open a different scene or spawn meshes by drag-and-drop during Play Mode. There is no
+physics or collision: scripts compare positions themselves.

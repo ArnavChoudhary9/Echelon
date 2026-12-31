@@ -12,7 +12,7 @@ work below, which keeps its own licence. The full texts follow the tables.
 | stb_image, stb_image_write; stb_rect_pack, stb_textedit, stb_truetype (inside Dear ImGui) | image loading, the editor's preview cache, interface text | MIT or public domain |
 | gl3w (stripped loader inside Dear ImGui) | OpenGL loading | public domain (Unlicense) |
 | EnTT | entity storage | MIT |
-| AngelScript 2.39.0, with its std::string add-on | game scripting | zlib |
+| AngelScript 2.39.0, with its std::string and scriptmath add-ons | game scripting | zlib |
 | GLFW | windows and input | zlib |
 | SDL_GameControllerDB (inside GLFW) | gamepad mappings | zlib |
 | glad (generated) and Khronos headers | OpenGL loading | (WTFPL or CC0-1.0) and Apache-2.0; MIT |
