@@ -40,7 +40,8 @@ namespace Echelon {
 
         /**
          * @brief Compile `code` as module `name`, replacing it. `name` is the file in errors.
-         * Destructors, and functions or funcdefs returning a reference, are refused.
+         * Refused: destructors, functions or funcdefs returning a reference, `&out` parameters and
+         * very deeply nested code.
          */
         bool Build(const std::string& name, const std::string& code);
 
@@ -58,6 +59,7 @@ namespace Echelon {
         // initialisers) included, so the limits cover all of them.
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
+        bool RefusesSource(const std::string& name, const std::string& code);
         bool Refuses(asIScriptModule& module);
         void Discard(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);

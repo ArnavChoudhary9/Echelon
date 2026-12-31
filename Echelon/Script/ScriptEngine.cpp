@@ -3,13 +3,17 @@
 
 #include <angelscript.h>
 
+#include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <vector>
 
 namespace Echelon {
     namespace {
         constexpr asPWORD kMaxStackBytes = 1024 * 1024;
         constexpr asPWORD kMaxCallDepth = 256;
+        // AngelScript's parser and compiler recurse: a Debug build segfaults near 2000 brackets.
+        constexpr int kMaxSourceNesting = 256;
 
         std::string Line(const char* section, int line, const char* message) {
             return std::string(section ? section : "?") + ":" + std::to_string(line) + ": " + message;
@@ -70,6 +74,7 @@ namespace Echelon {
     bool ScriptEngine::Build(const std::string& name, const std::string& code) {
         m_Error.clear();
         if (asIScriptModule* old = m_Engine->GetModule(name.c_str())) Discard(*old);
+        if (RefusesSource(name, code)) return false;
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);
         module->AddScriptSection(name.c_str(), code.c_str(), code.size());
         if (module->Build() >= 0 && !Refuses(*module) && module->ResetGlobalVars() >= 0)
@@ -115,6 +120,68 @@ namespace Echelon {
             }
         }
         module.Discard();
+    }
+
+    // What must not reach the compiler, found by its tokens so strings and comments don't count:
+    //  - deep nesting. It over-counts rather than model the grammar: open brackets, plus the
+    //    operators and `if`/`for`/`while`/`do` of the unfinished statement, plus every `else` of the
+    //    open blocks (an else-if chain nests one level per link);
+    //  - `&out`: AngelScript frees a temporary twice for `f(Transform().position)`.
+    bool ScriptEngine::RefusesSource(const std::string& name, const std::string& code) {
+        struct Level { int Chain = 0; int Elses = 0; };
+        std::vector<Level> levels(1);
+        int depth = 0, line = 1;
+        bool closedBrace = false;
+        std::string previous;
+        for (size_t at = 0; at < code.size();) {
+            asUINT length = 0;
+            const asETokenClass kind = m_Engine->ParseToken(code.data() + at, code.size() - at, &length);
+            if (length == 0) length = 1;
+            const std::string token = code.substr(at, length);
+            at += length;
+            const int tokenLine = line;
+            line += static_cast<int>(std::count(token.begin(), token.end(), '\n'));
+            if (kind == asTC_WHITESPACE || kind == asTC_COMMENT) continue;
+
+            const auto endChain = [&] {
+                depth -= levels.back().Chain;
+                levels.back().Chain = 0;
+            };
+            const bool word = std::isalpha(static_cast<unsigned char>(token[0]));
+            // A `}` ends a statement unless the expression goes on with an operator.
+            if (closedBrace && (word || token == "{" || token == "}")) endChain();
+            closedBrace = token == "}";
+
+            if (token == "{" || token == "(" || token == "[") {
+                levels.emplace_back();
+                ++depth;
+            } else if (token == "}" || token == ")" || token == "]") {
+                if (levels.size() > 1) {
+                    depth -= 1 + levels.back().Chain + levels.back().Elses;
+                    levels.pop_back();
+                }
+            } else if (token == ";" || token == ",") {
+                endChain();
+            } else if (token == "else") {
+                ++levels.back().Elses;
+                ++depth;
+            } else if (kind == asTC_KEYWORD && (!word || token == "if" || token == "for" || token == "foreach" ||
+                                                token == "while" || token == "do" || token == "not")) {
+                ++levels.back().Chain;
+                ++depth;
+            }
+
+            if (depth > kMaxSourceNesting) {
+                m_Error = Line(name.c_str(), tokenLine, "Code is nested too deeply");
+                return true;
+            }
+            if (token == "out" && previous == "&") {
+                m_Error = Line(name.c_str(), tokenLine, "Scripts can't declare `&out` parameters: return the value instead");
+                return true;
+            }
+            previous = token;
+        }
+        return false;
     }
 
     // Two things AngelScript compiles that can use freed memory, so neither is allowed:

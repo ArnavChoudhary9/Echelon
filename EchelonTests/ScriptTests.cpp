@@ -222,8 +222,6 @@ TEST_CASE("script: no reference outlives a destroy in the same statement") {
         "e.transform.position.opAddAssign(vec3()).opAddAssign(killVec());",
         "e.transform.position.opAddAssign(vec3()).x = kill();",
         "take(e.transform.position, kill());",
-        "outf(e.transform.position.x);",
-        "outv(e.transform.position);",
         "held.position.x += kill();",
     };
     for (const char* statement : statements) {
@@ -240,8 +238,6 @@ TEST_CASE("script: no reference outlives a destroy in the same statement") {
         const std::string code = std::string(R"(
             Transform held;
             void take(const vec3 &in v, float k) {}
-            void outv(vec3 &out v) { kill(); v = vec3(1, 1, 1); }
-            void outf(float &out v) { kill(); v = 1; }
             void run(Entity e, float) { held = e.transform; )") + statement + " }";
 
         CHECK(Contains(Run(scripts, code, s_Victim), "no longer exists"));
@@ -249,22 +245,67 @@ TEST_CASE("script: no reference outlives a destroy in the same statement") {
     }
 }
 
-TEST_CASE("script: position can go to an &out parameter") {
+TEST_CASE("script: &out parameters are refused") {
     ScriptEngine scripts;
-    Scene scene;
-    Entity e = scene.AddEntity("e");
+    // Compiled, each of these asserts inside AngelScript.
+    const char* sources[] = {
+        "void f(vec3 &out v) {}\nvoid run(Entity, float) { f(Transform().position); }",
+        "void f(vec3 & /* c */ out v) {}\nvoid run(Entity, float) {}",
+        "funcdef void F(int &out);\nvoid run(Entity, float) {}",
+    };
+    for (const char* source : sources) {
+        CAPTURE(std::string(source));
+        CHECK_FALSE(scripts.Build("test.as", source));
+        CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't declare `&out`"));
+    }
+    CHECK(scripts.Build("test.as", "// &out\nstring s = \"&out\";\nvoid f(const vec3 &in v) {}"));
+}
 
-    CHECK(Run(scripts, R"(
-        void f(vec3 &out v) { v = vec3(1, 2, 3); }
-        Entity held;
-        Entity get() { return held; }
-        void run(Entity e, float) {
-            held = e;
-            f(e.transform.position);
-            f(get().transform.scale);
-        })", e) == "");
-    CHECK(Position(e) == glm::vec3(1, 2, 3));
-    CHECK(e.GetComponent<TransformComponent>().Scale == glm::vec3(1, 2, 3));
+TEST_CASE("script: deeply nested code is refused before it is compiled") {
+    ScriptEngine scripts;
+    const auto repeat = [](const std::string& part, int times) {
+        std::string out;
+        for (int i = 0; i < times; ++i) out += part;
+        return out;
+    };
+    const auto body = [](const std::string& code) { return "void run(Entity, float) {\n" + code + "\n}"; };
+    constexpr int n = 100000;   // far past where each one crashed
+
+    const std::string deep[] = {
+        body("int x = " + repeat("(", n) + "1" + repeat(")", n) + ";"),
+        body(repeat("{", n) + repeat("}", n)),
+        body("int x; if (x == 0) {}" + repeat(" else if (x == 0) {}", n)),
+        body("int x; if (x == 0) x = 1;" + repeat(" else if (x == 0) x = 1;", n)),
+        body("int x; if (x == 0) do ; while (false);" + repeat(" else if (x == 0) do ; while (false);", n)),
+        body(repeat("if (true) ", n) + ";"),
+        body(repeat("while (true) ", n) + ";"),
+        body(repeat("for (;;) ", n) + ";"),
+        body("int x = " + repeat("-", n) + "1;"),
+        body("bool b = " + repeat("not ", n) + "true;"),
+        body("bool b = " + repeat("true ? true : ", n) + "true;"),
+        body("int x; " + repeat("x = ", n) + "1;"),
+        body("int x = 1" + repeat(" + 1", n) + ";"),
+        repeat("array<", n) + "int" + repeat(">", n) + " a;",
+        repeat("namespace a { ", n) + repeat("}", n),
+        body("int x = " + repeat("f(function() {} = ", n) + "1" + repeat(")", n) + ";"),
+        body("int x; x" + repeat(" = function() {}", n) + ";"),
+    };
+    for (const std::string& code : deep) {
+        CAPTURE(code.substr(0, 80));
+        CHECK_FALSE(scripts.Build("test.as", code));
+        CHECK(Contains(scripts.GetError(), "Code is nested too deeply"));
+    }
+
+    CHECK_FALSE(scripts.Build("test.as", body(repeat("\n{", 300))));
+    CHECK(Contains(scripts.GetError(), "test.as:258: "));
+
+    // Long but flat code, and brackets in strings and comments, are fine.
+    const std::string flat = "// " + repeat("(", n) + "\n/* " + repeat("{", n) + " */\nstring s = \"" + repeat("[", n)
+        + "\";\nstring h = \"\"\"\n" + repeat("(", n) + "\n\"\"\";\n"
+        + body("int x = 0;\n" + repeat("if (x > -1) { x += 1; }\n", 1000) + repeat("if (x > 0) x = -x; else x = -x;\n", 100)
+               + repeat("while (x < 0) { x++; }\n", 500));
+    CAPTURE(scripts.GetError());
+    CHECK(scripts.Build("test.as", flat));
 }
 
 TEST_CASE("script: adding entities does not move a component") {
