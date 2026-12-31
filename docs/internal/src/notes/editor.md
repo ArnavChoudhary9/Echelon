@@ -294,3 +294,12 @@ To change the default, copy your own `imgui.ini` back into Resources.
   and the move handle turned that into NaN.
 - A mirrored entity is shown to the rotate handle unmirrored, or its local rings turn against the mouse.
 - Settings are in `<config>/gizmo.yaml`, not `editor.yaml`, which the theme code rewrites.
+
+## Light and camera icons and shapes
+
+`SceneIcons.hpp` draws, `GizmoShapes.hpp` holds what is tested.
+
+- `LightPoseOf` copies the direction rule of `BaseRenderer::UploadLights` and the Compute renderer (rotation X and
+  Y only, parent's matrix including its scale). Change them together.
+- `cc.Cam` is placed only by `GetPrimaryCameraView`, so it is stale in edit mode: `PlacedCamera` works on a copy.
+- Icons are drawn before the handles (which go on top) but clicked after them and the strip.

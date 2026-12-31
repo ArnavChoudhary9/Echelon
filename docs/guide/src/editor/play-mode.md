@@ -27,6 +27,9 @@ While paused you can select entities and use the
 seen through the game's camera. **Stop** takes the changes back with everything
 else. The camera you are looking through, and its parents, have no handles.
 
+The [light and camera icons](navigation.md#lights-and-cameras) show while paused
+too, without one for that camera.
+
 ## Scripts
 
 Play runs the [scripts](../scripting/writing-scripts.md) on the scene's entities. Plain keys, `P`

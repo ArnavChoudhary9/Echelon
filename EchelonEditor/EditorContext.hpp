@@ -160,6 +160,7 @@ struct EditorContext {
     // The flat icon set: white transport icons to be tinted, and one icon per FileKind.
     EditorIcons FlatIcons;
     std::array<Ref<TextureAsset>, kFileKinds.size()> FileIcons;
+    std::array<Ref<TextureAsset>, 4> ViewportIcons;   // sun, point, spot (as LightType), camera
     std::array<Ref<TextureAsset>, 4> LogIcons;   // debug (and trace), info, warning, error (and fatal); white, tinted
     bool ClassicIcons = false;   // use the old sets above instead
 

@@ -7,15 +7,17 @@
  * Uses a custom OnImGUIRender (zero window padding + a full-panel image) rather
  * than the default Panel window. Writes viewport focus/hover/size into the shared
  * EditorContext (the coordinator reads them next frame to drive the camera and
- * resize the render target). Over the picture: the move/rotate/scale handles and
- * their button strip (Gizmo.hpp). A click that neither takes, with the camera not
- * being driven, asks the renderer what is there and publishes an EntitySelectedEvent.
+ * resize the render target). Over the picture: the light and camera icons and shapes
+ * (SceneIcons.hpp), the move/rotate/scale handles and their button strip (Gizmo.hpp).
+ * A click that neither a handle nor the strip takes, with the camera not being driven,
+ * selects the icon under it, else asks the renderer what is there.
  */
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
 #include "Theme.hpp"
 #include "Gizmo.hpp"
+#include "SceneIcons.hpp"
 
 #include <entt/entt.hpp>
 #include <algorithm>
@@ -77,7 +79,8 @@ public:
             const bool   hovered = ImGui::IsItemHovered();
             const ImVec2 rmin = ImGui::GetItemRectMin(), rsz = ImGui::GetItemRectSize();
 
-            // A click goes to a handle, then the strip, then the entity under the cursor.
+            // A click goes to a handle, then the strip, then an icon, then the entity under the cursor.
+            const entt::entity icon = m_Icons.Draw(*m_Ctx, rmin, rsz);   // first: handles go on top
             m_Gizmo.Draw(*m_Ctx, rmin, rsz);
             const bool onStrip = Gizmo::DrawStrip(*m_Ctx, rmin);
 
@@ -90,7 +93,8 @@ public:
                     const uint32_t gx = static_cast<uint32_t>(localX);
                     // Pick counts rows from the bottom, ImGui from the top.
                     const uint32_t gy = static_cast<uint32_t>(rsz.y - 1.0f - localY);
-                    PickEntityAt(gx, gy);
+                    if (icon != entt::null) PublishEvent(EntitySelectedEvent{ icon });
+                    else PickEntityAt(gx, gy);
                 }
             }
         } else {
@@ -119,4 +123,5 @@ private:
 
     Ref<EditorContext> m_Ctx;
     Gizmo              m_Gizmo;
+    SceneIcons         m_Icons;
 };

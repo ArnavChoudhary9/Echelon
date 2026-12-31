@@ -151,6 +151,7 @@ TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {
     const auto file = dir.Path() / "gizmo.yaml";
     GizmoSettings saved;
     saved.Local = saved.Snap = true;
+    saved.Icons = false;
     saved.MoveStep = 2.0f;
     saved.RotateStep = 45.0f;
     saved.ScaleStep = 0.25f;
@@ -159,6 +160,7 @@ TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {
     read.Load(file);
     CHECK(read.Local);
     CHECK(read.Snap);
+    CHECK_FALSE(read.Icons);
     CHECK(read.MoveStep == 2.0f);
     CHECK(read.RotateStep == 45.0f);
     CHECK(read.ScaleStep == 0.25f);
@@ -177,5 +179,6 @@ TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {
         CHECK(broken.MoveStep == 0.5f);
         CHECK(broken.RotateStep == 15.0f);
         CHECK_FALSE(broken.Snap);
+        CHECK(broken.Icons);
     }
 }

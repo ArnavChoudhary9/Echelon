@@ -22,6 +22,7 @@ struct GizmoSettings {
     GizmoMode Mode       = GizmoMode::Move;
     bool      Local      = false;   // axes; scale is always local
     bool      Snap       = false;   // without holding Ctrl
+    bool      Icons      = true;    // light and camera icons and shapes
     float     MoveStep   = 0.5f;    // units
     float     RotateStep = 15.0f;   // degrees
     float     ScaleStep  = 0.1f;    // of the size at the start of the drag
@@ -34,6 +35,7 @@ struct GizmoSettings {
             const YAML::Node node = YAML::LoadFile(file.string());
             Local = node["Local"].as<bool>(Local);
             Snap  = node["Snap"].as<bool>(Snap);
+            Icons = node["Icons"].as<bool>(Icons);
             const auto step = [&node](const char* key, float& value) {
                 const float read = node[key].as<float>(value);
                 if (std::isfinite(read) && read > 0.0f) value = read;
@@ -52,6 +54,7 @@ struct GizmoSettings {
         out << YAML::BeginMap
             << YAML::Key << "Local" << YAML::Value << Local
             << YAML::Key << "Snap" << YAML::Value << Snap
+            << YAML::Key << "Icons" << YAML::Value << Icons
             << YAML::Key << "MoveStep" << YAML::Value << MoveStep
             << YAML::Key << "RotateStep" << YAML::Value << RotateStep
             << YAML::Key << "ScaleStep" << YAML::Value << ScaleStep
