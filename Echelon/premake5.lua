@@ -82,8 +82,9 @@ project "Echelon"
 
     includedirs { ".", "%{wks.location}" }
     includedirs { Dep.ImGUI.include, Dep.ImGUI.backends }
-    UseDeps("spdlog", "glm", "entt", "GLFW", "glad", "yaml", "uuid", "tinyobjloader", "stb", "slang", "nfd")
-    LinkDeps("GLFW", "glad", "yaml", "slang", "nfd")
+    includedirs { Dep.angelscript.addons }
+    UseDeps("spdlog", "glm", "entt", "GLFW", "glad", "yaml", "uuid", "tinyobjloader", "stb", "slang", "nfd", "angelscript")
+    LinkDeps("GLFW", "glad", "yaml", "slang", "nfd", "angelscript")
 
     -- Build the ImGui core lib before the engine (it is pulled in via the
     -- whole-archive linkoption below, not through links{}, so declare the order).
