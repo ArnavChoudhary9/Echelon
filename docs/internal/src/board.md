@@ -151,6 +151,7 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 ## 🚧 In Progress
 
 - **RUN-1** (v0.2.0): the engine runtime is in (`Scene/SceneRuntime`, step 2); the runner without the editor is step 9
+- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); the API, Inspector fields and hot reload are steps 4-8
 
 ## ✅ Done
 

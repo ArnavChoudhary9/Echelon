@@ -108,7 +108,7 @@ TEST_CASE("scripts: an error or endless loop pauses after the tick with file and
         method = declaration;
         CAPTURE(method);
         Fixture f;
-        // Line 3 is the statement that fails; x counts the calls.
+        // The statement that fails starts on line 3 and ends on line 4; x counts the calls.
         f.Write("Bad.as", "class Bad { " + method + " {\n        entity.transform.position.x += 1;\n        " + body +
                               "\n} }");
         f.Write("Mover.as", kMover);
@@ -123,6 +123,7 @@ TEST_CASE("scripts: an error or endless loop pauses after the tick with file and
         CHECK(f.Logged("Scripts/Bad.as:") == 1);   // once, though three fixed steps were due
         CHECK(f.Logged(what) == 1);
         if (what == "Divide by zero") CHECK(f.Logged("Scripts/Bad.as:4: ") == 1);
+        else CHECK(f.Logged("Scripts/Bad.as:3: ") + f.Logged("Scripts/Bad.as:4: ") == 1);
         CHECK(Twin(play, bad).Position.x == 1.0f);
         CHECK(Twin(play, good).Position.z == 3.0f);   // the tick was finished
         CHECK(Twin(play, good).Position.x > 0.0f);

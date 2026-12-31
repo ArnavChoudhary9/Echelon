@@ -92,50 +92,54 @@ namespace Echelon {
         const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
         std::unordered_map<UUID, asITypeInfo*> classes;   // nullptr: failed, and already reported
 
+        // Collected first: a constructor must not run inside a view of the registry.
         // EnTT iterates newest first: go backwards, so scripts run in the order of the scene file.
+        std::vector<std::pair<entt::entity, ScriptSlot>> slots;
         const auto view = registry->view<ScriptComponent>();
-        for (auto it = view.rbegin(); it != view.rend(); ++it) {
-            Entity entity(*it, CreateWeakRef(scene));
-            for (const ScriptSlot& slot : registry->get<ScriptComponent>(*it).Scripts) {
-                if (!m_Scripts) m_Scripts = CreateScope<ScriptEngine>();
+        for (auto it = view.rbegin(); it != view.rend(); ++it)
+            for (const ScriptSlot& slot : registry->get<ScriptComponent>(*it).Scripts)
+                slots.emplace_back(*it, slot);
 
-                UUID handle = slot.Script;
-                const auto script = ResolveScript(handle, slot.Source);
-                if (!script) {
-                    ECHELON_LOG_ERROR("[Script] '{}' on '{}' can't be loaded; it stays off",
-                                      slot.Source, entity.GetComponent<TagComponent>().Tag);
-                    continue;
-                }
+        for (const auto& [owner, slot] : slots) {
+            Entity entity(owner, CreateWeakRef(scene));
+            if (!m_Scripts) m_Scripts = CreateScope<ScriptEngine>();
 
-                const auto [found, isNew] = classes.try_emplace(handle, nullptr);
-                asITypeInfo*& type = found->second;
-                if (isNew) {
-                    const std::string name = ModuleName(handle);
-                    if (m_Scripts->Build(name, script->Code))
-                        type = m_Scripts->FindScriptClass(name, fs::path(name).stem().string());
-                    if (!type)
-                        ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
-                    else
-                        for (const auto& [method, declaration] : kCallbacks)
-                            if (type->GetMethodByName(method) && !type->GetMethodByDecl(declaration))
-                                ECHELON_LOG_WARN("[Script] {}: '{}' is not called; declare it as '{}'",
-                                                 name, method, declaration);
-                }
-                if (!type) continue;
-
-                Instance instance;
-                instance.Owner  = *it;
-                instance.Object = m_Scripts->Create(type, entity);
-                if (!instance.Object) {
-                    ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
-                    RequestPause();
-                    continue;
-                }
-                ApplyFields(*instance.Object, slot.Fields, *scene);
-                for (int i = 0; i < CallbackCount; ++i)
-                    instance.Methods[i] = type->GetMethodByDecl(kCallbacks[i][1]);
-                m_Instances.push_back(instance);
+            UUID handle = slot.Script;
+            const auto script = ResolveScript(handle, slot.Source);
+            if (!script) {
+                ECHELON_LOG_ERROR("[Script] '{}' on '{}' can't be loaded; it stays off",
+                                  slot.Source, entity.GetComponent<TagComponent>().Tag);
+                continue;
             }
+
+            const auto [found, isNew] = classes.try_emplace(handle, nullptr);
+            asITypeInfo*& type = found->second;
+            if (isNew) {
+                const std::string name = ModuleName(handle);
+                if (m_Scripts->Build(name, script->Code))
+                    type = m_Scripts->FindScriptClass(name, fs::path(name).stem().string());
+                if (!type)
+                    ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
+                else
+                    for (const auto& [method, declaration] : kCallbacks)
+                        if (type->GetMethodByName(method) && !type->GetMethodByDecl(declaration))
+                            ECHELON_LOG_WARN("[Script] {}: '{}' is not called; declare it as '{}'",
+                                             name, method, declaration);
+            }
+            if (!type) continue;
+
+            Instance instance;
+            instance.Owner  = owner;
+            instance.Object = m_Scripts->Create(type, entity);
+            if (!instance.Object) {
+                ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
+                RequestPause();
+                continue;
+            }
+            ApplyFields(*instance.Object, slot.Fields, *scene);
+            for (int i = 0; i < CallbackCount; ++i)
+                instance.Methods[i] = type->GetMethodByDecl(kCallbacks[i][1]);
+            m_Instances.push_back(instance);
         }
     }
 
