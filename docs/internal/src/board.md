@@ -35,6 +35,8 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.0**
+- *v0.2.2:* opening a script waits for `xdg-mime` on the UI thread, so a hung helper freezes the editor (`LinuxOS.cpp`; found by reading)
+- *v0.2.2:* editing a field whose type changed replaces the old saved value without saying one existed (found by reading)
 - *v0.2.1:* saving a scene after deleting entities can reorder the file, so two same-named entities swap places on reload (`SceneSerializer` writes in EnTT pool order; the creation counter could order it)
 - *v0.2.2:* tests fail when `TMPDIR` contains `..` (seen once, not diagnosed; probably path handling)
 - *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
