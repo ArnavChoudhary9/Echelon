@@ -38,10 +38,6 @@ namespace Echelon {
                 break;
         }
 
-        // Install singleton so static query methods work
-        if (input)
-            s_Instance = input.get();
-
         return input;
     }
 

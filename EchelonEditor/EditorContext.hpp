@@ -114,6 +114,8 @@ struct EditorContext {
     // Viewport metrics (written by ViewportPanel, consumed by EditorLayer)
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
     bool      ViewportFocused = false;
+    bool      ViewportClicked = false;   // while playing: takes a released cursor back
+    bool      CursorLocked    = false;   // by a script
     bool      ViewportHovered = false;
 
     // Dock node of the Content Browser (ImGuiID), so the Console can dock beside it

@@ -37,6 +37,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 **Found during v0.2.0**
 - *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
 - *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
+- *v0.2.1:* editor shortcuts stay live during Play, so a game using Ctrl with S or O also saves or opens the project dialog (found by reading)
 
 **v0.1.1 leftovers (P3)**
 - Emissive surfaces light only themselves (REN-1)
@@ -152,7 +153,7 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 ## 🚧 In Progress
 
 - **RUN-1** (v0.2.0): the engine runtime is in (`Scene/SceneRuntime`, step 2); the runner without the editor is step 9
-- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); the API, Inspector fields and hot reload are steps 4-8
+- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); logging, transform, time, input and cursor API are in (step 4); the rest of the API, Inspector fields and hot reload are steps 5-8
 
 ## ✅ Done
 

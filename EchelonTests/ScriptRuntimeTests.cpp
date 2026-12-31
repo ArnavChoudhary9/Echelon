@@ -7,6 +7,7 @@
 #include "Core/Version.hpp"
 #include "ECS/Components.hpp"
 #include "Logger/LogBuffer.hpp"
+#include "Platform/Input.hpp"
 #include "Project/Project.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneSerializer.hpp"
@@ -14,6 +15,7 @@
 #include "Script/ScriptRuntime.hpp"
 
 #include <chrono>
+#include <set>
 #include <thread>
 
 using namespace Echelon;
@@ -315,4 +317,221 @@ TEST_CASE("Runtime: a stop or pause inside FixedUpdate ends the tick there") {
     runtime.Tick(kFrame);
     CHECK(runtime.Updates == 0);
     CHECK_FALSE(runtime.IsRunning());
+}
+
+namespace {
+    struct FakeInput : Input {
+        std::set<int> Keys, Buttons;
+        float X = 0, Y = 0;
+        bool Focused = true;
+        CursorMode Cursor = CursorMode::Normal;
+        mutable int Queried = 0;
+
+        bool  IsKeyPressedImpl(KeyCode key) const override { ++Queried; return Keys.count(key) != 0; }
+        bool  IsMouseButtonPressedImpl(MouseCode button) const override { ++Queried; return Buttons.count(button) != 0; }
+        float GetMouseXImpl() const override { return X; }
+        float GetMouseYImpl() const override { return Y; }
+        std::pair<float, float> GetMousePositionImpl() const override { return { X, Y }; }
+        bool  IsWindowFocusedImpl() const override { return Focused; }
+        void  SetCursorModeImpl(CursorMode mode) override { Cursor = mode; }
+    };
+
+    const char* kWasd = R"(
+        class Walker {
+            void OnUpdate(float dt) {
+                if (Input::GetKey(Key::W)) entity.transform.position.z -= 60 * dt;
+                if (Input::GetKey(Key::S)) entity.transform.position.z += 60 * dt;
+                if (Input::GetKey(Key::A)) entity.transform.position.x -= 60 * dt;
+                if (Input::GetKey(Key::D)) entity.transform.position.x += 60 * dt;
+                if (Input::GetMouseButton(Mouse::Right)) entity.transform.position.y += 1;
+                entity.transform.rotation.y += Input::mouseDelta.x;
+                entity.transform.rotation.x += Input::mouseDelta.y;
+                entity.transform.scale.x = Time::time;
+                entity.transform.scale.y = Time::deltaTime;
+            }
+        })";
+}
+
+TEST_CASE("scripts: keys, buttons and mouse movement reach a script only while input is enabled and focused") {
+    FakeInput input;
+    Fixture f;
+    f.Write("Walker.as", kWasd);
+    Entity walker = f.Add("walker", { "Walker.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    const TransformComponent& at = Twin(play, walker);
+
+    input.Keys = { Key::W, Key::D };
+    input.Buttons = { Mouse::ButtonRight };
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(0.0f));   // not enabled: as when the viewport has no focus
+
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(at.Position.x == doctest::Approx(1.0f));
+    CHECK(at.Position.y == 1.0f);
+    CHECK(at.Position.z == doctest::Approx(-1.0f));
+    CHECK(at.Rotation == glm::vec3(0.0f));   // the first tick has nothing to measure from
+
+    input.Keys = { Key::A, Key::S };
+    input.Buttons.clear();
+    input.X = 5;
+    input.Y = 3;
+    runtime.Tick(kFrame);
+    CHECK(at.Position.x == doctest::Approx(0.0f));
+    CHECK(at.Position.z == doctest::Approx(0.0f));
+    CHECK(at.Rotation.y == 5.0f);
+    CHECK(at.Rotation.x == 3.0f);
+
+    input.Focused = false;                    // the window lost focus
+    runtime.Tick(kFrame);
+    CHECK(at.Position.x == doctest::Approx(0.0f));
+    input.Focused = true;
+    input.X = 500;                            // moved while away: no jump
+    runtime.Tick(kFrame);
+    CHECK(at.Rotation.y == 5.0f);
+
+    const float elapsed = at.Scale.x;
+    CHECK(elapsed == doctest::Approx(5 * kFrame));
+    CHECK(at.Scale.y == doctest::Approx(kFrame));
+    runtime.SetPaused(true);
+    runtime.Tick(1.0f);
+    runtime.SetPaused(false);
+    runtime.Tick(1.0f);                       // one long frame counts as the cap
+    CHECK(at.Scale.x == doctest::Approx(elapsed + SceneRuntime::kMaxDelta));
+}
+
+TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc, pause and Stop release it") {
+    FakeInput input;
+    Fixture f;
+    // Asks every frame, which must not undo Esc.
+    f.Write("Lock.as", R"(class Lock {
+        void OnStart() { Cursor::visible = false; }
+        void OnUpdate(float) { if (Input::GetKey(Key::Q)) Cursor::locked = false; else Cursor::locked = true; }
+        void OnDestroy() { Cursor::locked = true; }
+    })");
+    f.Add("lock", { "Lock.as" });
+
+    ScriptRuntime runtime;
+    runtime.Start(Scene::Copy(f.Edit));
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Locked);
+
+    input.Keys = { Key::Q };
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Hidden);
+    input.Keys = { Key::Escape };
+    runtime.Tick(kFrame);
+    input.Keys.clear();
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    // A dialog closing and input reopening don't take it back (Cancel in the close prompt).
+    runtime.SetInputEnabled(false);
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.CaptureCursor();
+    CHECK(input.Cursor == CursorMode::Locked);
+
+    runtime.SetPaused(true);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.CaptureCursor();
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Locked);
+
+    runtime.SetInputEnabled(false);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.SetInputEnabled(true);
+    CHECK(input.Cursor == CursorMode::Locked);
+
+    // A lost window focus keeps the cursor free until the host says otherwise.
+    input.Focused = false;
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    input.Focused = true;
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.CaptureCursor();
+    CHECK(input.Cursor == CursorMode::Locked);
+    runtime.Stop();
+    CHECK(input.Cursor == CursorMode::Normal);
+}
+
+TEST_CASE("scripts: an error pause releases the cursor") {
+    FakeInput input;
+    Fixture f;
+    f.Write("Bad.as", "class Bad { int zero = 0; void OnUpdate(float) { Cursor::locked = true; int x = 1 / zero; } }");
+    f.Add("bad", { "Bad.as" });
+
+    ScriptRuntime runtime;
+    runtime.SetInputEnabled(true);
+    runtime.Start(Scene::Copy(f.Edit));
+    runtime.Tick(kFrame);
+    CHECK(runtime.IsPaused());
+    CHECK(input.Cursor == CursorMode::Normal);
+}
+
+TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range codes never reach the backend") {
+    FakeInput input;
+    Fixture f;
+    f.Write("Say.as", "class Say { void OnStart() {\n"
+                      "Debug::Log(\"hello {} \" + 2);\n"
+                      "Debug::LogWarning(\"careful\"); Debug::LogError(\"bad\");\n"
+                      "if (Input::GetKey(-1) || Input::GetKey(100000) || Input::GetMouseButton(-1) || Input::GetMouseButton(8))\n"
+                      "    Debug::Log(\"pressed\"); } }");
+    f.Add("say", { "Say.as" });
+
+    ScriptRuntime runtime;
+    runtime.SetInputEnabled(true);
+    runtime.Start(Scene::Copy(f.Edit));
+    runtime.Tick(kFrame);
+    CHECK(input.Queried == 1);   // the runtime's own look for Esc
+
+    std::vector<LogEntry> entries;
+    LogBuffer::Get().ReadSince(f.Before, entries);
+    std::vector<LogEntry> said;
+    for (const LogEntry& entry : entries)
+        if (entry.Source == "Script") said.push_back(entry);
+    REQUIRE(said.size() == 3);
+    CHECK(said[0].Message == "hello {} 2");
+    CHECK(said[0].Level == LogLevel::Info);
+    CHECK(said[0].File == "Scripts/Say.as");
+    CHECK(said[0].Line == 2);
+    CHECK(said[1].Level == LogLevel::Warn);
+    CHECK(said[2].Level == LogLevel::Error);
+}
+
+TEST_CASE("scripts: taking the cursor is not mouse movement, even when the position follows a poll later") {
+    FakeInput input;
+    Fixture f;
+    f.Write("Look.as", "class Look { void OnUpdate(float) { Cursor::locked = true;"
+                       " entity.transform.rotation.y += Input::mouseDelta.x; } }");
+    Entity look = f.Add("look", { "Look.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    input.Keys = { Key::Escape };
+    runtime.Tick(kFrame);
+    input.Keys.clear();
+
+    input.X = 100;            // where the click was
+    runtime.CaptureCursor();
+    runtime.Tick(kFrame);     // the backend still says so
+    input.X = 400;            // the window's centre, after the next poll
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, look).Rotation.y == 0.0f);
+    input.X = 405;
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, look).Rotation.y == 5.0f);
 }

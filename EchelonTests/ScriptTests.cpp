@@ -564,3 +564,36 @@ TEST_CASE("script: mixins are refused") {
         CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't declare a `mixin`"));
     }
 }
+
+TEST_CASE("script: transform directions and world position follow the parents") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity parent = scene.AddEntity("parent");
+    Entity child = scene.AddEntity("child");
+    scene.SetParent(child, parent);
+    parent.GetComponent<TransformComponent>().Position = { 10, 0, 0 };
+    parent.GetComponent<TransformComponent>().Rotation = { 0, 90, 0 };
+    parent.GetComponent<TransformComponent>().Scale = { 2, 2, 2 };
+    Position(child) = { 0, 0, -1 };
+
+    CHECK(Run(scripts, R"(
+        void run(Entity e, float) {
+            vec3 f = e.transform.forward, r = e.transform.right, u = e.transform.up;
+            vec3 p = e.transform.worldPosition;
+            if (f.x > -0.99f || r.z > -0.99f || u.y < 0.99f) e.transform.position.x = 1;
+            if (p.x < 7.99f || p.x > 8.01f) e.transform.position.x = 2;
+        })", child) == "");
+    CHECK(Position(child).x == 0.0f);
+}
+
+TEST_CASE("script: the new values don't bring the &out compiler abort back") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+    // Each must compile or be refused with an error; an abort would take the tests down.
+    for (const char* value : { "entity.transform.forward.x", "Transform().forward.x", "Transform().worldPosition.x",
+                               "Time::time", "Time::deltaTime", "Input::mouseDelta.x", "Cursor::locked" }) {
+        CAPTURE(value);
+        Run(scripts, std::string("void run(Entity entity, float) { parseFloat(\"1\", ") + value + "); }", e);
+    }
+}

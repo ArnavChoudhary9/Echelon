@@ -2,7 +2,10 @@
 #include "ScriptEngine.hpp"
 
 #include "ECS/Components.hpp"
+#include "Logger/LogBuffer.hpp"
+#include "Platform/Input.hpp"
 #include "Scene/Scene.hpp"
+#include "Scene/TransformUtils.hpp"
 
 #include <angelscript.h>
 #include <scriptstdstring/scriptstdstring.h>
@@ -85,6 +88,29 @@ namespace Echelon {
             return registry->try_get<TransformComponent>(entity.Handle);
         }
 
+        // World space, parents included.
+        glm::mat4 WorldMatrix(const ScriptEntity& transform) {
+            if (!FindTransform(transform)) {
+                asGetActiveContext()->SetException("Transform of an entity that no longer exists");
+                return glm::mat4(1.0f);
+            }
+            return ComputeWorldTransform(*transform.Owner.lock()->GetEntityRegistry().lock(), transform.Handle);
+        }
+        glm::vec3 WorldPosition(const ScriptEntity& transform) { return glm::vec3(WorldMatrix(transform)[3]); }
+
+        // As the camera has it: -Z is forward. Zero for a zero scale.
+        template<int Column, int Sign>
+        glm::vec3 Axis(const ScriptEntity& transform) {
+            const glm::vec3 axis = glm::vec3(WorldMatrix(transform)[Column]) * static_cast<float>(Sign);
+            const float length = glm::length(axis);
+            return length > 0.0f ? axis / length : glm::vec3(0.0f);
+        }
+
+        void RegisterTransformReading(asIScriptEngine* engine, const char* name, const asSFuncPtr& function) {
+            Check(engine->RegisterObjectMethod("Transform", ("vec3 get_" + std::string(name) + "() const property").c_str(),
+                                               function, asCALL_CDECL_OBJLAST));
+        }
+
         template<glm::vec3 TransformComponent::* Member>
         glm::vec3& Get(const ScriptEntity& transform) {
             if (TransformComponent* component = FindTransform(transform))
@@ -131,9 +157,102 @@ namespace Echelon {
         // a temporary here trips an AngelScript compiler bug when `position` goes to an `&out` parameter.
         const ScriptEntity& EntityTransform(const ScriptEntity& entity) { return entity; }
         bool EntityValid(const ScriptEntity& entity) { return FindTransform(entity) != nullptr; }
+
+        // ---- Debug, Time, Input, Cursor ----
+        ScriptState& State() {
+            return *static_cast<ScriptState*>(asGetActiveContext()->GetEngine()->GetUserData());
+        }
+
+        // Straight into the Console's buffer, as source "Script", with the calling line.
+        template<LogLevel Level>
+        void Log(const std::string& message) {
+            const char* section = nullptr;
+            const int line = asGetActiveContext()->GetLineNumber(0, nullptr, &section);
+            LogBuffer::Get().Push(Level, "Script", message, section ? section : "", line);
+        }
+
+        // Codes are raw: out of range reads as up, and never reaches the backend (which would log).
+        bool GetKey(int key) {
+            return State().Input && key >= Key::Space && key <= Key::Menu &&
+                   Input::IsKeyPressed(static_cast<KeyCode>(key));
+        }
+        bool GetMouseButton(int button) {
+            return State().Input && button >= 0 && button <= Mouse::ButtonLast &&
+                   Input::IsMouseButtonPressed(static_cast<MouseCode>(button));
+        }
+
+        bool GetLocked()           { return State().CursorLocked; }
+        void SetLocked(bool value) { State().CursorLocked = value; }
+        bool GetVisible()           { return State().CursorVisible; }
+        void SetVisible(bool value) { State().CursorVisible = value; }
+
+        void RegisterKeys(asIScriptEngine* engine) {
+            Check(engine->RegisterEnum("Key"));
+            const auto key = [&](const std::string& name, int code) {
+                Check(engine->RegisterEnumValue("Key", name.c_str(), code));
+            };
+            for (int c = 'A'; c <= 'Z'; ++c) key(std::string(1, static_cast<char>(c)), c);
+            for (int i = 0; i <= 9; ++i) key("D" + std::to_string(i), Key::D0 + i);
+            for (int i = 0; i <= 9; ++i) key("KP" + std::to_string(i), Key::KP0 + i);
+            for (int i = 1; i <= 12; ++i) key("F" + std::to_string(i), Key::F1 + i - 1);
+            #define ECHELON_KEY(name) key(#name, Key::name)
+            ECHELON_KEY(Space); ECHELON_KEY(Apostrophe); ECHELON_KEY(Comma); ECHELON_KEY(Minus);
+            ECHELON_KEY(Period); ECHELON_KEY(Slash); ECHELON_KEY(Semicolon); ECHELON_KEY(Equal);
+            ECHELON_KEY(LeftBracket); ECHELON_KEY(Backslash); ECHELON_KEY(RightBracket); ECHELON_KEY(GraveAccent);
+            ECHELON_KEY(Escape); ECHELON_KEY(Enter); ECHELON_KEY(Tab); ECHELON_KEY(Backspace);
+            ECHELON_KEY(Insert); ECHELON_KEY(Delete); ECHELON_KEY(Right); ECHELON_KEY(Left);
+            ECHELON_KEY(Down); ECHELON_KEY(Up); ECHELON_KEY(PageUp); ECHELON_KEY(PageDown);
+            ECHELON_KEY(Home); ECHELON_KEY(End); ECHELON_KEY(CapsLock);
+            ECHELON_KEY(KPDecimal); ECHELON_KEY(KPDivide); ECHELON_KEY(KPMultiply); ECHELON_KEY(KPSubtract);
+            ECHELON_KEY(KPAdd); ECHELON_KEY(KPEnter); ECHELON_KEY(KPEqual);
+            ECHELON_KEY(LeftShift); ECHELON_KEY(LeftControl); ECHELON_KEY(LeftAlt); ECHELON_KEY(LeftSuper);
+            ECHELON_KEY(RightShift); ECHELON_KEY(RightControl); ECHELON_KEY(RightAlt); ECHELON_KEY(RightSuper);
+            #undef ECHELON_KEY
+
+            Check(engine->RegisterEnum("Mouse"));
+            Check(engine->RegisterEnumValue("Mouse", "Left", Mouse::ButtonLeft));
+            Check(engine->RegisterEnumValue("Mouse", "Right", Mouse::ButtonRight));
+            Check(engine->RegisterEnumValue("Mouse", "Middle", Mouse::ButtonMiddle));
+        }
+
+        void RegisterPlayApi(asIScriptEngine* engine, ScriptState& state) {
+            engine->SetUserData(&state);
+            // `Key::W`, not a bare `W` in every script.
+            Check(engine->SetEngineProperty(asEP_REQUIRE_ENUM_SCOPE, true));
+            RegisterKeys(engine);
+
+            const auto space = [&](const char* name) { Check(engine->SetDefaultNamespace(name)); };
+            const auto function = [&](const char* declaration, const asSFuncPtr& pointer) {
+                Check(engine->RegisterGlobalFunction(declaration, pointer, asCALL_CDECL));
+            };
+            const auto value = [&](const char* declaration, void* address) {
+                Check(engine->RegisterGlobalProperty(declaration, address));
+            };
+
+            space("Debug");
+            function("void Log(const string &in)", asFUNCTION(Log<LogLevel::Info>));
+            function("void LogWarning(const string &in)", asFUNCTION(Log<LogLevel::Warn>));
+            function("void LogError(const string &in)", asFUNCTION(Log<LogLevel::Error>));
+
+            space("Time");
+            value("const float deltaTime", &state.DeltaTime);
+            value("const float time", &state.Time);
+
+            space("Input");
+            function("bool GetKey(int)", asFUNCTION(GetKey));
+            function("bool GetMouseButton(int)", asFUNCTION(GetMouseButton));
+            value("const vec2 mouseDelta", &state.MouseDelta);
+
+            space("Cursor");
+            function("bool get_locked() property", asFUNCTION(GetLocked));
+            function("void set_locked(bool) property", asFUNCTION(SetLocked));
+            function("bool get_visible() property", asFUNCTION(GetVisible));
+            function("void set_visible(bool) property", asFUNCTION(SetVisible));
+            space("");
+        }
     }
 
-    void RegisterScriptBindings(asIScriptEngine* engine) {
+    void RegisterScriptBindings(asIScriptEngine* engine, ScriptState& state) {
         RegisterStdString(engine);
 
         RegisterVector<glm::vec2>(engine, "vec2");
@@ -145,10 +264,17 @@ namespace Echelon {
         RegisterTransformMember<&TransformComponent::Rotation>(engine, "rotation");
         RegisterTransformMember<&TransformComponent::Scale>(engine, "scale");
 
+        RegisterTransformReading(engine, "worldPosition", asFUNCTION(WorldPosition));
+        RegisterTransformReading(engine, "forward", asFUNCTION((Axis<2, -1>)));
+        RegisterTransformReading(engine, "right", asFUNCTION((Axis<0, 1>)));
+        RegisterTransformReading(engine, "up", asFUNCTION((Axis<1, 1>)));
+
         RegisterProxy(engine, "Entity");
         Check(engine->RegisterObjectMethod("Entity", "Transform &get_transform() const property",
                                            asFUNCTION(EntityTransform), asCALL_CDECL_OBJLAST));
         Check(engine->RegisterObjectMethod("Entity", "bool get_valid() const property",
                                            asFUNCTION(EntityValid), asCALL_CDECL_OBJLAST));
+
+        RegisterPlayApi(engine, state);
     }
 }

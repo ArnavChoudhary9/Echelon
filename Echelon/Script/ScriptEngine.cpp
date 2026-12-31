@@ -39,7 +39,7 @@ namespace Echelon {
         // Only the engine's own properties: AngelScript's compiler frees a temporary twice when a
         // script-declared one on a temporary object goes to an `&out` parameter.
         m_Engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, 1);
-        RegisterScriptBindings(m_Engine);
+        RegisterScriptBindings(m_Engine, m_State);
         [[maybe_unused]] const int self = m_Engine->RegisterGlobalProperty("const Entity entity", &m_Self);
         assert(self >= 0);
     }

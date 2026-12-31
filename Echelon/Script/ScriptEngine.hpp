@@ -8,6 +8,8 @@
 #include "Core/Base.hpp"
 #include "ECS/Entity.hpp"
 
+#include <glm/glm.hpp>
+
 #include <chrono>
 #include <string>
 
@@ -26,6 +28,16 @@ namespace Echelon {
     struct ScriptEntity {
         WeakRef<Scene> Owner;
         entt::entity Handle{ entt::null };
+    };
+
+    /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
+    struct ScriptState {
+        float     DeltaTime = 0.0f;
+        float     Time      = 0.0f;      ///< seconds of Play, pauses left out
+        glm::vec2 MouseDelta{ 0.0f };    ///< pixels since the last tick, +y down
+        bool      Input         = false; ///< keys and buttons read as up while false
+        bool      CursorLocked  = false; ///< a request: see ScriptRuntime
+        bool      CursorVisible = true;  ///< a request
     };
 
     /**
@@ -70,6 +82,7 @@ namespace Echelon {
         const std::string& GetError() const { return m_Error; }
 
         void SetTimeLimit(std::chrono::milliseconds limit) { m_TimeLimit = limit; }
+        ScriptState& GetState() { return m_State; }
         asIScriptEngine* GetNative() { return m_Engine; }
 
     private:
@@ -89,5 +102,6 @@ namespace Echelon {
         std::chrono::steady_clock::time_point m_Deadline;
         int m_Depth = 0;
         ScriptEntity m_Self;   // the script global `entity`
+        ScriptState  m_State;
     };
 }
