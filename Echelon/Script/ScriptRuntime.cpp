@@ -88,6 +88,9 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Started() {
+        m_InputOpen = m_CursorReleased = false;
+        m_LastMouse.reset();
+        m_Elapsed = 0.0;
         const Ref<Scene>& scene = GetScene();
         const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
         std::unordered_map<UUID, asITypeInfo*> classes;   // nullptr: failed, and already reported
@@ -157,7 +160,52 @@ namespace Echelon {
         RequestPause();
     }
 
+    void ScriptRuntime::SetCursor(CursorMode mode) {
+        if (mode == m_Cursor) return;
+        m_Cursor = mode;
+        m_LastMouse.reset();   // the backend moves the position when the mode changes
+        Input::SetCursorMode(mode);
+    }
+
+    void ScriptRuntime::ApplyCursor() {
+        CursorMode mode = CursorMode::Normal;
+        if (m_Scripts && m_InputOpen && !IsPaused() && !m_CursorReleased) {
+            const ScriptState& state = m_Scripts->GetState();
+            mode = state.CursorLocked ? CursorMode::Locked
+                 : state.CursorVisible ? CursorMode::Normal : CursorMode::Hidden;
+        }
+        SetCursor(mode);
+    }
+
+    void ScriptRuntime::RefreshInput() {
+        const bool open = IsRunning() && m_InputEnabled && Input::IsWindowFocused();
+        if (open && !m_InputOpen) m_CursorReleased = false;
+        if (!open) m_LastMouse.reset();
+        m_InputOpen = open;
+        if (m_Scripts) m_Scripts->GetState().Input = open;
+        ApplyCursor();
+    }
+
+    void ScriptRuntime::PauseChanged() {
+        m_LastMouse.reset();
+        ApplyCursor();
+    }
+
     void ScriptRuntime::BeginTick() {
+        RefreshInput();
+        if (m_InputOpen && Input::IsKeyPressed(Key::Escape)) {
+            m_CursorReleased = true;
+            ApplyCursor();
+        }
+        if (m_Scripts) {
+            glm::vec2 delta(0.0f);
+            if (m_InputOpen) {
+                const auto [x, y] = Input::GetMousePosition();
+                if (m_LastMouse) delta = glm::vec2(x, y) - *m_LastMouse;
+                m_LastMouse = glm::vec2(x, y);
+            }
+            m_Scripts->GetState().MouseDelta = delta;
+        }
         for (Instance& instance : m_Instances)
             instance.Failed = false;
         for (Instance& instance : m_Instances) {
@@ -168,16 +216,25 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Update(float dt) {
+        m_Elapsed += dt;
+        if (m_Scripts) {
+            m_Scripts->GetState().DeltaTime = dt;
+            m_Scripts->GetState().Time = static_cast<float>(m_Elapsed);
+        }
         for (Instance& instance : m_Instances)
             Run(instance, OnUpdate, &dt);
+        ApplyCursor();
     }
 
     void ScriptRuntime::FixedUpdate() {
+        if (m_Scripts) m_Scripts->GetState().DeltaTime = kFixedStep;
         for (Instance& instance : m_Instances)
             Run(instance, OnFixedUpdate);
     }
 
     void ScriptRuntime::Stopping() {
+        m_InputOpen = false;
+        if (m_Scripts) m_Scripts->GetState().Input = false;
         for (Instance& instance : m_Instances) {
             instance.Failed = false;
             if (instance.Started) Run(instance, OnDestroy);
@@ -186,6 +243,7 @@ namespace Echelon {
             instance.Object->Release();
         m_Instances.clear();
         m_Scripts.reset();
+        SetCursor(CursorMode::Normal);   // after OnDestroy
     }
 
 } // namespace Echelon

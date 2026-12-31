@@ -48,6 +48,7 @@ namespace Echelon {
         virtual void BeginTick() {}   ///< before the fixed updates of a Tick that runs
         virtual void Update(float /*dt*/) {}
         virtual void FixedUpdate() {}
+        virtual void PauseChanged() {}   ///< an error pause comes through here too
 
         const Ref<Scene>& GetScene() const { return m_Scene; }
         /** @brief Pause once the current Tick (or the next one) is done, not in the middle of it. */

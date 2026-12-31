@@ -60,6 +60,7 @@ namespace Echelon {
         m_StepRequested = false;
         if (!paused)
             m_Accumulator = 0.0f;
+        PauseChanged();
     }
 
     void SceneRuntime::Tick(float dt) {

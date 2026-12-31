@@ -46,4 +46,16 @@ namespace Echelon {
         return { static_cast<float>(xPos), static_cast<float>(yPos) };
     }
 
+    bool GLFWInput::IsWindowFocusedImpl() const
+    {
+        return glfwGetWindowAttrib(GetGLFWWindow(), GLFW_FOCUSED) == GLFW_TRUE;
+    }
+
+    void GLFWInput::SetCursorModeImpl(CursorMode mode)
+    {
+        glfwSetInputMode(GetGLFWWindow(), GLFW_CURSOR,
+                         mode == CursorMode::Locked ? GLFW_CURSOR_DISABLED :
+                         mode == CursorMode::Hidden ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+    }
+
 } // namespace Echelon
