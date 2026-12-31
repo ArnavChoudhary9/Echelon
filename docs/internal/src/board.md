@@ -22,6 +22,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | PREFAB-1 | P2 | M | **v0.2.2 Prefabs:** save an entity tree as an asset; scripts spawn it | RUN-2 | `Scene/`, `Asset/` |
 | RUN-5 | P2 | M | **v0.2.2 Coroutines** in scripts, plus whatever v0.2.0 leaves unfinished | RUN-2 | scripting module |
 | CLEAN-1 | P2 | M | **v0.2.2 Whole-codebase cleanup**, a release gate ([plan](plans/v0.2.2.md)) | RUN-2 | everything |
+| SEC-2 | P2 | M | **v0.2.2 Script hardening:** a script can still crash or hang the editor (no compile time limit, no memory cap, AngelScript bugs; report them upstream) | RUN-2 | `Echelon/Script/` |
 | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | — | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | — | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
