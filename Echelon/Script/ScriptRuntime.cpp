@@ -486,7 +486,7 @@ namespace Echelon {
             ScriptState& state = m_Scripts->GetState();
             state.Devices = &m_Input;
             state.MouseDelta = m_Input.MouseDelta();
-            state.MousePosition = m_Input.MousePosition() - m_MouseOrigin;
+            if (m_InputOpen) state.MousePosition = m_Input.MousePosition() - m_MouseOrigin;   // else the last one
             state.Scroll = m_Input.Scroll();
         }
         m_TickClones = m_TickEvents = 0;

@@ -63,6 +63,13 @@ TEST_CASE("input: closing releases what is down, and what is still held afterwar
     CHECK(state.KeyDown(Key::W));
     CHECK_FALSE(state.KeyPressed(Key::W));
     CHECK_FALSE(state.KeyReleased(Key::W));
+
+    // Held across the reopen, so never pressed here: the next close still releases it.
+    input.Buttons = { Mouse::ButtonRight };
+    state.SetOpen(false);
+    state.Update();
+    CHECK(state.KeyReleased(Key::W));
+    CHECK(state.MouseReleased(Mouse::ButtonRight));
 }
 
 TEST_CASE("input: only gamepads get a number, the lowest free one, and unplugging releases") {
@@ -138,4 +145,6 @@ TEST_CASE("input: GLFW's triggers rest at 0 and its sticks point up") {
     CHECK(sample.Axes[Gamepad::RightY] == -1.0f);
     CHECK(sample.Axes[Gamepad::LeftTrigger] == 0.0f);
     CHECK(sample.Axes[Gamepad::RightTrigger] == 1.0f);
+    const float unmapped[6] = {};   // a pad without analog triggers
+    CHECK(FromGLFWGamepad(buttons, unmapped).Axes[Gamepad::LeftTrigger] == 0.0f);
 }

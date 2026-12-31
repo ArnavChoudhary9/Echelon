@@ -84,6 +84,8 @@ out).
   fixed update, or several. Held keys are fine in both.
 - When input goes away (another panel or window, a popup, Pause), held keys and buttons read as up,
   and `GetKeyUp` reports it once. A key still held when input comes back is held, not pressed.
+  `mousePosition` keeps its last value meanwhile (zero before the game first has input).
+- A stepped frame (the Step button) sees no presses or releases made during the pause.
 - Controllers are numbered as they are found: a new one takes the lowest free number. Only devices
   the system knows as gamepads count. Their buttons and sticks can't be read from scripts yet.
 - Scripts get input only while the viewport has focus (**after Play from the toolbar, click it**).

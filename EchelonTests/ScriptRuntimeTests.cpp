@@ -424,6 +424,10 @@ TEST_CASE("scripts: presses, releases, scroll, mouse position and controllers re
     input.X = 30;
     input.Y = 20;
     runtime.SetMouseOrigin({ 10, 5 });
+    runtime.SetInputEnabled(false);
+    runtime.Tick(kFrame);
+    CHECK(at.Rotation == glm::vec3(0.0f));   // no position before the game first has input
+    runtime.SetInputEnabled(true);
     runtime.Tick(kFrame);
     CHECK(at.Position == glm::vec3(0.0f));
     CHECK(at.Rotation == glm::vec3(20, 15, 0));
@@ -445,8 +449,10 @@ TEST_CASE("scripts: presses, releases, scroll, mouse position and controllers re
     runtime.Tick(kFrame);
     CHECK(at.Position == glm::vec3(2, 1, 11));
     input.Focused = false;
+    input.X = 90;
     runtime.Tick(kFrame);
     CHECK(at.Position == glm::vec3(2, 2, 11));
+    CHECK(at.Rotation.x == 20.0f);   // the last position
     tap();                      // nothing while closed
     runtime.Tick(kFrame);
     CHECK(at.Position == glm::vec3(2, 2, 11));
@@ -458,7 +464,7 @@ TEST_CASE("scripts: presses, releases, scroll, mouse position and controllers re
     tap();                      // not saved up for Resume
     runtime.SetPaused(false);
     runtime.Tick(kFrame);
-    CHECK(at.Position == glm::vec3(2, 2, 11));
+    CHECK(at.Position == glm::vec3(2, 3, 11));   // pausing released the held Space
 }
 
 TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc, pause and Stop release it") {
@@ -550,6 +556,7 @@ TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range
     ScriptRuntime runtime;
     runtime.SetInputEnabled(true);
     runtime.Start(Scene::Copy(f.Edit));
+    input.Queried = 0;   // closing input looks at every key once
     runtime.Tick(kFrame);
     CHECK(input.Queried == 1);   // the runtime's own look for Esc
 

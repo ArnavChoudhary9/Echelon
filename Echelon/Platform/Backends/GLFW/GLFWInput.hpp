@@ -23,8 +23,10 @@ namespace Echelon {
         for (int i = 0; i < Gamepad::AxisCount; ++i) sample.Axes[i] = axes[i];
         sample.Axes[Gamepad::LeftY]        = -axes[Gamepad::LeftY];
         sample.Axes[Gamepad::RightY]       = -axes[Gamepad::RightY];
-        sample.Axes[Gamepad::LeftTrigger]  = (axes[Gamepad::LeftTrigger] + 1.0f) * 0.5f;
-        sample.Axes[Gamepad::RightTrigger] = (axes[Gamepad::RightTrigger] + 1.0f) * 0.5f;
+        // GLFW leaves a trigger the pad's mapping lacks at 0, which would read as half pulled.
+        // shortcut: a trigger read at exactly halfway is taken as at rest; 0..255 and 0..1023 never are.
+        for (int trigger : { Gamepad::LeftTrigger, Gamepad::RightTrigger })
+            sample.Axes[trigger] = axes[trigger] == 0.0f ? 0.0f : (axes[trigger] + 1.0f) * 0.5f;
         return sample;
     }
 

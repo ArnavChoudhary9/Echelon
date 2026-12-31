@@ -61,9 +61,9 @@ namespace Echelon {
         ~ScriptHost() = default;
     };
 
-    /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
     class InputState;
 
+    /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
     struct ScriptState {
         float     DeltaTime = 0.0f;
         float     Time      = 0.0f;      ///< seconds of Play, pauses left out
