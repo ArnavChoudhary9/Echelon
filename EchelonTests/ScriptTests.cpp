@@ -460,3 +460,22 @@ TEST_CASE("script: shared classes are refused, so a rebuild leaves other modules
     REQUIRE(scripts.Build("a.as", code));
     CHECK(scripts.Call("b.as", "run", {}, 0));   // b's chain is still linked
 }
+
+TEST_CASE("script: string formatting errors are script errors") {
+    Scene scene;
+    const char* statements[] = {
+        "string s = format(\"{}\", vec3());",
+        "string s = format(\"{}\");",
+        "string s = format(\"{\");",
+        "string s = \"a\" + format(\"{}\", vec3()) + \"b\";",
+    };
+    for (const char* statement : statements) {
+        CAPTURE(std::string(statement));
+        ScriptEngine scripts;
+        CHECK(Contains(Run(scripts, std::string("void run(Entity, float) { ") + statement + " }", {}), "test.as:1:"));
+    }
+
+    // Widths that wrap the add-on's buffer size to nothing.
+    ScriptEngine scripts;
+    CHECK(Run(scripts, "void run(Entity, float) { string s = formatInt(1, \"\", 4294967266); s = formatFloat(1, \"\", 4294967246, 0); }", {}) == "");
+}
