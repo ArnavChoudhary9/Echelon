@@ -843,12 +843,8 @@ private:
         Renderer::Get().OnResize(w, h);
         m_Ctx->EditorCamera.SetViewportSize(w, h);
 
-        if (auto registry = m_Ctx->ActiveScene ? m_Ctx->ActiveScene->GetEntityRegistry().lock() : nullptr) {
-            auto camView = registry->view<CameraComponent>();
-            for (auto&& [entity, cc] : camView.each())
-                if (!cc.FixedAspect)
-                    cc.Cam.SetViewportSize(w, h);
-        }
+        if (m_Ctx->ActiveScene)
+            SetSceneViewportSize(*m_Ctx->ActiveScene, w, h);
     }
 
     // One-time default dock layout: Hierarchy left, Inspector/Stats right, Viewport center.

@@ -71,6 +71,11 @@ namespace Echelon {
          */
         void SetMaterialWriteHook(MaterialWriteHook hook) { m_MaterialHook = std::move(hook); }
 
+        /**
+         * @brief For a host with no Resume button: an error never pauses the run; the script that
+         *        failed is logged and not called again (OnDestroy neither), until it is hot reloaded.
+         */
+        void SetSwitchOffFailed(bool enabled) { m_SwitchOffFailed = enabled; }
         /** @brief The editor: while the viewport has focus. A runner: always. */
         void SetInputEnabled(bool enabled) { m_InputEnabled = enabled; RefreshInput(); }
         /** @brief Take the cursor back: the host saw a click in the game's picture. */
@@ -152,6 +157,8 @@ namespace Echelon {
                  const std::function<void(asIScriptContext&)>& arguments = {});
         /** @brief Save the public variables of @p owner's running scripts into its component. */
         void StoreFields(entt::entity owner);
+        /** @brief After a logged error: pause, unless failed scripts are switched off instead. */
+        void PauseOnError() { if (!m_SwitchOffFailed) RequestPause(); }
         void RunTimers();
         void DeliverEvents();
         void DestroyPending();
@@ -181,6 +188,8 @@ namespace Echelon {
         std::optional<glm::vec2> m_LastMouse;  // none: the next delta is zero
         bool       m_CursorMoved    = false;   // by a mode change: don't measure from the next sample
         double     m_Elapsed        = 0.0;
+        bool       m_SwitchOffFailed = false;  // the host's; outlives a run
+        bool       m_FloodLogged     = false;
     };
 
 } // namespace Echelon

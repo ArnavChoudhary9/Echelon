@@ -94,13 +94,17 @@ namespace Echelon {
          * @param projectFilePath Full path to the .ehproj file.
          * @return Ref<Project> The loaded project, or nullptr on failure.
          */
-        static Ref<Project> Load(const fs::path& projectFilePath);
+        static Ref<Project> Load(const fs::path& projectFilePath, bool readOnly = false);
 
         /**
          * @brief Load the project at @p path like LoadOrCreate, but never create or change one.
+         *
+         * @param readOnly Write nothing at all (not even the sub-folders), for a host that only runs the
+         *        project: a named .ehproj file must be that file, not one beside it, and a disallowed
+         *        StartScene is kept, so that OpenExistingStartScene() refuses it.
          * @return Ref<Project> The project, or nullptr if none there can be read.
          */
-        static Ref<Project> Open(const fs::path& path);
+        static Ref<Project> Open(const fs::path& path, bool readOnly = false);
 
         /**
          * @brief Load the project at @p path (a folder or a .ehproj file). If that file can't be
@@ -170,6 +174,12 @@ namespace Echelon {
          * @return Ref<Scene> The current scene, never null.
          */
         Ref<Scene> OpenStartScene();
+
+        /**
+         * @brief Open the start scene as it is: no substitute, no backup, nothing written.
+         * @return The scene, or nullptr if it is missing, broken or not allowed.
+         */
+        Ref<Scene> OpenExistingStartScene();
 
         /**
          * @brief True if the absolute @p path may be opened and saved as a scene: it is in the
