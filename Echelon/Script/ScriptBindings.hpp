@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 class asIScriptEngine;
 
 namespace Echelon {
@@ -10,4 +12,7 @@ namespace Echelon {
      * @p state is what scripts read and write; it must outlive the engine.
      */
     void RegisterScriptBindings(asIScriptEngine* engine, ScriptState& state);
+
+    /** @brief End the running script with an exception; only inside a function it called. */
+    void ThrowInScript(const std::string& message);
 }

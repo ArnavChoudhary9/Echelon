@@ -1,33 +1,22 @@
 #include "Script/ScriptRuntime.hpp"
 
 #include "Asset/AssetManager.hpp"
-#include "Asset/Material/Material.hpp"
 #include "Asset/Script/ScriptAsset.hpp"
-#include "Core/Log.hpp"
 #include "ECS/Components.hpp"
 #include "Project/Project.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneAssets.hpp"
+#include "Script/ScriptBindings.hpp"
+#include "Script/ScriptFields.hpp"
+#include "Script/ScriptLog.hpp"
 
 #include <angelscript.h>
 
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
-
-// Dist compiles the log macros out, but script errors must still reach the host.
-#ifdef ECHELON_DIST
-    #include "Logger/LogBuffer.hpp"
-    #include "spdlog/fmt/fmt.h"
-    #undef ECHELON_LOG_WARN
-    #undef ECHELON_LOG_ERROR
-    #define ECHELON_LOG_WARN(...)  ::Echelon::LogBuffer::Get().Push(::Echelon::LogLevel::Warn, "Script", fmt::format(__VA_ARGS__))
-    #define ECHELON_LOG_ERROR(...) ::Echelon::LogBuffer::Get().Push(::Echelon::LogLevel::Error, "Script", fmt::format(__VA_ARGS__))
-#endif
 
 namespace Echelon {
 
@@ -40,135 +29,22 @@ namespace Echelon {
             { "OnEvent",       "void OnEvent(const string &in, Entity, float)" },
         };
 
-        ScriptEntity Proxy(const Entity& entity) { return { entity.GetScene(), static_cast<entt::entity>(entity) }; }
-
-        void Throw(const std::string& message) { asGetActiveContext()->SetException(message.c_str()); }
-
         /** @brief Errors name scripts by their path under Assets. */
         std::string ModuleName(const UUID& handle) {
             const std::string source = AssetSource(handle);
             return source.empty() ? AssetManager::Get().GetFilePath(handle).filename().generic_string() : source;
         }
 
-        /** @brief Empty text is no asset. Else a handle, or a source; false if it is not a T of this project. */
-        template<typename T>
-        bool ApplyAsset(const std::string& text, UUID& handle) {
-            if (text.empty()) {
-                handle = UUID::Null();
-                return true;
-            }
-            auto& assets = AssetManager::Get();
-            UUID found(text);
-            if (found.IsNull()) found = assets.GetHandle(text, false);
-            // Loads it here, not inside a callback's time limit.
-            if (!assets.GetAssetAs<T>(found)) return false;
-            handle = found;
-            return true;
+        /** @brief Compile @p code and pick the class to run; nullptr with @p scripts.GetError(). */
+        asITypeInfo* BuildClass(ScriptEngine& scripts, const std::string& name, const std::string& code) {
+            return scripts.Build(name, code) ? scripts.FindScriptClass(name, fs::path(name).stem().string()) : nullptr;
         }
 
-        /** @brief Set the public variable @p property from @p field; false if its type or text does not fit. */
-        bool Apply(const ScriptField& field, std::string_view type, void* property, Scene& scene) {
-            if (!field.Type.empty() && field.Type != type) return false;
-            if (type == "string") {
-                *static_cast<std::string*>(property) = field.Value;
-                return true;
-            }
-            if (type == "Mesh") return ApplyAsset<Mesh>(field.Value, static_cast<ScriptMesh*>(property)->Handle);
-            if (type == "Material")
-                return ApplyAsset<Material>(field.Value, static_cast<ScriptMaterial*>(property)->Handle);
-            try {
-                if (type == "Entity") {
-                    const Entity target = scene.FindEntityByUUID(UUID(field.Value));
-                    *static_cast<ScriptEntity*>(property) = target ? Proxy(target) : ScriptEntity{};
-                    return true;   // a missing target reads as invalid
-                }
-                const YAML::Node value = YAML::Load(field.Value);
-                const auto vector = [&](size_t size) {
-                    const auto numbers = value.as<std::vector<float>>();
-                    if (numbers.size() != size) return false;
-                    std::copy(numbers.begin(), numbers.end(), static_cast<float*>(property));
-                    return true;
-                };
-                if      (type == "bool")   *static_cast<bool*>(property)     = value.as<bool>();
-                else if (type == "int")    *static_cast<int32_t*>(property)  = value.as<int32_t>();
-                else if (type == "uint")   *static_cast<uint32_t*>(property) = value.as<uint32_t>();
-                else if (type == "float")  *static_cast<float*>(property)    = value.as<float>();
-                else if (type == "double") *static_cast<double*>(property)   = value.as<double>();
-                else if (type == "vec2")   return vector(2);
-                else if (type == "vec3")   return vector(3);
-                else if (type == "vec4")   return vector(4);
-                else return false;
-                return true;
-            } catch (const YAML::Exception&) {
-                return false;
-            }
+        /** @brief The method `void name()`, as timers call; nullptr without one. */
+        asIScriptFunction* VoidMethod(const asIScriptObject& object, const std::string& name) {
+            return object.GetObjectType()->GetMethodByDecl(("void " + name + "()").c_str());
         }
 
-        /** @brief The text Apply reads back; false for a type that is not saved. */
-        bool ToText(std::string_view type, const void* property, const EntityRegistry& registry, std::string& text) {
-            const auto scalar = [](auto value) { return YAML::Dump(YAML::Node(value)); };
-            const auto vector = [&](int size) {
-                text = "[";
-                for (int i = 0; i < size; ++i)
-                    text += (i ? ", " : "") + scalar(static_cast<const float*>(property)[i]);
-                text += "]";
-                return true;
-            };
-            if (type == "vec2") return vector(2);
-            if (type == "vec3") return vector(3);
-            if (type == "vec4") return vector(4);
-            if      (type == "string") text = *static_cast<const std::string*>(property);
-            else if (type == "bool")   text = scalar(*static_cast<const bool*>(property));
-            else if (type == "int")    text = scalar(*static_cast<const int32_t*>(property));
-            else if (type == "uint")   text = scalar(*static_cast<const uint32_t*>(property));
-            else if (type == "float")  text = scalar(*static_cast<const float*>(property));
-            else if (type == "double") text = scalar(*static_cast<const double*>(property));
-            else if (type == "Mesh" || type == "Material") {
-                const UUID& handle = type == "Mesh" ? static_cast<const ScriptMesh*>(property)->Handle
-                                                    : static_cast<const ScriptMaterial*>(property)->Handle;
-                text = handle.IsNull() ? std::string() : handle.ToString();
-            }
-            else if (type == "Entity") {
-                const ScriptEntity& target = *static_cast<const ScriptEntity*>(property);
-                const bool alive = !target.Owner.expired() && registry.valid(target.Handle);
-                text = alive ? registry.get<IDComponent>(target.Handle).ID.ToString() : std::string();
-            }
-            else return false;
-            return true;
-        }
-
-        std::vector<ScriptField> PublicFields(asIScriptObject& object, const EntityRegistry& registry) {
-            std::vector<ScriptField> fields;
-            asITypeInfo* type = object.GetObjectType();
-            for (asUINT i = 0; i < type->GetPropertyCount(); ++i) {
-                const char* name = nullptr;
-                int typeId = 0;
-                bool isPrivate = false, isProtected = false;
-                type->GetProperty(i, &name, &typeId, &isPrivate, &isProtected);
-                if (isPrivate || isProtected) continue;
-                const std::string declared = type->GetEngine()->GetTypeDeclaration(typeId);
-                std::string value;
-                if (ToText(declared, object.GetAddressOfProperty(i), registry, value))
-                    fields.push_back({ name, declared, value });
-            }
-            return fields;
-        }
-
-        void ApplyFields(asIScriptObject& object, const std::vector<ScriptField>& fields, Scene& scene) {
-            asITypeInfo* type = object.GetObjectType();
-            for (const ScriptField& field : fields) {
-                for (asUINT i = 0; i < type->GetPropertyCount(); ++i) {
-                    const char* name = nullptr;
-                    int typeId = 0;
-                    bool isPrivate = false, isProtected = false;
-                    type->GetProperty(i, &name, &typeId, &isPrivate, &isProtected);
-                    if (field.Name != name || isPrivate || isProtected) continue;
-                    if (!Apply(field, type->GetEngine()->GetTypeDeclaration(typeId), object.GetAddressOfProperty(i), scene))
-                        ECHELON_LOG_WARN("[Script] {}: the saved value '{}' does not fit '{}'; the default is used",
-                                         type->GetModule()->GetName(), field.Value, field.Name);
-                }
-            }
-        }
     }
 
     ScriptDefaults ReadScriptDefaults(const std::string& name, const std::string& code) {
@@ -177,8 +53,7 @@ namespace Echelon {
         const Ref<Scene> scratch = CreateRef<Scene>("Defaults");
         const Entity self = scratch->AddEntity("Defaults");
         ScriptEngine scripts;
-        asITypeInfo* type = scripts.Build(name, code)
-            ? scripts.FindScriptClass(name, fs::path(name).stem().string()) : nullptr;
+        asITypeInfo* type = BuildClass(scripts, name, code);
         asIScriptObject* object = type ? scripts.Create(type, self) : nullptr;
         if (!object) {
             result.Error = scripts.GetError();
@@ -191,20 +66,30 @@ namespace Echelon {
         return result;
     }
 
+    Ref<EntityRegistry> ScriptRuntime::Registry() const { return GetScene()->GetEntityRegistry().lock(); }
+
+    Entity ScriptRuntime::Wrap(entt::entity handle) const { return Entity(handle, CreateWeakRef(GetScene())); }
+
+    ScriptSlot* ScriptRuntime::FindSlot(entt::entity owner, size_t slot) const {
+        const Ref<EntityRegistry> registry = Registry();
+        auto* component = registry->valid(owner) ? registry->try_get<ScriptComponent>(owner) : nullptr;
+        return component && slot < component->Scripts.size() ? &component->Scripts[slot] : nullptr;
+    }
+
     void ScriptRuntime::Started() {
         m_InputOpen = m_CursorReleased = false;
         m_LastMouse.reset();
         m_Elapsed = 0.0;
         m_TickClones = m_TickEvents = 0;
-        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
 
         // EnTT iterates newest first: go backwards, so scripts run in the order of the scene file.
+        const Ref<EntityRegistry> registry = Registry();
         const auto view = registry->view<ScriptComponent>();
         Instantiate({ view.rbegin(), view.rend() });
     }
 
     void ScriptRuntime::Instantiate(const std::vector<entt::entity>& entities) {
-        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = Registry();
         // Collected first: a constructor must not run inside a view of the registry.
         std::vector<std::pair<entt::entity, size_t>> slots;
         for (const entt::entity owner : entities) {
@@ -217,7 +102,7 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Add(entt::entity owner, size_t index) {
-        Entity entity(owner, CreateWeakRef(GetScene()));
+        Entity entity = Wrap(owner);
         const ScriptSlot slot = entity.GetComponent<ScriptComponent>().Scripts[index];
         if (!m_Scripts) {
             m_Scripts = CreateScope<ScriptEngine>();
@@ -255,8 +140,7 @@ namespace Echelon {
     }
 
     asITypeInfo* ScriptRuntime::Compile(const std::string& name, const std::string& code) {
-        asITypeInfo* type = m_Scripts->Build(name, code)
-            ? m_Scripts->FindScriptClass(name, fs::path(name).stem().string()) : nullptr;
+        asITypeInfo* type = BuildClass(*m_Scripts, name, code);
         if (!type) {
             ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
             return nullptr;
@@ -269,7 +153,7 @@ namespace Echelon {
 
     asIScriptObject* ScriptRuntime::Construct(asITypeInfo* type, entt::entity owner,
                                               const std::vector<ScriptField>& fields) {
-        asIScriptObject* object = m_Scripts->Create(type, Entity(owner, CreateWeakRef(GetScene())));
+        asIScriptObject* object = m_Scripts->Create(type, Wrap(owner));
         if (!object) ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
         else         ApplyFields(*object, fields, *GetScene());
         return object;
@@ -297,7 +181,6 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Reload(const UUID& handle) {
-        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
         ReleaseDead();   // the editor may have deleted entities
         Class& cls = m_Classes.at(handle);
 
@@ -313,10 +196,9 @@ namespace Echelon {
         for (Instance& instance : m_Instances) {
             if (failed || instance.Script != handle) continue;
             StoreFields(instance.Owner);
-            const auto* component = registry->try_get<ScriptComponent>(instance.Owner);
+            const ScriptSlot* slot = FindSlot(instance.Owner, instance.Slot);
             asIScriptObject* object = Construct(type, instance.Owner,
-                component && instance.Slot < component->Scripts.size()
-                    ? component->Scripts[instance.Slot].Fields : PublicFields(*instance.Object, *registry));
+                slot ? slot->Fields : PublicFields(*instance.Object, *Registry()));
             if (object) fresh.emplace_back(&instance, object);
             else failed = true;
         }
@@ -342,28 +224,28 @@ namespace Echelon {
         cls.Type    = type;
         cls.Running = cls.Seen;
 
-        // Those that had no object get one; OnStart runs at the next Tick.
+        RetryMissing(handle);
+    }
+
+    void ScriptRuntime::RetryMissing(const UUID& script) {
+        // Taken out first: Add puts back the ones that still fail. OnStart runs at the next Tick.
         std::vector<Missing> retry;
         std::erase_if(m_Missing, [&](const Missing& missing) {
-            if (missing.Script != handle) return false;
+            if (missing.Script != script) return false;
             retry.push_back(missing);
             return true;
         });
-        for (const Missing& missing : retry) {
-            const auto* component = registry->valid(missing.Owner)
-                ? registry->try_get<ScriptComponent>(missing.Owner) : nullptr;
-            if (component && missing.Slot < component->Scripts.size())
+        for (const Missing& missing : retry)
+            if (FindSlot(missing.Owner, missing.Slot))
                 Add(missing.Owner, missing.Slot);
-        }
     }
 
     void ScriptRuntime::Run(Instance& instance, asIScriptFunction* method, const char* name,
                             const std::function<void(asIScriptContext&)>& arguments) {
         if (!method || instance.Failed) return;
-        const Ref<Scene>& scene = GetScene();
         // The editor can delete entities during Play.
-        if (!scene->GetEntityRegistry().lock()->valid(instance.Owner)) return;
-        Entity entity(instance.Owner, CreateWeakRef(scene));
+        if (!Registry()->valid(instance.Owner)) return;
+        Entity entity = Wrap(instance.Owner);
         m_Current = &instance;
         const bool finished = m_Scripts->Invoke(instance.Object, method, entity, arguments);
         m_Current = nullptr;
@@ -382,18 +264,17 @@ namespace Echelon {
     // ---- What scripts ask for ----
 
     ScriptEntity ScriptRuntime::Clone(const ScriptEntity& source) {
-        if (!m_Current) { Throw("Clone works only in a callback"); return {}; }
+        if (!m_Current) { ThrowInScript("Clone works only in a callback"); return {}; }
         const Ref<Scene>& scene = GetScene();
-        const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = Registry();
         if (source.Owner.expired() || !registry->valid(source.Handle)) {
-            Throw("Clone of an entity that no longer exists");
+            ThrowInScript("Clone of an entity that no longer exists");
             return {};
         }
-        Entity original(source.Handle, CreateWeakRef(scene));
-        const std::vector<Entity> tree = scene->GetSubtree(original);
+        const std::vector<Entity> tree = scene->GetSubtree(Wrap(source.Handle));
         if (m_TickClones + tree.size() > kMaxClonesPerTick ||
             registry->view<IDComponent>().size() + tree.size() > kMaxEntities) {
-            Throw("Too many clones: the limit is " + std::to_string(kMaxClonesPerTick) + " entities a tick and " +
+            ThrowInScript("Too many clones: the limit is " + std::to_string(kMaxClonesPerTick) + " entities a tick and " +
                   std::to_string(kMaxEntities) + " in the scene");
             return {};
         }
@@ -404,16 +285,16 @@ namespace Echelon {
             StoreFields(entity);
         const std::vector<Entity> copies = scene->CloneSubtree(tree);
         m_Cloned.insert(m_Cloned.end(), copies.begin(), copies.end());
-        return Proxy(copies.front());
+        return ToScriptEntity(copies.front());
     }
 
     void ScriptRuntime::StoreFields(entt::entity owner) {
-        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = Registry();
         for (const Instance& instance : m_Instances) {
             if (instance.Owner != owner) continue;
-            auto* component = registry->try_get<ScriptComponent>(owner);
-            if (!component || instance.Slot >= component->Scripts.size()) continue;
-            std::vector<ScriptField>& fields = component->Scripts[instance.Slot].Fields;
+            ScriptSlot* slot = FindSlot(owner, instance.Slot);
+            if (!slot) continue;
+            std::vector<ScriptField>& fields = slot->Fields;
 
             for (ScriptField& value : PublicFields(*instance.Object, *registry)) {
                 const auto found = std::find_if(fields.begin(), fields.end(),
@@ -425,28 +306,27 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Destroy(const ScriptEntity& entity) {
-        if (!m_Current) { Throw("Destroy works only in a callback"); return; }
-        if (!entity.Owner.expired() && GetScene()->GetEntityRegistry().lock()->valid(entity.Handle))
+        if (!m_Current) { ThrowInScript("Destroy works only in a callback"); return; }
+        if (!entity.Owner.expired() && Registry()->valid(entity.Handle))
             m_Destroyed.push_back(entity.Handle);   // the same one twice is skipped at the flush
     }
 
     ScriptEntity ScriptRuntime::Find(const std::string& name) {
-        const Ref<Scene>& scene = GetScene();
         // The oldest of that name, so an original is found before its clones.
         entt::entity found = entt::null;
         uint64_t oldest = UINT64_MAX;
-        for (auto&& [entity, tag, order] : scene->GetEntityRegistry().lock()->view<TagComponent, CreationOrderComponent>().each())
+        for (auto&& [entity, tag, order] : Registry()->view<TagComponent, CreationOrderComponent>().each())
             if (order.Index < oldest && tag.Tag == name) {
                 found = entity;
                 oldest = order.Index;
             }
-        return found == entt::null ? ScriptEntity{} : Proxy(Entity(found, CreateWeakRef(scene)));
+        return found == entt::null ? ScriptEntity{} : ToScriptEntity(Wrap(found));
     }
 
     void ScriptRuntime::SendEvent(const std::string& name, float value) {
-        if (!m_Current) { Throw("SendEvent works only in a callback"); return; }
+        if (!m_Current) { ThrowInScript("SendEvent works only in a callback"); return; }
         if (m_TickEvents >= kMaxEventsPerTick) {
-            Throw("Too many events: the limit is " + std::to_string(kMaxEventsPerTick) + " a tick");
+            ThrowInScript("Too many events: the limit is " + std::to_string(kMaxEventsPerTick) + " a tick");
             return;
         }
         ++m_TickEvents;
@@ -454,15 +334,14 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Invoke(const std::string& method, float delay, float interval) {
-        if (!m_Current) { Throw("Invoke works only in a callback"); return; }
-        asITypeInfo* type = m_Current->Object->GetObjectType();
-        if (!type->GetMethodByDecl(("void " + method + "()").c_str())) {
-            Throw("Invoke: there is no method 'void " + method + "()'");
+        if (!m_Current) { ThrowInScript("Invoke works only in a callback"); return; }
+        if (!VoidMethod(*m_Current->Object, method)) {
+            ThrowInScript("Invoke: there is no method 'void " + method + "()'");
             return;
         }
-        if (!(delay >= 0.0f) || !std::isfinite(delay)) { Throw("A delay must be 0 or more"); return; }
+        if (!(delay >= 0.0f) || !std::isfinite(delay)) { ThrowInScript("A delay must be 0 or more"); return; }
         if (m_Current->Timers.size() >= kMaxTimers) {
-            Throw("Too many timers: the limit is " + std::to_string(kMaxTimers) + " for a script");
+            ThrowInScript("Too many timers: the limit is " + std::to_string(kMaxTimers) + " for a script");
             return;
         }
         m_Current->Timers.push_back({ ++m_NextTimer, method, m_Elapsed + delay, interval });
@@ -474,7 +353,7 @@ namespace Echelon {
     }
 
     bool ScriptRuntime::BeforeMaterialWrite(const Ref<Material>& material, const UUID& handle) {
-        if (!m_Current) { Throw("A material can be changed only in a callback"); return false; }
+        if (!m_Current) { ThrowInScript("A material can be changed only in a callback"); return false; }
         if (m_MaterialHook) m_MaterialHook(material, handle, AssetSource(handle));
         return true;
     }
@@ -498,17 +377,15 @@ namespace Echelon {
                 instance.Timers.erase(timer);
             else   // at most once a Tick: what an interval shorter than a frame misses is dropped
                 timer->Due = std::max(timer->Due + timer->Interval, m_Elapsed);
-            asITypeInfo* type = instance.Object->GetObjectType();
-            Run(instance, type->GetMethodByDecl(("void " + method + "()").c_str()), method.c_str());
+            Run(instance, VoidMethod(*instance.Object, method), method.c_str());
         }
     }
 
     void ScriptRuntime::DeliverEvents() {
         const std::vector<Event> events = std::exchange(m_Events, {});   // what OnEvent sends waits
-        const Ref<Scene>& scene = GetScene();
         size_t calls = 0;
         for (const Event& event : events) {
-            ScriptEntity sender{ Proxy(Entity(event.Sender, CreateWeakRef(scene))) };
+            ScriptEntity sender = ToScriptEntity(Wrap(event.Sender));
             std::string name = event.Name;
             for (Instance& instance : m_Instances) {
                 if (!instance.Methods[OnEvent]) continue;
@@ -532,26 +409,26 @@ namespace Echelon {
         if (m_Destroyed.empty()) return;
         const std::vector<entt::entity> roots = std::exchange(m_Destroyed, {});   // OnDestroy's wait
         const Ref<Scene>& scene = GetScene();
-        const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = Registry();
 
         std::unordered_set<entt::entity> dying;
         for (const entt::entity root : roots)
             if (registry->valid(root) && !dying.count(root))   // once, however often it was asked
-                for (const Entity& entity : scene->GetSubtree(Entity(root, CreateWeakRef(scene))))
+                for (const Entity& entity : scene->GetSubtree(Wrap(root)))
                     dying.insert(entity);
         for (Instance& instance : m_Instances) {
             if (!instance.Started || !dying.count(instance.Owner)) continue;
-            if (!m_SwitchOffFailed) instance.Failed = false;
+            Revive(instance);
             Run(instance, OnDestroy);
         }
         for (const entt::entity root : roots)
             if (registry->valid(root))
-                scene->DestroyEntity(Entity(root, CreateWeakRef(scene)));
+                scene->DestroyEntity(Wrap(root));
         ReleaseDead();
     }
 
     void ScriptRuntime::ReleaseDead() {
-        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = Registry();
         std::erase_if(m_Instances, [&](const Instance& instance) {
             if (registry->valid(instance.Owner)) return false;
             instance.Object->Release();
@@ -612,7 +489,7 @@ namespace Echelon {
         ReleaseDead();   // the editor can delete entities too
         Instantiate(std::exchange(m_Cloned, {}));
         for (Instance& instance : m_Instances)
-            if (!m_SwitchOffFailed) instance.Failed = false;
+            Revive(instance);
         for (Instance& instance : m_Instances) {
             if (instance.Started) continue;
             instance.Started = true;   // once, even if it fails
@@ -645,7 +522,7 @@ namespace Echelon {
         if (m_Scripts) m_Scripts->GetState().Input = false;
         m_TickClones = m_TickEvents = 0;   // OnDestroy's own calls work; what they queue is dropped below
         for (Instance& instance : m_Instances) {
-            if (!m_SwitchOffFailed) instance.Failed = false;
+            Revive(instance);
             if (instance.Started) Run(instance, OnDestroy);
         }
         for (Instance& instance : m_Instances)

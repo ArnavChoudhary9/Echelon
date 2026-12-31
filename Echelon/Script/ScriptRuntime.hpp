@@ -32,6 +32,7 @@
 #include "Scene/SceneRuntime.hpp"
 #include "Script/ScriptEngine.hpp"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -141,6 +142,12 @@ namespace Echelon {
         void CancelInvoke(const std::string* method) override;
         bool BeforeMaterialWrite(const Ref<Material>& material, const UUID& handle) override;
 
+        // The running scene's.
+        Ref<EntityRegistry> Registry() const;
+        Entity Wrap(entt::entity handle) const;
+        /** @brief The ScriptSlot, or nullptr if the entity or the slot is gone. */
+        ScriptSlot* FindSlot(entt::entity owner, size_t slot) const;
+
         /** @brief Construct the script objects of @p entities' slots, in order. */
         void Instantiate(const std::vector<entt::entity>& entities);
         void Add(entt::entity owner, size_t slot);
@@ -151,10 +158,14 @@ namespace Echelon {
         static void Bind(Instance& instance, asIScriptObject* object);
         /** @brief Replace the class of @p script by its new code, or keep it if that does not work. */
         void Reload(const UUID& script);
+        /** @brief Objects for the slots that got none, now that @p script works. */
+        void RetryMissing(const UUID& script);
         void Run(Instance& instance, asIScriptFunction* method, const char* name,
                  const std::function<void(asIScriptContext&)>& arguments = {});
         void Run(Instance& instance, Callback callback,
                  const std::function<void(asIScriptContext&)>& arguments = {});
+        /** @brief An error keeps an instance off only until the next Tick, unless it is switched off. */
+        void Revive(Instance& instance) const { if (!m_SwitchOffFailed) instance.Failed = false; }
         /** @brief Save the public variables of @p owner's running scripts into its component. */
         void StoreFields(entt::entity owner);
         /** @brief After a logged error: pause, unless failed scripts are switched off instead. */
