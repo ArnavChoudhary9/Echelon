@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <chrono>
+#include <functional>
 #include <string>
 
 class asIScriptEngine;
@@ -30,6 +31,22 @@ namespace Echelon {
         entt::entity Handle{ entt::null };
     };
 
+    /**
+     * @brief The run, as scripts reach it. An implementation must not run script code or destroy
+     *        anything inside one of these calls: record the work and do it at a fixed point.
+     */
+    struct ScriptHost {
+        virtual ScriptEntity Clone(const ScriptEntity& source) = 0;
+        virtual void Destroy(const ScriptEntity& entity) = 0;
+        virtual ScriptEntity Find(const std::string& name) = 0;
+        virtual void SendEvent(const std::string& name, float value) = 0;
+        virtual void Invoke(const std::string& method, float delay, float interval) = 0;   ///< interval < 0: once
+        virtual void CancelInvoke(const std::string* method) = 0;                          ///< nullptr: all
+
+    protected:
+        ~ScriptHost() = default;
+    };
+
     /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
     struct ScriptState {
         float     DeltaTime = 0.0f;
@@ -38,6 +55,7 @@ namespace Echelon {
         bool      Input         = false; ///< keys and buttons read as up while false
         bool      CursorLocked  = false; ///< a request: see ScriptRuntime
         bool      CursorVisible = true;  ///< a request
+        ScriptHost* Host        = nullptr;
     };
 
     /**
@@ -75,8 +93,9 @@ namespace Echelon {
         /** @brief Construct with no arguments, for @p self (may be invalid). Release() the result. */
         asIScriptObject* Create(asITypeInfo* type, const Entity& self);
 
-        /** @brief Run a method of @p object taking nothing, or with @p dt one `float`. */
-        bool Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self, const float* dt = nullptr);
+        /** @brief Run a method of @p object; @p arguments sets its parameters, if it has any. */
+        bool Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self,
+                    const std::function<void(asIScriptContext&)>& arguments = {});
 
         /** @brief "file:line: message" lines of the last failed call of one of the above. */
         const std::string& GetError() const { return m_Error; }

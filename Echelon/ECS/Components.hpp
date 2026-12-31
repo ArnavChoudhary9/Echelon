@@ -140,6 +140,14 @@ namespace Echelon {
         }
     };
 
+    /**
+     * @brief When the Scene made the entity: lower is older. Not saved; loading assigns it in file order.
+     * EnTT reorders its pools on every destroy, so iteration order can't tell.
+     */
+    struct CreationOrderComponent {
+        uint64_t Index = 0;
+    };
+
     // ==================================================================
     // TransformComponent
     // ==================================================================

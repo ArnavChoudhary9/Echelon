@@ -8,6 +8,11 @@
  * at the next Tick. A script that does not compile stays off. An error in a running script is logged
  * with file and line and pauses the run after the Tick; the script is called again after Resume.
  *
+ * A Tick: instances of destroyed entities are dropped, clones made last Tick are constructed and
+ * OnStart runs; then the fixed updates; then due timers, OnUpdate, events and destroys. So nothing a
+ * script asks for runs or destroys anything inside the call. An event goes to every script with
+ * OnEvent; what OnEvent or OnDestroy sends or destroys waits for the next Tick.
+ *
  * Input: scripts read keys, buttons and mouse movement only while the host has input enabled and the
  * window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
  * (error pause too), Stop, or when input closes. After Esc or a lost window focus it is taken again
@@ -16,17 +21,27 @@
  */
 
 #include "Core/Base.hpp"
+#include "Core/UUID.hpp"
 #include "Platform/Input.hpp"
 #include "Scene/SceneRuntime.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #include <optional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Echelon {
 
-    class ENGINE_API ScriptRuntime : public SceneRuntime {
+    class ENGINE_API ScriptRuntime : public SceneRuntime, private ScriptHost {
     public:
+        // Caps, so that a script which clones, sends or invokes without end can't take the editor down.
+        static constexpr size_t kMaxClonesPerTick = 1000;    ///< entities, not calls
+        static constexpr size_t kMaxEntities      = 10000;   ///< clones stop here
+        static constexpr size_t kMaxEventsPerTick = 1000;
+        static constexpr size_t kMaxEventCalls    = 20000;   ///< events times receivers, per tick
+        static constexpr size_t kMaxTimers        = 64;      ///< per script instance
+
         ~ScriptRuntime() override { Stop(); }
 
         /** @brief The editor: while the viewport has focus. A runner: always. */
@@ -45,23 +60,65 @@ namespace Echelon {
         void PauseChanged() override;
 
     private:
-        enum Callback { OnStart, OnUpdate, OnFixedUpdate, OnDestroy, CallbackCount };
+        enum Callback { OnStart, OnUpdate, OnFixedUpdate, OnDestroy, OnEvent, CallbackCount };
+
+        struct Timer {
+            uint64_t    Id;
+            std::string Method;     // by name, so it can outlive the compiled code
+            double      Due;
+            float       Interval;   // below 0: once
+        };
 
         struct Instance {
             entt::entity       Owner{ entt::null };
+            size_t             Slot = 0;   ///< in the entity's ScriptComponent
             asIScriptObject*   Object = nullptr;
             asIScriptFunction* Methods[CallbackCount] = {};
             bool               Started = false;
             bool               Failed  = false;   ///< not called again until the next Tick
+            std::vector<Timer> Timers;
         };
 
-        void Run(Instance& instance, Callback callback, const float* dt = nullptr);
+        struct Event {
+            std::string  Name;
+            entt::entity Sender;
+            float        Value;
+        };
+
+        ScriptEntity Clone(const ScriptEntity& source) override;
+        void Destroy(const ScriptEntity& entity) override;
+        ScriptEntity Find(const std::string& name) override;
+        void SendEvent(const std::string& name, float value) override;
+        void Invoke(const std::string& method, float delay, float interval) override;
+        void CancelInvoke(const std::string* method) override;
+
+        /** @brief Construct the script objects of @p entities' slots, in order. */
+        void Instantiate(const std::vector<entt::entity>& entities);
+        void Run(Instance& instance, asIScriptFunction* method, const char* name,
+                 const std::function<void(asIScriptContext&)>& arguments = {});
+        void Run(Instance& instance, Callback callback,
+                 const std::function<void(asIScriptContext&)>& arguments = {});
+        /** @brief Save the public variables of @p owner's running scripts into its component. */
+        void StoreFields(entt::entity owner);
+        void RunTimers();
+        void DeliverEvents();
+        void DestroyPending();
+        void ReleaseDead();
         void RefreshInput();
         void ApplyCursor();
         void SetCursor(CursorMode mode);
 
         Scope<ScriptEngine>   m_Scripts;     // one per run, so no script state outlives it
-        std::vector<Instance> m_Instances;
+        std::vector<Instance> m_Instances;   // never changed while a script runs
+        std::unordered_map<UUID, asITypeInfo*> m_Classes;   // nullptr: failed, and already reported
+
+        std::vector<entt::entity> m_Cloned;      // to construct at the next Tick
+        std::vector<entt::entity> m_Destroyed;
+        std::vector<Event>        m_Events;
+        Instance* m_Current    = nullptr;        // the one whose callback is running
+        size_t    m_TickClones = 0;
+        size_t    m_TickEvents = 0;
+        uint64_t  m_NextTimer  = 0;
 
         bool       m_InputEnabled   = false;   // the host's; outlives a run
         bool       m_InputOpen      = false;

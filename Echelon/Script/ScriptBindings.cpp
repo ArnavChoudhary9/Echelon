@@ -8,6 +8,7 @@
 #include "Scene/TransformUtils.hpp"
 
 #include <angelscript.h>
+#include <scriptmath/scriptmath.h>
 #include <scriptstdstring/scriptstdstring.h>
 
 #include <cassert>
@@ -39,6 +40,25 @@ namespace Echelon {
             static V& SubAssign(V& a, const V& b) { return a -= b; }
             static V& MulAssign(V& a, float s) { return a *= s; }
         };
+
+        // Free functions, as in GLSL.
+        template<typename V>
+        void RegisterVectorMath(asIScriptEngine* engine, const std::string& name) {
+            struct Math {
+                static float Length(const V& v) { return glm::length(v); }
+                static float Distance(const V& a, const V& b) { return glm::distance(a, b); }
+                static V Normalize(const V& v) {
+                    const float length = glm::length(v);
+                    return length > 0.0f ? v / length : V(0.0f);
+                }
+            };
+            const auto function = [&](const std::string& declaration, const asSFuncPtr& pointer) {
+                Check(engine->RegisterGlobalFunction(declaration.c_str(), pointer, asCALL_CDECL));
+            };
+            function("float length(const " + name + " &in)", asFUNCTION(Math::Length));
+            function("float distance(const " + name + " &in, const " + name + " &in)", asFUNCTION(Math::Distance));
+            function(name + " normalize(const " + name + " &in)", asFUNCTION(Math::Normalize));
+        }
 
         template<typename V>
         void RegisterVector(asIScriptEngine* engine, const std::string& name) {
@@ -157,10 +177,58 @@ namespace Echelon {
         // a temporary here trips an AngelScript compiler bug when `position` goes to an `&out` parameter.
         const ScriptEntity& EntityTransform(const ScriptEntity& entity) { return entity; }
         bool EntityValid(const ScriptEntity& entity) { return FindTransform(entity) != nullptr; }
+        // By scene and handle, so a destroyed entity still equals itself and nothing newer (handles are
+        // versioned). Not by the weak pointer's owner: a scene has more than one.
+        bool EntityEquals(const ScriptEntity& other, const ScriptEntity& self) {
+            return self.Handle == other.Handle && self.Owner.lock() == other.Owner.lock();
+        }
 
         // ---- Debug, Time, Input, Cursor ----
         ScriptState& State() {
             return *static_cast<ScriptState*>(asGetActiveContext()->GetEngine()->GetUserData());
+        }
+
+        // ---- The run: clone, destroy, find, events, timers. Null outside Play. ----
+        ScriptHost* Host() {
+            ScriptHost* host = State().Host;
+            if (!host) asGetActiveContext()->SetException("Only a running game can do this");
+            return host;
+        }
+        ScriptEntity EntityClone(const ScriptEntity& entity) {
+            ScriptHost* host = Host();
+            return host ? host->Clone(entity) : ScriptEntity{};
+        }
+        void EntityDestroy(const ScriptEntity& entity) { if (ScriptHost* host = Host()) host->Destroy(entity); }
+        // Reading only, so it is quiet outside Play, as `entity` is while globals initialise.
+        ScriptEntity Find(const std::string& name) {
+            ScriptHost* host = State().Host;
+            return host ? host->Find(name) : ScriptEntity{};
+        }
+        void SendEvent(const std::string& name, float value) { if (ScriptHost* host = Host()) host->SendEvent(name, value); }
+        void Invoke(const std::string& method, float delay) { if (ScriptHost* host = Host()) host->Invoke(method, delay, -1.0f); }
+        void InvokeRepeating(const std::string& method, float delay, float interval) {
+            ScriptHost* host = Host();
+            if (!host) return;
+            if (!(interval > 0.0f)) asGetActiveContext()->SetException("A repeat interval must be above 0");
+            else host->Invoke(method, delay, interval);
+        }
+        void CancelInvoke(const std::string& method) { if (ScriptHost* host = Host()) host->CancelInvoke(&method); }
+        void CancelAllInvokes() { if (ScriptHost* host = Host()) host->CancelInvoke(nullptr); }
+
+        void RegisterRunApi(asIScriptEngine* engine) {
+            Check(engine->RegisterObjectMethod("Entity", "Entity Clone() const",
+                                               asFUNCTION(EntityClone), asCALL_CDECL_OBJLAST));
+            Check(engine->RegisterObjectMethod("Entity", "void Destroy() const",
+                                               asFUNCTION(EntityDestroy), asCALL_CDECL_OBJLAST));
+            const auto function = [&](const char* declaration, const asSFuncPtr& pointer) {
+                Check(engine->RegisterGlobalFunction(declaration, pointer, asCALL_CDECL));
+            };
+            function("Entity Find(const string &in)", asFUNCTION(Find));
+            function("void SendEvent(const string &in, float = 0)", asFUNCTION(SendEvent));
+            function("void Invoke(const string &in, float)", asFUNCTION(Invoke));
+            function("void InvokeRepeating(const string &in, float, float)", asFUNCTION(InvokeRepeating));
+            function("void CancelInvoke(const string &in)", asFUNCTION(CancelInvoke));
+            function("void CancelInvoke()", asFUNCTION(CancelAllInvokes));
         }
 
         // Straight into the Console's buffer, as source "Script", with the calling line.
@@ -254,10 +322,14 @@ namespace Echelon {
 
     void RegisterScriptBindings(asIScriptEngine* engine, ScriptState& state) {
         RegisterStdString(engine);
+        RegisterScriptMath(engine);   // all by value: nothing for the `&out` compiler bug
 
         RegisterVector<glm::vec2>(engine, "vec2");
         RegisterVector<glm::vec3>(engine, "vec3");
         RegisterVector<glm::vec4>(engine, "vec4");
+        RegisterVectorMath<glm::vec2>(engine, "vec2");
+        RegisterVectorMath<glm::vec3>(engine, "vec3");
+        RegisterVectorMath<glm::vec4>(engine, "vec4");
 
         RegisterProxy(engine, "Transform");
         RegisterTransformMember<&TransformComponent::Position>(engine, "position");
@@ -275,6 +347,10 @@ namespace Echelon {
         Check(engine->RegisterObjectMethod("Entity", "bool get_valid() const property",
                                            asFUNCTION(EntityValid), asCALL_CDECL_OBJLAST));
 
+        Check(engine->RegisterObjectMethod("Entity", "bool opEquals(const Entity &in) const",
+                                           asFUNCTION(EntityEquals), asCALL_CDECL_OBJLAST));
+
         RegisterPlayApi(engine, state);
+        RegisterRunApi(engine);
     }
 }
