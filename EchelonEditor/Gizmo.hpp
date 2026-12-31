@@ -36,6 +36,7 @@ public:
 
         m_Hot = false;
         if (!reg || !ctx.ViewValid || (ctx.IsPlaying && !ctx.IsPaused) || ctx.CameraDriven() ||
+            ImGui::GetTopMostPopupModal() ||   // ImGuizmo would take a press behind a dialog
             size.x <= 0.0f || size.y <= 0.0f || !reg->valid(e) || !reg->all_of<TransformComponent>(e))
             return Drop();
         // Paused, the view is the game's camera: its own handles would move the view under the drag.
