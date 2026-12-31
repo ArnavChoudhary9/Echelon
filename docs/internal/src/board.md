@@ -36,6 +36,9 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.0**
+- *v0.2.1:* the editor and the runner both truncate `ECHELON.log` on start, so starting one wipes the other's log
+- *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
+- *v0.2.3:* the runner shows an empty window and exits 0 when the project's renderer is missing; it should fail
 - *v0.2.1:* emptying a script logs `[Script] :0: Nothing was built in the module` with no file name (the next line names it)
 - *v0.2.2:* any asset reload, a script save included, seems to recompile the render pass graph (not confirmed)
 - *v0.2.2:* opening a script waits for `xdg-mime` on the UI thread, so a hung helper freezes the editor (`LinuxOS.cpp`; found by reading)
