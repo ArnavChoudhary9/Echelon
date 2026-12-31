@@ -465,6 +465,19 @@ TEST_CASE("scripts: presses, releases, scroll, mouse position and controllers re
     runtime.SetPaused(false);
     runtime.Tick(kFrame);
     CHECK(at.Position == glm::vec3(2, 3, 11));   // pausing released the held Space
+
+    // First held during a pause: no release for what the game never saw down.
+    input.Keys.clear();
+    runtime.Tick(kFrame);
+    runtime.SetPaused(true);
+    input.Keys = { Key::Space };
+    input.Buttons = { Mouse::ButtonLeft };
+    runtime.SetInputEnabled(false);   // the click on Resume takes the focus away
+    input.Buttons.clear();
+    runtime.SetInputEnabled(true);
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 3, 11));
 }
 
 TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc, pause and Stop release it") {
@@ -556,7 +569,6 @@ TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range
     ScriptRuntime runtime;
     runtime.SetInputEnabled(true);
     runtime.Start(Scene::Copy(f.Edit));
-    input.Queried = 0;   // closing input looks at every key once
     runtime.Tick(kFrame);
     CHECK(input.Queried == 1);   // the runtime's own look for Esc
 

@@ -90,6 +90,7 @@ namespace Echelon {
         glm::vec2 m_Mouse{ 0.0f }, m_Delta{ 0.0f };
         std::optional<glm::vec2> m_LastMouse;   // none: the next delta is zero
         bool m_MouseMoved = false;
+        bool m_Seen       = false;   // a frame ran since opening
         bool m_Open       = true;
         bool m_Reopened   = true;   // no controller presses at the next Update
     };

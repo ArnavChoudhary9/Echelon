@@ -56,11 +56,14 @@ namespace Echelon {
         if (open == m_Open) return;
         m_Open = open;
         if (open) return;
-        // m_Down has only what was pressed while open; a key held since before is let go too.
-        for (int key = Key::Space; key < kKeys; ++key)   // GLFW refuses the codes below Space
-            if (Input::IsKeyPressed(static_cast<KeyCode>(key))) m_Next.Released.set(key);
-        for (int button = 0; button < kButtons; ++button)
-            if (Input::IsMouseButtonPressed(static_cast<MouseCode>(button))) m_Next.Released.set(kKeys + button);
+        // m_Down has only what was pressed while open. A key held since before is let go too, if a
+        // frame saw it held: not one first pressed during a pause.
+        if (std::exchange(m_Seen, false)) {
+            for (int key = Key::Space; key < kKeys; ++key)   // GLFW refuses the codes below Space
+                if (Input::IsKeyPressed(static_cast<KeyCode>(key))) m_Next.Released.set(key);
+            for (int button = 0; button < kButtons; ++button)
+                if (Input::IsMouseButtonPressed(static_cast<MouseCode>(button))) m_Next.Released.set(kKeys + button);
+        }
         m_Next.Released |= m_Down;
         m_Next.Pressed.reset();
         m_Next.Scroll = glm::vec2(0.0f);
@@ -80,6 +83,7 @@ namespace Echelon {
         m_Now = std::exchange(m_Next, {});
         m_Delta = glm::vec2(0.0f);
         if (m_Open) {
+            m_Seen = true;
             const auto [x, y] = Input::GetMousePosition();
             m_Mouse = { x, y };
             if (m_LastMouse) m_Delta = m_Mouse - *m_LastMouse;

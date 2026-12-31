@@ -70,6 +70,12 @@ TEST_CASE("input: closing releases what is down, and what is still held afterwar
     state.Update();
     CHECK(state.KeyReleased(Key::W));
     CHECK(state.MouseReleased(Mouse::ButtonRight));
+
+    state.SetOpen(true);       // no frame ran: nobody saw these held
+    state.SetOpen(false);
+    state.Update();
+    CHECK_FALSE(state.KeyReleased(Key::W));
+    CHECK_FALSE(state.MouseReleased(Mouse::ButtonRight));
 }
 
 TEST_CASE("input: only gamepads get a number, the lowest free one, and unplugging releases") {
