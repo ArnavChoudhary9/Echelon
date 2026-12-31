@@ -133,17 +133,27 @@ namespace Echelon {
             entity.GetComponent<LightComponent>().Serialize(out);
         }
 
+        // ScriptComponent (an empty one is not worth a newer file version)
+        if (entity.HasComponent<ScriptComponent>() && !entity.GetComponent<ScriptComponent>().Scripts.empty()) {
+            entity.GetComponent<ScriptComponent>().Serialize(out);
+        }
+
         out << YAML::EndMap; // Entity
     }
 
     bool SceneSerializer::Serialize(const fs::path& filepath) const {
+        auto registry = m_Scene->GetEntityRegistry().lock();
+        bool scripted = false;
+        if (registry)
+            for (auto&& [entity, component] : registry->view<ScriptComponent>().each())
+                scripted |= !component.Scripts.empty();
+
         YAML::Emitter out;
         out << YAML::BeginMap;
-        out << YAML::Key << "Version"  << YAML::Value << kFileVersion;
+        out << YAML::Key << "Version"  << YAML::Value << (scripted ? kSceneFileVersion : kFileVersion);
         out << YAML::Key << "Scene"    << YAML::Value << m_Scene->GetName();
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
-        auto registry = m_Scene->GetEntityRegistry().lock();
         if (registry) {
             auto view = registry->view<IDComponent>();
             // EnTT iterates newest first: go backwards so loading restores the same order.
@@ -158,7 +168,7 @@ namespace Echelon {
         out << YAML::EndSeq;
         out << YAML::EndMap;
 
-        if (!BackupIfNewer(filepath) || !WriteFileAtomic(filepath, out.c_str())) {
+        if (!BackupIfNewer(filepath, kSceneFileVersion) || !WriteFileAtomic(filepath, out.c_str())) {
             ECHELON_LOG_ERROR("[SceneSerializer] Could not write to {}", filepath.string());
             return false;
         }
@@ -183,7 +193,7 @@ namespace Echelon {
             ECHELON_LOG_ERROR("[SceneSerializer] YAML error: {}", e.what());
             return false;
         }
-        WarnIfNewer(data, filepath);
+        WarnIfNewer(data, filepath, kSceneFileVersion);
 
         // An empty or cut-off file must not pass for an empty scene (Serialize writes `Entities: []`).
         if (!data.IsMap() || !data["Scene"] || (data["Entities"] && !data["Entities"].IsSequence())) {
@@ -271,6 +281,9 @@ namespace Echelon {
                     auto lc = LightComponent::Deserialize(entityNode["LightComponent"]);
                     entity.AddComponent<LightComponent>(lc);
                 }
+
+                if (entityNode["ScriptComponent"])
+                    entity.AddComponent<ScriptComponent>(ScriptComponent::Deserialize(entityNode["ScriptComponent"]));
             }
         }
         catch (const YAML::Exception& e) {

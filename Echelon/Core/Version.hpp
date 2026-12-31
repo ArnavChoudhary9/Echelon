@@ -11,4 +11,7 @@ namespace Echelon {
      *        build would misread or lose what a newer one saves.
      */
     inline constexpr int kFileVersion = 1;
+
+    /** @brief Written instead by a scene that has scripts, which 0.1.x would drop on saving. */
+    inline constexpr int kSceneFileVersion = 2;
 }

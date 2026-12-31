@@ -200,8 +200,12 @@ public:
 
         SyncViewportSize();
 
-        if (m_Ctx->IsPlaying) m_Runtime.Tick(deltaTime);
-        else                  UpdateEditorCamera(deltaTime);
+        if (m_Ctx->IsPlaying) {
+            m_Runtime.Tick(deltaTime);
+            if (m_Runtime.IsPaused() && !m_Ctx->IsPaused) SetPaused(true);   // a script error paused it
+        } else {
+            UpdateEditorCamera(deltaTime);
+        }
 
         RenderScene();
     }
@@ -879,7 +883,7 @@ private:
     }
 
     Ref<EditorContext> m_Ctx;
-    SceneRuntime       m_Runtime;   // runs the play copy
+    ScriptRuntime      m_Runtime;   // runs the play copy
 
     // Panels (owned via the layer stack; kept here for the View menu toggles).
     Ref<ToolbarPanel>        m_Toolbar;

@@ -14,6 +14,9 @@
 class asIScriptEngine;
 class asIScriptContext;
 class asIScriptModule;
+class asIScriptObject;
+class asIScriptFunction;
+class asITypeInfo;
 
 namespace Echelon {
     /**
@@ -27,6 +30,9 @@ namespace Echelon {
 
     /**
      * @brief Owns one AngelScript engine. Not thread safe.
+     *
+     * Scripts see the entity they run for as the global `entity`; it is invalid while globals are
+     * initialised.
      *
      * Rule for every function registered with it: never destroy an entity or remove a component
      * during the call (defer it). A script can hold `position` by reference within a statement.
@@ -48,7 +54,19 @@ namespace Echelon {
         /** @brief Run `void function(Entity, float)` of a built module. */
         bool Call(const std::string& module, const std::string& function, const Entity& entity, float dt);
 
-        /** @brief "file:line: message" lines of the last failed Build or Call. */
+        /**
+         * @brief The class of a built module that is the script: the only one that can be constructed,
+         *        or the one called @p preferred. nullptr sets the error.
+         */
+        asITypeInfo* FindScriptClass(const std::string& module, const std::string& preferred);
+
+        /** @brief Construct with no arguments, for @p self (may be invalid). Release() the result. */
+        asIScriptObject* Create(asITypeInfo* type, const Entity& self);
+
+        /** @brief Run a method of @p object taking nothing, or with @p dt one `float`. */
+        bool Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self, const float* dt = nullptr);
+
+        /** @brief "file:line: message" lines of the last failed call of one of the above. */
         const std::string& GetError() const { return m_Error; }
 
         void SetTimeLimit(std::chrono::milliseconds limit) { m_TimeLimit = limit; }
@@ -63,11 +81,13 @@ namespace Echelon {
         bool Refuses(asIScriptModule& module);
         void Discard(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
+        bool Execute(asIScriptContext* context, const Entity& self);   // of a prepared context
 
         asIScriptEngine* m_Engine = nullptr;
         std::string m_Error;
         std::chrono::milliseconds m_TimeLimit{ 100 };
         std::chrono::steady_clock::time_point m_Deadline;
         int m_Depth = 0;
+        ScriptEntity m_Self;   // the script global `entity`
     };
 }

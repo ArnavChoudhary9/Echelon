@@ -528,4 +528,68 @@ namespace Echelon {
             return c;
         }
     };
+
+    // ==================================================================
+    // ScriptComponent
+    // ==================================================================
+    /** @brief A saved value of a script's public variable, as text, so it survives without the script. */
+    struct ScriptField {
+        std::string Name;
+        std::string Type;    ///< As the script declares it ("float", "vec3", "Entity"); empty matches any.
+        std::string Value;   ///< "3", "[1, 2, 3]", an entity's ID, or a string's text.
+    };
+
+    /** @brief One script on an entity. The running object belongs to the ScriptRuntime, not to this. */
+    struct ScriptSlot {
+        UUID                     Script = UUID::Null();  ///< Authoritative asset reference.
+        std::string              Source;                 ///< Path relative to Assets; used if the handle is unknown.
+        std::vector<ScriptField> Fields;
+    };
+
+    class ScriptComponent {
+    public:
+        std::vector<ScriptSlot> Scripts;
+
+        void Serialize(YAML::Emitter& out) const {
+            out << YAML::Key << "ScriptComponent" << YAML::Value << YAML::BeginMap;
+            out << YAML::Key << "Scripts" << YAML::Value << YAML::BeginSeq;
+            for (const ScriptSlot& slot : Scripts) {
+                out << YAML::BeginMap;
+                out << YAML::Key << "ScriptHandle" << YAML::Value << slot.Script.ToString();
+                out << YAML::Key << "ScriptSource" << YAML::Value << slot.Source;
+                out << YAML::Key << "Fields" << YAML::Value << YAML::BeginSeq;
+                for (const ScriptField& field : slot.Fields) {
+                    out << YAML::Flow << YAML::BeginMap;
+                    out << YAML::Key << "Name"  << YAML::Value << field.Name;
+                    out << YAML::Key << "Type"  << YAML::Value << field.Type;
+                    out << YAML::Key << "Value" << YAML::Value << field.Value;
+                    out << YAML::EndMap;
+                }
+                out << YAML::EndSeq;
+                out << YAML::EndMap;
+            }
+            out << YAML::EndSeq;
+            out << YAML::EndMap;
+        }
+
+        static ScriptComponent Deserialize(const YAML::Node& node) {
+            ScriptComponent component;
+            for (const auto& entry : node["Scripts"]) {
+                ScriptSlot slot;
+                const std::string handle = entry["ScriptHandle"].as<std::string>("");
+                slot.Script = handle.empty() ? UUID::Null() : UUID(handle);
+                slot.Source = entry["ScriptSource"].as<std::string>("");
+                for (const auto& saved : entry["Fields"]) {
+                    YAML::Node value = saved["Value"];
+                    // A hand-written `[1, 2, 3]` is kept as that text.
+                    const bool nested = value && (value.IsSequence() || value.IsMap());
+                    if (nested) value.SetStyle(YAML::EmitterStyle::Flow);
+                    slot.Fields.push_back({ saved["Name"].as<std::string>(""), saved["Type"].as<std::string>(""),
+                                            nested ? YAML::Dump(value) : value.as<std::string>("") });
+                }
+                component.Scripts.push_back(std::move(slot));
+            }
+            return component;
+        }
+    };
 }

@@ -39,13 +39,18 @@ namespace Echelon {
     void SceneRuntime::Start(const Ref<Scene>& scene) {
         Stop();
         m_Scene = scene;
+        if (m_Scene)
+            Started();
     }
 
     void SceneRuntime::Stop() {
-        m_Scene         = nullptr;
-        m_Accumulator   = 0.0f;
-        m_Paused        = false;
-        m_StepRequested = false;
+        if (m_Scene)
+            Stopping();
+        m_Scene          = nullptr;
+        m_Accumulator    = 0.0f;
+        m_Paused         = false;
+        m_StepRequested  = false;
+        m_PauseRequested = false;
     }
 
     void SceneRuntime::SetPaused(bool paused) {
@@ -58,26 +63,35 @@ namespace Echelon {
     }
 
     void SceneRuntime::Tick(float dt) {
-        if (!m_Scene)
+        if (!m_Scene || (m_Paused && !m_StepRequested))
             return;
-        if (m_Paused) {
-            if (!m_StepRequested)
-                return;
-            m_StepRequested = false;
-            FixedUpdate();
-            Update(kFixedStep);
-            return;
+        const bool step = m_Paused;
+        m_StepRequested = false;
+
+        // Anything called here may stop, restart or pause the run.
+        const Ref<Scene> scene = m_Scene;
+        const auto going = [&] { return m_Scene == scene && (step || !m_Paused); };
+
+        BeginTick();
+        if (step) {
+            if (going()) FixedUpdate();
+            if (going()) Update(kFixedStep);
+        } else {
+            m_Accumulator += dt;
+            for (int i = 0; i < kMaxFixedSteps && m_Accumulator >= kFixedStep && going(); ++i) {
+                m_Accumulator -= kFixedStep;
+                FixedUpdate();
+            }
+            // Drop what the cap left over, or one long frame is followed by several full ones.
+            if (m_Accumulator >= kFixedStep)
+                m_Accumulator = std::fmod(m_Accumulator, kFixedStep);
+            if (going()) Update(std::min(dt, kMaxDelta));
         }
 
-        m_Accumulator += dt;
-        for (int i = 0; i < kMaxFixedSteps && m_Accumulator >= kFixedStep; ++i) {
-            m_Accumulator -= kFixedStep;
-            FixedUpdate();
+        if (m_PauseRequested && m_Scene == scene) {
+            m_PauseRequested = false;
+            SetPaused(true);
         }
-        // Drop what the cap left over, or one long frame is followed by several full ones.
-        if (m_Accumulator >= kFixedStep)
-            m_Accumulator = std::fmod(m_Accumulator, kFixedStep);
-        Update(std::min(dt, kMaxDelta));
     }
 
 } // namespace Echelon

@@ -115,6 +115,7 @@ namespace Echelon {
             if (s.all_of<MaterialComponent>(e))     d.emplace_or_replace<MaterialComponent>(nh, s.get<MaterialComponent>(e));
             if (s.all_of<CameraComponent>(e))       d.emplace_or_replace<CameraComponent>(nh,   s.get<CameraComponent>(e));
             if (s.all_of<LightComponent>(e))        d.emplace_or_replace<LightComponent>(nh,    s.get<LightComponent>(e));
+            if (s.all_of<ScriptComponent>(e))       d.emplace_or_replace<ScriptComponent>(nh,   s.get<ScriptComponent>(e));
         }
         dst->MarkSceneGraphDirty();
         return dst;

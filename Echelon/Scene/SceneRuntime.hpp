@@ -42,15 +42,23 @@ namespace Echelon {
         bool IsPaused() const { return m_Paused; }
 
     protected:
-        // What runs each frame; scripts go here (v0.2.0 step 3).
+        // What runs; see ScriptRuntime. Stopping() comes while the scene is still held.
+        virtual void Started() {}
+        virtual void Stopping() {}
+        virtual void BeginTick() {}   ///< before the fixed updates of a Tick that runs
         virtual void Update(float /*dt*/) {}
         virtual void FixedUpdate() {}
+
+        const Ref<Scene>& GetScene() const { return m_Scene; }
+        /** @brief Pause once the current Tick (or the next one) is done, not in the middle of it. */
+        void RequestPause() { m_PauseRequested = true; }
 
     private:
         Ref<Scene> m_Scene;
         float m_Accumulator   = 0.0f;
         bool  m_Paused        = false;
         bool  m_StepRequested = false;
+        bool  m_PauseRequested = false;
     };
 
 } // namespace Echelon
