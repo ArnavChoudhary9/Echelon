@@ -5,6 +5,7 @@
 #include "Asset/Script/ScriptAsset.hpp"
 #include "Core/Log.hpp"
 #include "ECS/Components.hpp"
+#include "Project/Project.hpp"
 #include "Renderer/RendererService.hpp"
 #include "Scene/Scene.hpp"
 
@@ -13,14 +14,14 @@
 namespace Echelon {
 
     template<class T>
-    static Ref<T> Resolve(UUID& handle, const std::string& source) {
+    static Ref<T> Resolve(UUID& handle, const std::string& source, bool logMissing = true) {
         auto& assets = AssetManager::Get();
         if (auto asset = assets.GetAssetAs<T>(handle))
             return asset;
 
         // Self-heal: a persisted handle the registry no longer knows (its .meta was removed, or the
         // asset was renamed) falls back to the readable source and adopts the corrected handle.
-        const UUID healed = assets.GetHandle(source);
+        const UUID healed = assets.GetHandle(source, logMissing);
         auto asset = assets.GetAssetAs<T>(healed);
         if (asset) handle = healed;
         return asset;
@@ -28,6 +29,22 @@ namespace Echelon {
 
     Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source) {
         return Resolve<ScriptAsset>(handle, source);
+    }
+
+    Ref<Mesh> ResolveMesh(UUID& handle, const std::string& source) {
+        return Resolve<Mesh>(handle, source, false);
+    }
+
+    Ref<Material> ResolveMaterial(UUID& handle, const std::string& source) {
+        return Resolve<Material>(handle, source, false);
+    }
+
+    std::string AssetSource(const UUID& handle) {
+        const fs::path file = AssetManager::Get().GetFilePath(handle);
+        const auto project = Project::GetActive();
+        if (file.empty() || !project) return {};
+        std::error_code ec;
+        return file.lexically_relative(fs::canonical(project->GetAssetsDirectory(), ec)).generic_string();
     }
 
     void ResolveSceneAssets(Scene& scene) {
