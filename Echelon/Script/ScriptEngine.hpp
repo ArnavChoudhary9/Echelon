@@ -6,6 +6,7 @@
  */
 
 #include "Core/Base.hpp"
+#include "Core/UUID.hpp"
 #include "ECS/Entity.hpp"
 
 #include <glm/glm.hpp>
@@ -22,6 +23,8 @@ class asIScriptFunction;
 class asITypeInfo;
 
 namespace Echelon {
+    class Material;
+
     /**
      * @brief What scripts hold as `Entity` and `Transform`: never a component pointer.
      * The component is looked up on every access, because EnTT moves components.
@@ -30,6 +33,10 @@ namespace Echelon {
         WeakRef<Scene> Owner;
         entt::entity Handle{ entt::null };
     };
+
+    /** @brief What scripts hold as `Mesh` and `Material`: an asset's handle, looked up on every access. */
+    struct ScriptMesh     { UUID Handle = UUID::Null(); };
+    struct ScriptMaterial { UUID Handle = UUID::Null(); };
 
     /**
      * @brief The run, as scripts reach it. An implementation must not run script code or destroy
@@ -42,6 +49,8 @@ namespace Echelon {
         virtual void SendEvent(const std::string& name, float value) = 0;
         virtual void Invoke(const std::string& method, float delay, float interval) = 0;   ///< interval < 0: once
         virtual void CancelInvoke(const std::string* method) = 0;                          ///< nullptr: all
+        /** @brief Comes before every change to a shared material. false: refused, with a script exception. */
+        virtual bool BeforeMaterialWrite(const Ref<Material>& material, const UUID& handle) = 0;
 
     protected:
         ~ScriptHost() = default;

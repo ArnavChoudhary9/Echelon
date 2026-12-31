@@ -1,6 +1,7 @@
 #include "Script/ScriptRuntime.hpp"
 
 #include "Asset/AssetManager.hpp"
+#include "Asset/Material/Material.hpp"
 #include "Asset/Script/ScriptAsset.hpp"
 #include "Core/Log.hpp"
 #include "ECS/Components.hpp"
@@ -35,13 +36,24 @@ namespace Echelon {
 
         /** @brief Errors name scripts by their path under Assets. */
         std::string ModuleName(const UUID& handle) {
-            const fs::path file = AssetManager::Get().GetFilePath(handle);
-            if (const auto project = Project::GetActive()) {
-                std::error_code ec;
-                const fs::path relative = file.lexically_relative(fs::canonical(project->GetAssetsDirectory(), ec));
-                if (!relative.empty()) return relative.generic_string();
+            const std::string source = AssetSource(handle);
+            return source.empty() ? AssetManager::Get().GetFilePath(handle).filename().generic_string() : source;
+        }
+
+        /** @brief Empty text is no asset. Else a handle, or a source; false if it is not a T of this project. */
+        template<typename T>
+        bool ApplyAsset(const std::string& text, UUID& handle) {
+            if (text.empty()) {
+                handle = UUID::Null();
+                return true;
             }
-            return file.filename().generic_string();
+            auto& assets = AssetManager::Get();
+            UUID found(text);
+            if (found.IsNull()) found = assets.GetHandle(text, false);
+            // Loads it here, not inside a callback's time limit.
+            if (!assets.GetAssetAs<T>(found)) return false;
+            handle = found;
+            return true;
         }
 
         /** @brief Set the public variable @p property from @p field; false if its type or text does not fit. */
@@ -51,6 +63,9 @@ namespace Echelon {
                 *static_cast<std::string*>(property) = field.Value;
                 return true;
             }
+            if (type == "Mesh") return ApplyAsset<Mesh>(field.Value, static_cast<ScriptMesh*>(property)->Handle);
+            if (type == "Material")
+                return ApplyAsset<Material>(field.Value, static_cast<ScriptMaterial*>(property)->Handle);
             try {
                 if (type == "Entity") {
                     const Entity target = scene.FindEntityByUUID(UUID(field.Value));
@@ -98,6 +113,11 @@ namespace Echelon {
             else if (type == "uint")   text = scalar(*static_cast<const uint32_t*>(property));
             else if (type == "float")  text = scalar(*static_cast<const float*>(property));
             else if (type == "double") text = scalar(*static_cast<const double*>(property));
+            else if (type == "Mesh" || type == "Material") {
+                const UUID& handle = type == "Mesh" ? static_cast<const ScriptMesh*>(property)->Handle
+                                                    : static_cast<const ScriptMaterial*>(property)->Handle;
+                text = handle.IsNull() ? std::string() : handle.ToString();
+            }
             else if (type == "Entity") {
                 const ScriptEntity& target = *static_cast<const ScriptEntity*>(property);
                 const bool alive = !target.Owner.expired() && registry.valid(target.Handle);
@@ -318,6 +338,12 @@ namespace Echelon {
     void ScriptRuntime::CancelInvoke(const std::string* method) {
         if (!m_Current) return;
         std::erase_if(m_Current->Timers, [&](const Timer& timer) { return !method || timer.Method == *method; });
+    }
+
+    bool ScriptRuntime::BeforeMaterialWrite(const Ref<Material>& material, const UUID& handle) {
+        if (!m_Current) { Throw("A material can be changed only in a callback"); return false; }
+        if (m_MaterialHook) m_MaterialHook(material, handle, AssetSource(handle));
+        return true;
     }
 
     // ---- The fixed points where it happens ----

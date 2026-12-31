@@ -53,6 +53,10 @@ public:
     virtual ~EditorLayer() {}
 
     virtual void OnAttach() override {
+        m_Runtime.SetMaterialWriteHook([this](const Ref<Material>& material, const UUID& handle,
+                                              const std::string& source) {
+            m_Ctx->Materials.BeforeScriptWrite(material, handle, source);
+        });
         m_Ctx = CreateRef<EditorContext>();
 
         auto& window = Application::Get().GetWindow();

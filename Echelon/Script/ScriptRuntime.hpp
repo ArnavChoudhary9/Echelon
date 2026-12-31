@@ -44,6 +44,13 @@ namespace Echelon {
 
         ~ScriptRuntime() override { Stop(); }
 
+        using MaterialWriteHook = std::function<void(const Ref<Material>&, const UUID& handle, const std::string& source)>;
+        /**
+         * @brief Called before a script changes a material, which every user of it shares. The editor
+         *        keeps what the material was, to take it back at Stop and to save that. None: no-op.
+         */
+        void SetMaterialWriteHook(MaterialWriteHook hook) { m_MaterialHook = std::move(hook); }
+
         /** @brief The editor: while the viewport has focus. A runner: always. */
         void SetInputEnabled(bool enabled) { m_InputEnabled = enabled; RefreshInput(); }
         /** @brief Take the cursor back: the host saw a click in the game's picture. */
@@ -91,6 +98,7 @@ namespace Echelon {
         void SendEvent(const std::string& name, float value) override;
         void Invoke(const std::string& method, float delay, float interval) override;
         void CancelInvoke(const std::string* method) override;
+        bool BeforeMaterialWrite(const Ref<Material>& material, const UUID& handle) override;
 
         /** @brief Construct the script objects of @p entities' slots, in order. */
         void Instantiate(const std::vector<entt::entity>& entities);
@@ -108,6 +116,7 @@ namespace Echelon {
         void ApplyCursor();
         void SetCursor(CursorMode mode);
 
+        MaterialWriteHook     m_MaterialHook;   // the host's; outlives a run
         Scope<ScriptEngine>   m_Scripts;     // one per run, so no script state outlives it
         std::vector<Instance> m_Instances;   // never changed while a script runs
         std::unordered_map<UUID, asITypeInfo*> m_Classes;   // nullptr: failed, and already reported
