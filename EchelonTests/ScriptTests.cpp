@@ -198,6 +198,17 @@ TEST_CASE("script: nothing lets a script keep a reference") {
         "vec3@ g; void run(Entity, float) {}",
         "void f(vec3& v) {} void run(Entity e, float) { f(e.transform.position); }",
         "void f(vec3 &inout v) {} void run(Entity e, float) { f(e.transform.position); }",
+        // A script function returning a reference, in every place one can be declared.
+        "Transform& f(Entity e) { return e.transform; } void run(Entity, float) {}",
+        "vec3& f(Entity e) { return e.transform.position; } void run(Entity, float) {}",
+        "vec3& f(Transform t) { return t.position; } void run(Entity, float) {}",
+        "Transform g; vec3& f() { return g.position; } void run(Entity, float) {}",
+        "vec3& f(vec3 v) { return v.opAddAssign(vec3()); } void run(Entity, float) {}",
+        "vec3 g; vec3& f() { return g; } void run(Entity, float) {}",
+        "class C { vec3 v; vec3& f() { return v; } } void run(Entity, float) {}",
+        "class C { vec3 v; vec3& p { get { return v; } } } void run(Entity, float) {}",
+        "interface I { vec3& f(); } void run(Entity, float) {}",
+        "vec3 g; funcdef vec3& F(); void run(Entity, float) { F@ x = function() { return g; }; }",
     };
     for (const char* code : attempts) {
         CAPTURE(std::string(code));
@@ -221,11 +232,6 @@ TEST_CASE("script: no reference outlives a destroy in the same statement") {
         "outf(e.transform.position.x);",
         "outv(e.transform.position);",
         "held.position.x += kill();",
-        "f().x += kill();",
-        "f() = killVec();",
-        "of(e).x += kill();",
-        "f().opMulAssign(kill());",
-        "(kill() > 0 ? f() : f()).x = 5;",
     };
     for (const char* statement : statements) {
         CAPTURE(statement);
@@ -240,8 +246,6 @@ TEST_CASE("script: no reference outlives a destroy in the same statement") {
 
         const std::string code = std::string(R"(
             Transform held;
-            vec3& f() { return held.position; }
-            vec3& of(Entity e) { return e.transform.position; }
             void take(const vec3 &in v, float k) {}
             void outv(vec3 &out v) { kill(); v = vec3(1, 1, 1); }
             void outf(float &out v) { kill(); v = 1; }
@@ -277,4 +281,26 @@ TEST_CASE("script: adding entities does not move a component") {
     const glm::vec3* position = &Position(first);
     for (int i = 0; i < 5000; ++i) scene.AddEntity("more");
     CHECK(&Position(first) == position);
+}
+
+TEST_CASE("script: entity.transform stays good while its holder is dropped") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    const std::string common = R"(
+        class H { Entity e; }
+        H@ h;
+        float drop() { @h = null; return 1; }
+        void take(const Transform &in t) { @h = null; t.position.x += 1; }
+        Entity get(Entity e) { return e; }
+        void make(Entity e) { @h = H(); h.e = e; }
+    )";
+    CHECK(Run(scripts, common + R"(void run(Entity e, float) {
+            make(e); take(h.e.transform);
+            take(get(e).transform);
+        })", e) == "");
+    CHECK(Position(e).x == 2);
+    CHECK(Contains(Run(scripts, common + "void run(Entity e, float) { make(e); h.e.transform.position.y = drop(); }", e),
+                   "Null pointer access"));
 }

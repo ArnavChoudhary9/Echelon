@@ -13,6 +13,7 @@
 
 class asIScriptEngine;
 class asIScriptContext;
+class asIScriptModule;
 
 namespace Echelon {
     /**
@@ -37,7 +38,10 @@ namespace Echelon {
         ScriptEngine(const ScriptEngine&) = delete;
         ScriptEngine& operator=(const ScriptEngine&) = delete;
 
-        /** @brief Compile `code` as module `name`, replacing it. `name` is the file in errors. */
+        /**
+         * @brief Compile `code` as module `name`, replacing it. `name` is the file in errors.
+         * A script function or funcdef returning a reference is refused.
+         */
         bool Build(const std::string& name, const std::string& code);
 
         /** @brief Run `void function(Entity, float)` of a built module. */
@@ -54,6 +58,7 @@ namespace Echelon {
         // initialisers, destructors) included, so the limits cover all of them.
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
+        bool RefusesReferenceReturns(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
 
         asIScriptEngine* m_Engine = nullptr;

@@ -30,6 +30,8 @@ namespace Echelon {
         m_Engine->SetEngineProperty(asEP_MAX_STACK_SIZE, kMaxStackBytes);
         m_Engine->SetEngineProperty(asEP_MAX_CALL_STACK_SIZE, kMaxCallDepth);
         m_Engine->SetContextCallbacks(RequestContext, ReturnContext, this);
+        // No script code may run before Build has checked what was compiled.
+        m_Engine->SetEngineProperty(asEP_INIT_GLOBAL_VARS_AFTER_BUILD, false);
         RegisterScriptBindings(m_Engine);
     }
 
@@ -66,9 +68,43 @@ namespace Echelon {
         m_Error.clear();
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);
         module->AddScriptSection(name.c_str(), code.c_str(), code.size());
-        if (module->Build() >= 0) return true;
+        if (module->Build() >= 0 && !RefusesReferenceReturns(*module) && module->ResetGlobalVars() >= 0)
+            return true;
         module->Discard();
         return false;
+    }
+
+    // AngelScript lets `Transform& f(Entity e) { return e.transform; }` compile: a reference into a
+    // parameter that is freed on return. Rather than find every such form, allow no reference returns.
+    bool ScriptEngine::RefusesReferenceReturns(asIScriptModule& module) {
+        const auto check = [this](asIScriptFunction* function) {
+            asDWORD flags = 0;
+            function->GetReturnTypeId(&flags);
+            if (!(flags & asTM_INOUTREF)) return false;
+            const char* section = nullptr;
+            int line = 0;
+            function->GetDeclaredAt(&section, &line, nullptr);
+            if (!m_Error.empty()) m_Error += '\n';
+            m_Error += Line(section, line, (std::string("Scripts can't return a reference: ")
+                                           + function->GetDeclaration()).c_str());
+            return true;
+        };
+
+        bool refused = false;
+        for (asUINT i = 0; i < module.GetFunctionCount(); ++i)
+            refused |= check(module.GetFunctionByIndex(i));
+        for (asUINT i = 0; i < module.GetObjectTypeCount(); ++i) {
+            asITypeInfo* type = module.GetObjectTypeByIndex(i);
+            for (asUINT m = 0; m < type->GetMethodCount(); ++m)
+                refused |= check(type->GetMethodByIndex(m, false));
+        }
+        // A lambda is in neither list, but needs a funcdef. All of them are the engine's.
+        for (asUINT i = 0; i < m_Engine->GetFuncdefCount(); ++i) {
+            asITypeInfo* funcdef = m_Engine->GetFuncdefByIndex(i);
+            if (funcdef->GetModule() == &module)
+                refused |= check(funcdef->GetFuncdefSignature());
+        }
+        return refused;
     }
 
     bool ScriptEngine::Call(const std::string& module, const std::string& function, const Entity& entity, float dt) {
