@@ -105,8 +105,6 @@ TEST_CASE("script: the time limit stops a runaway") {
         "void run(Entity, float) {\n  while (true) { try { while (true) {} } catch {} }\n}",
         // Global initialiser, run by Build.
         "int spin() { while (true) {} return 0; }\nint g = spin();\nvoid run(Entity, float) {}",
-        // Destructor, run by AngelScript on a context of its own or nested in ours.
-        "class A { ~A() { while (true) {} } }\nvoid run(Entity, float) {\n  A a;\n}",
     };
     for (const std::string& code : cases) {
         CAPTURE(code);
@@ -128,11 +126,6 @@ TEST_CASE("script: the stack limit stops runaway recursion") {
     const std::string error = Run(scripts, "void f() {\n  f();\n}\nvoid run(Entity, float) { f(); }", e);
     CHECK(Contains(error, "test.as:"));
     CHECK(Contains(error, "Stack overflow"));
-
-    // Destructors that make objects recurse natively; this must neither crash nor hang.
-    scripts.SetTimeLimit(std::chrono::milliseconds(20));
-    Run(scripts, "class A { ~A() { A a; } }\nvoid run(Entity, float) { A a; }", e);
-    CHECK(Run(scripts, "void run(Entity, float) {}", e) == "");
 }
 
 TEST_CASE("script: a stored Transform of a destroyed entity is an error") {
@@ -303,4 +296,22 @@ TEST_CASE("script: entity.transform stays good while its holder is dropped") {
     CHECK(Position(e).x == 2);
     CHECK(Contains(Run(scripts, common + "void run(Entity e, float) { make(e); h.e.transform.position.y = drop(); }", e),
                    "Null pointer access"));
+}
+
+TEST_CASE("script: destructors are refused") {
+    ScriptEngine scripts;
+    Scene scene;
+    Entity e = scene.AddEntity("e");
+
+    // Ran, this frees `g`'s object twice.
+    CHECK(Contains(Run(scripts, "class A {\n  ~A() { @g = null; }\n}\nA@ g;\nvoid run(Entity, float) { @g = A(); @g = null; }", e),
+                   "test.as:2: Scripts can't declare a destructor: ~A"));
+    CHECK(Contains(Run(scripts, "class B {}\nclass A : B { ~A() {} }\nvoid run(Entity, float) {}", e), "destructor"));
+
+    // Refused before a single object exists, so no number of them can stall a rebuild.
+    scripts.SetTimeLimit(std::chrono::seconds(10));
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(Contains(Run(scripts, "class A { ~A() { while (true) {} } }\nA a; A b; A c; A d;\nvoid run(Entity, float) {}", e),
+                   "destructor"));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }

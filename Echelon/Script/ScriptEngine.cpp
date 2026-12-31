@@ -9,8 +9,6 @@ namespace Echelon {
     namespace {
         constexpr asPWORD kMaxStackBytes = 1024 * 1024;
         constexpr asPWORD kMaxCallDepth = 256;
-        // A destructor that makes another object nests on the native stack, without end.
-        constexpr int kMaxNestedContexts = 8;
 
         std::string Line(const char* section, int line, const char* message) {
             return std::string(section ? section : "?") + ":" + std::to_string(line) + ": " + message;
@@ -41,7 +39,6 @@ namespace Echelon {
 
     asIScriptContext* ScriptEngine::RequestContext(asIScriptEngine* engine, void* self) {
         ScriptEngine& scripts = *static_cast<ScriptEngine*>(self);
-        if (scripts.m_Depth >= kMaxNestedContexts) return nullptr;
         asIScriptContext* context = engine->CreateContext();
         context->SetLineCallback(asFUNCTION(OnLine), &scripts, asCALL_CDECL);
         // Nested runs share the outer one's time.
@@ -51,7 +48,7 @@ namespace Echelon {
     }
 
     void ScriptEngine::ReturnContext(asIScriptEngine*, asIScriptContext* context, void* self) {
-        context->Release();   // may run destructors, so the depth drops after it
+        context->Release();
         --static_cast<ScriptEngine*>(self)->m_Depth;
     }
 
@@ -68,15 +65,16 @@ namespace Echelon {
         m_Error.clear();
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);
         module->AddScriptSection(name.c_str(), code.c_str(), code.size());
-        if (module->Build() >= 0 && !RefusesReferenceReturns(*module) && module->ResetGlobalVars() >= 0)
+        if (module->Build() >= 0 && !Refuses(*module) && module->ResetGlobalVars() >= 0)
             return true;
         module->Discard();
         return false;
     }
 
-    // AngelScript lets `Transform& f(Entity e) { return e.transform; }` compile: a reference into a
-    // parameter that is freed on return. Rather than find every such form, allow no reference returns.
-    bool ScriptEngine::RefusesReferenceReturns(asIScriptModule& module) {
+    // Two things AngelScript compiles that can use freed memory, so neither is allowed:
+    //  - a returned reference: `Transform& f(Entity e) { return e.transform; }` points into a freed parameter;
+    //  - a destructor: one that clears the last handle to its own object frees it twice.
+    bool ScriptEngine::Refuses(asIScriptModule& module) {
         const auto check = [this](asIScriptFunction* function) {
             asDWORD flags = 0;
             function->GetReturnTypeId(&flags);
@@ -97,6 +95,19 @@ namespace Echelon {
             asITypeInfo* type = module.GetObjectTypeByIndex(i);
             for (asUINT m = 0; m < type->GetMethodCount(); ++m)
                 refused |= check(type->GetMethodByIndex(m, false));
+            // Listed only when the class declares `~`.
+            for (asUINT b = 0; b < type->GetBehaviourCount(); ++b) {
+                asEBehaviours behaviour;
+                asIScriptFunction* function = type->GetBehaviourByIndex(b, &behaviour);
+                if (behaviour != asBEHAVE_DESTRUCT) continue;
+                const char* section = nullptr;
+                int line = 0;
+                function->GetDeclaredAt(&section, &line, nullptr);
+                if (!m_Error.empty()) m_Error += '\n';
+                m_Error += Line(section, line, (std::string("Scripts can't declare a destructor: ~")
+                                               + type->GetName()).c_str());
+                refused = true;
+            }
         }
         // A lambda is in neither list, but needs a funcdef. All of them are the engine's.
         for (asUINT i = 0; i < m_Engine->GetFuncdefCount(); ++i) {
@@ -129,7 +140,6 @@ namespace Echelon {
             m_Error = Line(section, line, context->GetExceptionString());
         }
         m_Engine->ReturnContext(context);
-        // m_Error is also set when a nested run (a destructor) was stopped.
-        return result == asEXECUTION_FINISHED && m_Error.empty();
+        return result == asEXECUTION_FINISHED;
     }
 }

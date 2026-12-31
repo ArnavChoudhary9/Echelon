@@ -40,7 +40,7 @@ namespace Echelon {
 
         /**
          * @brief Compile `code` as module `name`, replacing it. `name` is the file in errors.
-         * A script function or funcdef returning a reference is refused.
+         * Destructors, and functions or funcdefs returning a reference, are refused.
          */
         bool Build(const std::string& name, const std::string& code);
 
@@ -55,10 +55,10 @@ namespace Echelon {
 
     private:
         // AngelScript takes a context from these for every run, its own ones (global
-        // initialisers, destructors) included, so the limits cover all of them.
+        // initialisers) included, so the limits cover all of them.
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
-        bool RefusesReferenceReturns(asIScriptModule& module);
+        bool Refuses(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
 
         asIScriptEngine* m_Engine = nullptr;
