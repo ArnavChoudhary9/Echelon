@@ -512,3 +512,12 @@ TEST_CASE("script: reference parameters are refused") {
         class D { E e; string s; }
         void run(Entity, float) { D a; D b = a; b = a; C c; C d(c); c.f(E(), null, 1); })", {}) == "");
 }
+
+TEST_CASE("script: a name starting with _ begins a statement like any other") {
+    ScriptEngine scripts;
+    std::string code = "class _T {}\n";
+    for (int i = 0; i < 400; ++i) code += "void f" + std::to_string(i) + "() { if (true) {} }\n_T@ g" + std::to_string(i) + "() { return null; }\n";
+    code += "void run(Entity, float) { _T@ t; int _x = 0;\n";
+    for (int i = 0; i < 400; ++i) code += "if (_x == 0) {} _x = 1;\nif (_x == 1) {} _T@ u" + std::to_string(i) + ";\n";
+    CHECK(Run(scripts, code + "}", {}) == "");
+}

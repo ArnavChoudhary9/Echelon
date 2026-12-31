@@ -149,7 +149,7 @@ namespace Echelon {
                 depth -= levels.back().Chain;
                 levels.back().Chain = 0;
             };
-            const bool word = std::isalpha(static_cast<unsigned char>(token[0]));
+            const bool word = std::isalpha(static_cast<unsigned char>(token[0])) || token[0] == '_';
             const bool wordOperator = token == "and" || token == "or" || token == "xor" || token == "is";
             // A `}` ends a statement unless the expression goes on with an operator.
             if (closedBrace && ((word && !wordOperator) || token == "{" || token == "}")) endChain();
