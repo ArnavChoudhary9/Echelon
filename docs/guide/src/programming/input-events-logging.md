@@ -67,7 +67,8 @@ ECHELON_LOG_FATAL("Unrecoverable");
 ```
 
 Messages use `{}` placeholders (fmt style). They go to the terminal, to
-`ECHELON-<program>.log` (`ECHELON-EchelonEditor.log` for the editor), and to the editor's [Console](../editor/console.md), where the
+`ECHELON-<program>.log` (`ECHELON-EchelonEditor.log` for the editor),
+and to the editor's [Console](../editor/console.md), where the
 tooltip shows the file and line of the call. In **Dist** builds every logging macro compiles to nothing.
 
 ## Profiling
