@@ -93,7 +93,7 @@ namespace Echelon {
         // ---- Initialise ImGui ----
         // After the GPU device so the GL context + glad loader exist. Overlays drive
         // their UI through OnImGUI* hooks each frame (see Run()).
-        if (m_Window)
+        if (m_Window && config.UseImGui)
         {
             m_ImGui = CreateScope<ImGuiManager>();
             m_ImGui->Init(*m_Window);
@@ -243,8 +243,23 @@ namespace Echelon {
         if (requested)
             projectPath = m_Config.Args.GetArg(1);
 
-        m_Project = !requested && m_Config.OpenDefaultProject ? m_Config.OpenDefaultProject()
-                                                              : Project::LoadOrCreate(projectPath);
+        // ~Application won't run after a throw from the constructor, so release what it would have.
+        const auto fail = [this](const std::string& problem) {
+            Project::SetActive(nullptr);
+            m_Project = nullptr;
+            AssetManager::Get().Shutdown();
+            s_Instance = nullptr;
+            throw std::runtime_error(problem + " Nothing was changed.");
+        };
+        if (m_Config.ReadOnlyProject) {
+            // Held until exit: no asset gets a .meta written.
+            m_NoMetaWrites = std::make_shared<AssetManager::LookOnly>();
+            if (requested) m_Project = Project::Open(projectPath, true);
+            if (!m_Project) fail("Could not open a project at '" + (requested ? projectPath.string() : "") + "'.");
+        } else {
+            m_Project = !requested && m_Config.OpenDefaultProject ? m_Config.OpenDefaultProject()
+                                                                  : Project::LoadOrCreate(projectPath);
+        }
 
         // The one place that picks this run's renderer: before the start scene, whose shaders
         // and templates are looked up in that renderer's folder.
@@ -258,8 +273,15 @@ namespace Echelon {
         }
         m_Logger.Info("Project '{}' opened.", m_Project->GetConfig().Name);
 
+        if (m_Config.ReadOnlyProject) {
+            if (!m_Project->OpenExistingStartScene()) {
+                const std::string start = m_Project->GetConfig().StartScene.string();
+                fail("Could not open the start scene '" + (start.empty() ? "Default.ehscene" : start) + "' of " +
+                     m_Project->GetRootDirectory().string() + ": it is missing, broken or outside the project.");
+            }
+        }
         // Create() already adopts a fresh scene.
-        if (!m_Project->GetCurrentScene())
+        else if (!m_Project->GetCurrentScene())
             m_Project->OpenStartScene();
     }
 }

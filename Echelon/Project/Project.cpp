@@ -196,7 +196,7 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Load
     // ------------------------------------------------------------------
-    Ref<Project> Project::Load(const fs::path& projectFilePath) {
+    Ref<Project> Project::Load(const fs::path& projectFilePath, bool readOnly) {
         std::error_code ec;
         if (!fs::exists(projectFilePath, ec)) {
             ECHELON_LOG_ERROR("[Project] File not found: {}", projectFilePath.string());
@@ -231,14 +231,14 @@ namespace Echelon {
         // The start scene is also where the first save goes, so a downloaded project
         // must not be able to aim it at another file of the user.
         fs::path& startScene = project->m_Config.StartScene;
-        if (!startScene.empty() && !project->IsScenePathAllowed(project->ResolveScenePath(startScene))) {
+        if (!readOnly && !startScene.empty() && !project->IsScenePathAllowed(project->ResolveScenePath(startScene))) {
             ECHELON_LOG_ERROR("[Project] Ignoring start scene '{}': it is not a scene inside the project folder {}",
                               startScene.string(), project->m_Config.RootDirectory.string());
             startScene.clear();
         }
 
         // Ensure directories exist even when loading (defensive)
-        project->EnsureDirectories();
+        if (!readOnly) project->EnsureDirectories();
 
         s_ActiveProject = project;
 
@@ -251,15 +251,16 @@ namespace Echelon {
     // ------------------------------------------------------------------
     // Load or create
     // ------------------------------------------------------------------
-    Ref<Project> Project::Open(const fs::path& requestedPath) {
+    Ref<Project> Project::Open(const fs::path& requestedPath, bool readOnly) {
         const fs::path path = CleanProjectPath(requestedPath);
         const fs::path dir  = ProjectFolder(path);
+        if (readOnly && path != dir) return Load(path, true);
 
         // If the file the user pointed at is missing or broken, a readable project beside it
         // is opened: creating a new one there would replace it.
         for (const fs::path& file : ProjectFiles(path, dir)) {
             ECHELON_LOG_INFO("[Project] Loading {}", file.string());
-            if (auto project = Load(file)) {
+            if (auto project = Load(file, readOnly)) {
                 if (path != dir && file != path)
                     ECHELON_LOG_ERROR("[Project] Could not open {}; opened {} instead", path.string(), file.string());
                 return project;
@@ -466,6 +467,12 @@ namespace Echelon {
         m_CurrentScenePath = path;
         m_SceneOnDisk = backedUp;
         return m_CurrentScene;
+    }
+
+    Ref<Scene> Project::OpenExistingStartScene() {
+        const fs::path path = ResolveScenePath(m_Config.StartScene.empty() ? fs::path("Default.ehscene")
+                                                                          : m_Config.StartScene);
+        return IsScenePathAllowed(path) ? OpenScene(path) : nullptr;
     }
 
     bool Project::SaveScene() {
