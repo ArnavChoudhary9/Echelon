@@ -10,13 +10,16 @@ It's a tab beside the Content Browser. If you closed it, reopen it with
 
 Each entry is one line: an icon for its level, the source, the message and, at
 the far right, the time it was logged. Warnings and errors have a coloured icon
-and message. A message with several lines shows only its first line, ending in
-`...`, and so does a line too long for the panel.
+and message. A message with several lines shows only its first line that is not
+empty, ending in `...`; a line too long for the panel ends in `...` too. A
+narrow panel leaves out the time and the count.
 
 **Click** an entry to see all of it in a details area below the list: the full
 message and the `file:line` in the code that logged it (when known). The text
 there can be selected and copied (`Ctrl+C`). Click the entry again, or
 **Close**, to put the details away. Hovering a line shows the same in a tooltip.
+If the details would cover the entry you clicked, the list scrolls to keep it in
+view, which pauses auto-scroll.
 
 The **source** is the part of the program the line came from:
 

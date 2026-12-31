@@ -384,8 +384,9 @@ private:
         // From the right: the time, then the count. A narrow panel drops them rather than overprint.
         const float messageX = pos.x + columns.Message;
         float end = right - style.FramePadding.x;
+        const float keep = messageX + line * 6.0f;   // the least the message is given
         if (const std::string time = TimeText(e);
-            m_Timestamps && end - ImGui::CalcTextSize(time.c_str()).x > messageX) {
+            m_Timestamps && end - ImGui::CalcTextSize(time.c_str()).x > keep) {
             end -= ImGui::CalcTextSize(time.c_str()).x;
             draw->AddText(ImVec2(end, textY), quiet, time.c_str());
             end -= style.ItemSpacing.x * 2.0f;
@@ -393,7 +394,7 @@ private:
         const std::string badge = "\xC3\x97" + std::to_string(row.Count);   // U+00D7 multiplication sign
         const float pad = style.FramePadding.x;
         const float badgeWidth = ImGui::CalcTextSize(badge.c_str()).x + pad * 2.0f;
-        if (row.Count > 1 && end - badgeWidth > messageX) {
+        if (row.Count > 1 && end - badgeWidth > keep) {
             end -= badgeWidth;
             draw->AddRectFilled(ImVec2(end, textY), ImVec2(end + badgeWidth, textY + line),
                                 ImGui::GetColorU32(ImGuiCol_FrameBgActive, 1.0f), 4.0f);
