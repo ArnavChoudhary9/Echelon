@@ -16,7 +16,7 @@
   <url type="homepage">https://github.com/ArnavChoudhary9/Echelon</url>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.2.0" date="2026-12-31">
+    <release version="0.2.0" date="2027-01-01">
       <description>
         <p>Play runs the game: AngelScript components with Inspector fields and hot reload, a runner without the editor, and a small playable sample.</p>
       </description>

@@ -13,8 +13,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| RUN-1 | P1 | M | **v0.2.0 Play runtime:** update loop, fixed step, what Pause and Step do; a runner without the editor ([plan](plans/v0.2.0.md)) | — | `EditorLayer.hpp`, `Scene/`, `ECS/` |
-| RUN-2 | P1 | L | **v0.2.0 AngelScript:** script components, API, Inspector fields, hot reload ([plan](plans/v0.2.0.md)) | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
 | CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
 | GIZMO-1 | P1 | M | **v0.2.1 Transform gizmos:** move, rotate and scale in the viewport | — | viewport, `EditorLayer.hpp` |
@@ -164,11 +162,12 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## 🚧 In Progress
 
-- **RUN-1** (v0.2.0): ready for user testing on `pre-dev`, not released: play runtime (`Scene/SceneRuntime`) and `EchelonRunner`
-- **RUN-2** (v0.2.0): ready for user testing on `pre-dev`, not released: AngelScript components, API, Inspector fields, hot reload, demo and guide ([release notes draft](plans/v0.2.0.md#release-notes-draft))
+- *(none)*
 
 ## ✅ Done
 
+- **2027-01-01 v0.2.0 released** (runtime and scripting): RUN-1 play runtime and `EchelonRunner`; RUN-2 AngelScript
+  components, Inspector fields, hot reload, sample and guide ([plan](plans/v0.2.0.md))
 - **2026-12-30 v0.1.1 released** (hardening):
   - REL-1 to REL-17, MAT-1, SEC-1, CI-1
   - AppImage for Linux; CI builds it and runs the tests on every push
