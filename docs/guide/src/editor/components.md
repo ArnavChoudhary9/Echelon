@@ -8,7 +8,8 @@
 | Rotation | Euler angles in **degrees**: X = pitch, Y = yaw, Z = roll |
 | Scale    | Size multiplier per axis |
 
-Cameras and lights look down their local **−Z** axis. Rotate X negative to
+Cameras and lights look down their local **−Z** axis
+(in the viewport, [their icons and shapes](navigation.md#lights-and-cameras) show where). Rotate X negative to
 point them downward.
 
 ## Mesh

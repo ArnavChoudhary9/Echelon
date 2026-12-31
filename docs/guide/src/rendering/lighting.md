@@ -13,7 +13,8 @@ type:
 
 Lights shine along their local **−Z** axis. A Rotation of `-90, 0, 0` points
 straight down. Lights inherit their parent's transform, so you can parent a
-spot light to a moving object.
+spot light to a moving object. A light's own **Z** rotation and scale do
+not affect where it shines.
 
 Field details are in the [Components Reference](../editor/components.md#light).
 

@@ -126,6 +126,11 @@ public:
         for (size_t i = 0; i < kFileKinds.size(); ++i)
             m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
 
+        // ---- Viewport icons ----
+        const char* const viewportIcons[] = { "viewport_sun", "viewport_point", "viewport_spot", "viewport_camera" };
+        for (size_t i = 0; i < m_Ctx->ViewportIcons.size(); ++i)
+            m_Ctx->ViewportIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + viewportIcons[i] + ".png").c_str());
+
         // ---- Console icons ----
         const char* const logIcons[] = { "log_debug", "log_info", "log_warn", "log_error" };
         for (size_t i = 0; i < m_Ctx->LogIcons.size(); ++i)

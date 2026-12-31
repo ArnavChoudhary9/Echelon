@@ -138,6 +138,11 @@ public:
             save = true;
         }
         if (button("...", false, "Snap steps")) ImGui::OpenPopup("SnapSteps");
+        ImGui::SameLine(0.0f, 8.0f);
+        if (button("Icons", s.Icons, "Show light and camera icons and shapes")) {
+            s.Icons = !s.Icons;
+            save = true;
+        }
         ImGui::NewLine();
         ImGui::EndGroup();
         const bool hovered = ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(),
