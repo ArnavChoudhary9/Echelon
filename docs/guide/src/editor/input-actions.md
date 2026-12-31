@@ -29,7 +29,8 @@ Open it with **View > Input**, or double-click `Assets/Input.ehinput` in the Con
 
 - **+ Action** adds an action; its row has the name, the type and **Delete Action**.
 - **+ Binding** adds a binding. Click the input on a binding to change it; **x** removes it.
-- The other columns are the [binding settings](#binding-settings).
+- The other columns are the [binding settings](#binding-settings). The panel sets `Sensitivity` to
+  0.002 when a binding becomes mouse movement and back to 1 when it stops being it.
 
 To bind, press a key or a controller button, or push a stick or trigger. For a mouse button, click
 outside the box. Mouse movement, the wheel, `Escape` and whatever else you cannot press there are in

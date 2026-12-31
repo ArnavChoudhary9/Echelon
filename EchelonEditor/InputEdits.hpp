@@ -66,6 +66,9 @@ inline void FitBinding(Echelon::InputBinding& binding, Echelon::ActionType type)
 inline void Bind(Echelon::InputBinding& binding, const Echelon::InputAction& action, const Echelon::InputSource& source,
                  Echelon::InputDirection pushed = Echelon::InputDirection::None) {
     using D = Echelon::InputDirection;
+    // A mouse's pixels per second are some 500 times a stick's: a sensitivity does not fit both.
+    const bool mouse = source.Type == Echelon::InputSource::MouseMove;
+    if (mouse != (binding.Input.Type == Echelon::InputSource::MouseMove)) binding.Sensitivity = mouse ? 0.002f : 1.0f;
     binding.Input = source;
     if (action.Type == Echelon::ActionType::Button) {
         binding.As     = pushed;

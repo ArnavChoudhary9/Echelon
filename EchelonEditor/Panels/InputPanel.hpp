@@ -302,7 +302,7 @@ private:
         ImGui::TableNextColumn();
         if (button) direction();
         else number("##sensitivity", binding.Sensitivity, -1e6f, 1e6f,
-                    std::max(std::abs(binding.Sensitivity) * 0.01f, 0.001f));
+                    std::max(std::abs(binding.Sensitivity) * 0.01f, 0.00001f));
 
         ImGui::TableNextColumn();
         if (!button || !Directions(action.Type, binding.Input).empty())

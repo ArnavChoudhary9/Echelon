@@ -61,6 +61,18 @@ TEST_CASE("InputEdits: keys bound to a 2D axis take the ways in turn, and a rebi
     CHECK(move.Bindings[2].As == InputDirection::Left);
 }
 
+TEST_CASE("InputEdits: the sensitivity starts over between mouse movement and anything else") {
+    const InputAction look{ "Look", ActionType::Axis2, {} };
+    InputBinding binding;
+    Bind(binding, look, Source("Mouse"));
+    CHECK(binding.Sensitivity == 0.002f);
+    Bind(binding, look, Source("GamepadRightStick"));
+    CHECK(binding.Sensitivity == 1.0f);
+    binding.Sensitivity = 3.0f;
+    Bind(binding, look, Source("W"));
+    CHECK(binding.Sensitivity == 3.0f);
+}
+
 TEST_CASE("InputEdits: a controller's buttons, sticks and triggers are captured, what is held is not") {
     FakeInput fake;
     InputState pads;
