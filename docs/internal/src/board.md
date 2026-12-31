@@ -33,6 +33,9 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ## 🐞 Bugs, security and polish
 
+**Found during v0.2.1**
+- *v0.2.2:* a key held while switching away from the window and back may read as a second press on X11, or as up on Wayland (found by reading GLFW, not run)
+
 **Found during v0.2.0**
 - *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
 - *v0.2.3:* the runner shows an empty window and exits 0 when the project's renderer is missing; it should fail
