@@ -315,3 +315,38 @@ TEST_CASE("script: destructors are refused") {
                    "destructor"));
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
 }
+
+TEST_CASE("script: rebuilding after a long chain of objects is quick") {
+    ScriptEngine scripts;
+    scripts.SetTimeLimit(std::chrono::seconds(20));   // only to build the chain
+
+    // Grown at the head, at the tail, through delegates and through a value member.
+    const char* chains[] = {
+        "class N { N@ next; } N@ head; void run(Entity, float) { for (int i = 0; i < 40000; i++) { N n; @n.next = head; @head = n; } }",
+        "class N { N@ next; } N@ head; void run(Entity, float) { @head = N(); N@ tail = head; for (int i = 0; i < 40000; i++) { N n; @tail.next = n; @tail = n; } }",
+        "funcdef void F(); class N { F@ next; void m() {} } F@ head; void run(Entity, float) { for (int i = 0; i < 40000; i++) { N n; @n.next = head; @head = F(n.m); } }",
+        "class B { N@ n; } class N { B b; } N@ head; void run(Entity, float) { for (int i = 0; i < 40000; i++) { N n; @n.b.n = head; @head = n; } }",
+    };
+    for (const char* chain : chains) {
+        CAPTURE(std::string(chain));
+        REQUIRE(Run(scripts, chain, {}) == "");
+        const auto start = std::chrono::steady_clock::now();
+        REQUIRE(scripts.Build("test.as", "void run(Entity, float) {}"));
+        CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+
+        asUINT alive = 0;
+        scripts.GetNative()->GetGCStatistics(&alive);
+        CHECK(alive == 0);
+    }
+}
+
+TEST_CASE("script: a dropped chain doesn't slow another module's rebuild") {
+    ScriptEngine scripts;
+    scripts.SetTimeLimit(std::chrono::seconds(20));
+    REQUIRE(scripts.Build("other.as", "void run(Entity, float) {}"));
+    REQUIRE(Run(scripts, "class N { N@ next; } void run(Entity, float) { N@ head; for (int i = 0; i < 40000; i++) { N n; @n.next = head; @head = n; } }", {}) == "");
+
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(scripts.Build("other.as", "void run(Entity, float) {}"));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+}

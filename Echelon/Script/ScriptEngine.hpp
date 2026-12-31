@@ -59,6 +59,7 @@ namespace Echelon {
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
         bool Refuses(asIScriptModule& module);
+        void Discard(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
 
         asIScriptEngine* m_Engine = nullptr;

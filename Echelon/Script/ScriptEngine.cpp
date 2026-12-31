@@ -4,6 +4,7 @@
 #include <angelscript.h>
 
 #include <cassert>
+#include <vector>
 
 namespace Echelon {
     namespace {
@@ -34,6 +35,8 @@ namespace Echelon {
     }
 
     ScriptEngine::~ScriptEngine() {
+        while (m_Engine->GetModuleCount() > 0)
+            Discard(*m_Engine->GetModuleByIndex(0));
         m_Engine->ShutDownAndRelease();
     }
 
@@ -63,12 +66,52 @@ namespace Echelon {
 
     bool ScriptEngine::Build(const std::string& name, const std::string& code) {
         m_Error.clear();
+        if (asIScriptModule* old = m_Engine->GetModule(name.c_str())) Discard(*old);
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);
         module->AddScriptSection(name.c_str(), code.c_str(), code.size());
         if (module->Build() >= 0 && !Refuses(*module) && module->ResetGlobalVars() >= 0)
             return true;
-        module->Discard();
+        Discard(*module);
         return false;
+    }
+
+    // Discarding collects garbage, outside any context and so outside the time limit. AngelScript
+    // frees a chain of objects (a linked list) a few per pass over all of them: 40000 nodes took
+    // 30 s. So first clear the handles of this module's objects and of those already dropped.
+    // shortcut: a dropped chain of another module linked through delegates is still slow.
+    void ScriptEngine::Discard(asIScriptModule& module) {
+        const auto garbage = [](asIScriptObject* object) {
+            object->AddRef();
+            return object->Release() == 1;   // only the collector's reference is left
+        };
+        // A detection pass the engine left half done holds references of its own.
+        m_Engine->GarbageCollect(asGC_FULL_CYCLE | asGC_DETECT_GARBAGE);
+        std::vector<asIScriptObject*> pending;
+        void* found = nullptr;
+        asITypeInfo* type = nullptr;
+        for (asUINT i = 0; m_Engine->GetObjectInGC(i, nullptr, &found, &type) >= 0; ++i) {
+            if (!(type->GetFlags() & asOBJ_SCRIPT_OBJECT)) continue;
+            asIScriptObject* object = static_cast<asIScriptObject*>(found);
+            if (type->GetModule() == &module || garbage(object)) pending.push_back(object);
+        }
+
+        // An object may be listed twice; its handles are null the second time.
+        while (!pending.empty()) {
+            asIScriptObject* object = pending.back();
+            pending.pop_back();
+            for (asUINT p = 0; p < object->GetPropertyCount(); ++p) {
+                const int typeId = object->GetPropertyTypeId(p);
+                if (!(typeId & asTYPEID_OBJHANDLE)) continue;
+                void*& handle = *static_cast<void**>(object->GetAddressOfProperty(p));
+                if (!handle) continue;
+                asIScriptObject* child = (typeId & asTYPEID_SCRIPTOBJECT) ? static_cast<asIScriptObject*>(handle) : nullptr;
+                // Never the last reference: the collector holds one too.
+                m_Engine->ReleaseScriptObject(handle, m_Engine->GetTypeInfoById(typeId));
+                handle = nullptr;
+                if (child && garbage(child)) pending.push_back(child);
+            }
+        }
+        module.Discard();
     }
 
     // Two things AngelScript compiles that can use freed memory, so neither is allowed:
