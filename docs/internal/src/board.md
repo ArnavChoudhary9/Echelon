@@ -34,6 +34,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.1**
+- *v0.2.2:* a move axis that points straight into the screen is hidden but can still be grabbed just outside the centre square; a tiny drag then moves the entity far in depth (12 units for 3 px through a front-on orthographic camera, 15 in a perspective view). Stock ImGuizmo (`GetMoveType` does not ask `belowAxisLimit`)
 - *v0.2.2:* deleting an entity reorders the other rows in the Hierarchy (it follows the registry's order, not creation order; the saved file keeps its order)
 - *v0.2.2:* Toon lights a spot inside out when the inner angle is above the outer one (typed into the Inspector or from a file): `smoothstep` runs backwards, lighting everything outside the inner angle. Equal angles divide by zero there (found by reading `Toon.slang`; Ray gives a hard edge)
 - *v0.2.2:* lights ignore the transform's Z rotation (`UploadLights`, Compute), so the Z ring, or turning a downward light about world Z, does nothing to where it shines
