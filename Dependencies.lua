@@ -44,6 +44,12 @@ Dep["slang"]         = { include = "%{wks.location}/Vendor/slang/include",
                          runtime = "Vendor/slang/runtime",
                          link    = "slang" }
 
+-- AngelScript (submodule, author's official repo): core plus the string add-on, nothing that
+-- reaches files, network or processes. Linked into libEchelon only; the tests use just the header.
+Dep["angelscript"]   = { include = "%{wks.location}/Vendor/angelscript/sdk/angelscript/include",
+                         addons  = "%{wks.location}/Vendor/angelscript/sdk/add_on",
+                         link    = "angelscript" }
+
 -- IncludeDir kept for use in filter-scoped token expressions like %{IncludeDir.spdlog}
 IncludeDir = {}
 for k, v in pairs(Dep) do
