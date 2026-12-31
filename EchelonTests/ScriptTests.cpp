@@ -350,3 +350,10 @@ TEST_CASE("script: a dropped chain doesn't slow another module's rebuild") {
     REQUIRE(scripts.Build("other.as", "void run(Entity, float) {}"));
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
 }
+
+TEST_CASE("script: scripts can't declare properties") {
+    ScriptEngine scripts;
+    // Compiling either of these asserts inside AngelScript when script properties are allowed.
+    CHECK_FALSE(scripts.Build("a.as", "class C { int p { get const { return 1; } set {} } } void f(int &out v) { v = 1; } void run(Entity, float) { f(C().p); }"));
+    CHECK_FALSE(scripts.Build("b.as", "class C { int get_p() const property { return 1; } void set_p(int) property {} } void f(int &out v) { v = 1; } void run(Entity, float) { f(C().p); }"));
+}

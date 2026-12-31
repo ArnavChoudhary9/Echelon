@@ -31,6 +31,9 @@ namespace Echelon {
         m_Engine->SetContextCallbacks(RequestContext, ReturnContext, this);
         // No script code may run before Build has checked what was compiled.
         m_Engine->SetEngineProperty(asEP_INIT_GLOBAL_VARS_AFTER_BUILD, false);
+        // Only the engine's own properties: AngelScript's compiler frees a temporary twice when a
+        // script-declared one on a temporary object goes to an `&out` parameter.
+        m_Engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, 1);
         RegisterScriptBindings(m_Engine);
     }
 
