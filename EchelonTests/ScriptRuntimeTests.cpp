@@ -535,3 +535,254 @@ TEST_CASE("scripts: taking the cursor is not mouse movement, even when the posit
     runtime.Tick(kFrame);
     CHECK(Twin(play, look).Rotation.y == 5.0f);
 }
+
+namespace {
+    int Count(Scene& scene) {
+        return static_cast<int>(scene.GetEntityRegistry().lock()->view<IDComponent>().size());
+    }
+}
+
+TEST_CASE("scene: a clone gets new IDs, its own links, and references inside it point at the copy") {
+    Scene scene("S");
+    Entity outside = scene.AddEntity("outside"), parent = scene.AddEntity("parent"), root = scene.AddEntity("root");
+    Entity child = scene.AddEntity("child"), grandchild = scene.AddEntity("grandchild");
+    scene.SetParent(root, parent);
+    scene.SetParent(child, root);
+    scene.SetParent(grandchild, child);
+    const auto id = [](Entity e) { return e.GetComponent<IDComponent>().ID; };
+    const auto links = [](Entity e) -> RelationshipComponent& { return e.GetComponent<RelationshipComponent>(); };
+    child.GetComponent<TransformComponent>().Position.x = 7;
+    root.AddComponent<ScriptComponent>().Scripts = { { UUID::Null(), "a.as", {
+        { "inside", "Entity", id(grandchild).ToString() }, { "self", "", id(root).ToString() },
+        { "out", "Entity", id(outside).ToString() }, { "text", "string", id(child).ToString() } } } };
+
+    Entity copy = scene.Clone(root);
+    const std::vector<Entity> tree = scene.GetSubtree(copy);
+    REQUIRE(tree.size() == 3);
+    Entity copyChild = tree[1], copyGrandchild = tree[2];
+    CHECK(Count(scene) == 8);
+    CHECK(id(copy) != id(root));
+    CHECK(links(copy).Parent == id(parent));
+    CHECK(links(parent).Children == std::vector<UUID>{ id(root), id(copy) });
+    CHECK(links(copy).Children == std::vector<UUID>{ id(copyChild) });
+    CHECK(links(copyChild).Parent == id(copy));
+    CHECK(links(copyGrandchild).Parent == id(copyChild));
+    CHECK(copyChild.GetComponent<TransformComponent>().Position.x == 7);
+    CHECK(links(root).Children == std::vector<UUID>{ id(child) });   // the original is as it was
+
+    const auto& fields = copy.GetComponent<ScriptComponent>().Scripts[0].Fields;
+    CHECK(fields[0].Value == id(copyGrandchild).ToString());
+    CHECK(fields[1].Value == id(copy).ToString());
+    CHECK(fields[2].Value == id(outside).ToString());
+    CHECK(fields[3].Value == id(child).ToString());   // a string is not a reference
+}
+
+TEST_CASE("scripts: a clone is usable at once, starts next tick, and carries the values of now") {
+    Fixture f;
+    f.Write("Item.as", R"(
+        class Item {
+            float speed = 1; vec3 v; string s; Entity mate; Entity cleared; bool cloner = false;
+            private int hidden = 0;
+            void OnStart() {
+                entity.transform.position.y += 1;
+                if (!cloner) return;
+                cloner = false;
+                speed = 0.1f; v = vec3(1.5, -2, 3); s = "null"; hidden = 9;
+                mate = entity;
+                cleared = Entity();
+                Entity copy = entity.Clone();
+                copy.transform.position.x = 100;
+            }
+            void OnUpdate(float) {
+                if (entity.transform.position.x < 50) return;
+                bool ok = speed == 0.1f && v == vec3(1.5, -2, 3) && s == "null" && hidden == 0 && !cloner
+                          && mate.transform.position.x == 100 && !cleared.valid;
+                entity.transform.position.z = ok ? 1 : -1;
+            }
+        })");
+    Entity item = f.Add("item", { "Item.as" });
+    item.GetComponent<ScriptComponent>().Scripts[0].Fields = {
+        { "cloner", "bool", "true" }, { "cleared", "Entity", item.GetComponent<IDComponent>().ID.ToString() } };
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    auto registry = play->GetEntityRegistry().lock();
+    REQUIRE(Count(*play) == 2);
+    CHECK(Twin(play, item).Position.x == 0.0f);
+    float y = 0;
+    for (auto&& [e, t] : registry->view<TransformComponent>().each())
+        if (t.Position.x == 100) y = t.Position.y;
+    CHECK(y == 1.0f);   // copied after OnStart moved the original, not started yet
+    runtime.Tick(kFrame);
+    for (auto&& [e, t] : registry->view<TransformComponent>().each())
+        if (t.Position.x == 100) {
+            CHECK(t.Position.y == 2.0f);
+            CHECK(t.Position.z == 1.0f);
+        }
+    CHECK_FALSE(runtime.IsPaused());
+}
+
+TEST_CASE("scripts: destroy waits for the end of the tick, takes the children, and runs OnDestroy once") {
+    Fixture f;
+    // The counter is outside: x counts OnDestroy, y the updates after the Destroy call.
+    f.Write("Dier.as", R"(
+        class Dier {
+            void OnUpdate(float) {
+                if (entity.transform.position.x != 1) return;
+                Entity me = entity;
+                me.Destroy();
+                me.Destroy();
+                Find("child").Destroy();
+                Entity copy = me.Clone();
+                copy.transform.position.x = 0;
+                copy.Destroy();
+                if (me.valid) Find("counter").transform.position.y += 1;
+            }
+            void OnDestroy() {
+                Find("counter").transform.position.x += 1;
+                entity.Destroy();
+            }
+        })");
+    Entity counter = f.Add("counter", {});
+    Entity parent = f.Add("parent", { "Dier.as" });
+    Entity child = f.Add("child", { "Dier.as" });
+    f.Edit->SetParent(child, parent);
+    parent.GetComponent<TransformComponent>().Position.x = 1;
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    CHECK(Count(*play) == 1);   // the two clones too
+    CHECK(Twin(play, counter).Position.x == 2.0f);
+    CHECK(Twin(play, counter).Position.y == 1.0f);
+    runtime.Tick(kFrame);
+    runtime.Stop();
+    CHECK(f.Logged("Scripts/Dier.as") == 0);
+}
+
+TEST_CASE("scripts: events reach every OnEvent after the tick's updates; replies wait a tick") {
+    Fixture f;
+    f.Write("Ear.as", R"(
+        class Ear {
+            void OnEvent(const string &in name, Entity sender, float value) {
+                if (name == "hit") {
+                    entity.transform.position.x += value;
+                    entity.transform.position.y = sender.transform.position.z;
+                    SendEvent("echo");
+                } else {
+                    entity.transform.position.z += 1;
+                }
+            }
+        })");
+    f.Write("Mouth.as", "class Mouth { void OnUpdate(float) { if (entity.transform.position.z == 0) { "
+                        "SendEvent(\"hit\", 2); entity.transform.position.z = 5; } } }");
+    Entity ear = f.Add("ear", { "Ear.as" });   // updated before the sender
+    Entity mouth = f.Add("mouth", { "Mouth.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, ear).Position == glm::vec3(2, 5, 0));
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, ear).Position == glm::vec3(2, 5, 1));
+    CHECK_FALSE(runtime.IsPaused());
+}
+
+TEST_CASE("scripts: timers follow Play time, stop while paused, and end with their entity") {
+    Fixture f;
+    f.Write("Timed.as", R"(
+        class Timed {
+            void OnStart() {
+                Invoke("Once", 0.1f);
+                InvokeRepeating("Again", 0.05f, 0.05f);
+                Invoke("Never", 0.05f);
+                CancelInvoke("Never");
+                Invoke("Die", 0.22f);
+                Invoke("Once", 0.3f);
+            }
+            void Once() { entity.transform.position.x += 1; }
+            private void Again() { entity.transform.position.y += 1; }
+            void Never() { entity.transform.position.z += 1; }
+            void Die() { entity.Destroy(); }
+        })");
+    Entity e = f.Add("e", { "Timed.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    const auto run = [&](int ticks) { for (int i = 0; i < ticks; ++i) runtime.Tick(kFrame); };
+    run(4);   // 0.067 s
+    CHECK(Twin(play, e).Position == glm::vec3(0, 1, 0));
+    runtime.SetPaused(true);
+    run(60);
+    CHECK(Twin(play, e).Position == glm::vec3(0, 1, 0));
+    runtime.SetPaused(false);
+    run(3);   // 0.117 s
+    CHECK(Twin(play, e).Position == glm::vec3(1, 2, 0));
+    run(30);
+    CHECK(Count(*play) == 0);
+    CHECK(f.Logged("Scripts/Timed.as") == 0);
+}
+
+TEST_CASE("scripts: clones, events and timers without end are capped, logged and pause") {
+    std::string body, what;
+    SUBCASE("clones") { body = "while (true) entity.Clone();"; what = "Too many clones"; }
+    SUBCASE("events") { body = "while (true) SendEvent(\"e\");"; what = "Too many events"; }
+    SUBCASE("timers") { body = "while (true) Invoke(\"OnStart\", 1);"; what = "Too many timers"; }
+    SUBCASE("event calls") { body = "for (int i = 0; i < 1000; ++i) SendEvent(\"e\"); "
+                                    "for (int i = 0; i < 30; ++i) entity.Clone();"; what = "Too many event calls"; }
+    SUBCASE("no such method") { body = "Invoke(\"Nope\", 1);"; what = "no method 'void Nope()'"; }
+    SUBCASE("interval") { body = "InvokeRepeating(\"OnStart\", 1, 0);"; what = "interval must be above 0"; }
+    Fixture f;
+    f.Write("Greedy.as", "class Greedy { void OnStart() { " + body + " } void OnEvent(const string &in, Entity, float) {} }");
+    f.Add("e", { "Greedy.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    if (what == "Too many event calls") {   // 30 clones and the original, 1000 events each
+        CHECK_FALSE(runtime.IsPaused());
+        runtime.Tick(kFrame);               // the clones start and send 1000 events each, over the cap
+        CHECK(f.Logged("Too many events:") >= 1);
+    } else {
+        CHECK(f.Logged(what) == 1);
+    }
+    CHECK(runtime.IsPaused());
+    CHECK(Count(*play) <= 1 + static_cast<int>(ScriptRuntime::kMaxClonesPerTick));
+}
+
+TEST_CASE("scripts: math, and new temporaries passed where the compiler has had trouble") {
+    Fixture f;
+    f.Write("Math.as", R"(
+        class Math {
+            void OnStart() {
+                bool ok = length(vec3(0, 3, 4)) == 5 && distance(vec2(1, 1), vec2(4, 5)) == 5
+                          && normalize(vec3(0, 0, 2)) == vec3(0, 0, 1) && normalize(vec4()) == vec4()
+                          && sqrt(4) == 2 && abs(-1) == 1 && closeTo(sin(0), 0) && floor(1.5) == 1;
+                int a = parseInt("7", 10);
+                double b = parseFloat("1", Find("e").transform.position.x);
+                double c = parseFloat("1", entity.Clone().transform.position.x);
+                entity.transform.position = entity.Clone().transform.position;
+                entity.transform.position = Find("e").transform.position + vec3(0, 0, 0);
+                entity.transform.position = vec3();   // parseFloat wrote its count into x
+                entity.transform.position.x += ok && a == 7 ? 1 : -1;
+            }
+        })");
+    Entity e = f.Add("e", { "Math.as" });
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, e).Position.x == 1.0f);
+    CHECK_FALSE(runtime.IsPaused());
+
+    ScriptEngine engine;   // outside a run
+    REQUIRE(engine.Build("a", "Entity target = Find(\"e\"); void f(Entity e, float) { e.Destroy(); }"));
+    CHECK_FALSE(engine.Call("a", "f", {}, 0.0f));
+    CHECK(engine.GetError().find("Only a running game") != std::string::npos);
+}

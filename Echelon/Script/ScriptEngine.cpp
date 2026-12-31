@@ -360,12 +360,13 @@ namespace Echelon {
         return object;
     }
 
-    bool ScriptEngine::Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self, const float* dt) {
+    bool ScriptEngine::Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self,
+                              const std::function<void(asIScriptContext&)>& arguments) {
         m_Error.clear();
         asIScriptContext* context = m_Engine->RequestContext();
         context->Prepare(method);
         context->SetObject(object);
-        if (dt) context->SetArgFloat(0, *dt);
+        if (arguments) arguments(*context);
         const bool finished = Execute(context, self);
         m_Engine->ReturnContext(context);
         return finished;

@@ -111,6 +111,7 @@ project "angelscript"
     {
         "angelscript/sdk/angelscript/source/*.cpp",
         "angelscript/sdk/add_on/scriptstdstring/scriptstdstring.cpp",
+        "angelscript/sdk/add_on/scriptmath/scriptmath.cpp",
     }
 
     includedirs { "angelscript/sdk/angelscript/include" }
