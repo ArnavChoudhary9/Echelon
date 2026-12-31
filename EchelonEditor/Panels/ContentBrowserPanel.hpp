@@ -14,6 +14,7 @@
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialImporter.hpp"          // SaveMaterial
 #include "../MaterialEdits.hpp"   // WriteInProject
+#include "../ScriptFiles.hpp"
 #include "Echelon/Asset/Importers/Material/MaterialTemplateImporter.hpp"  // SaveMaterialTemplate
 #include "Theme.hpp"
 
@@ -91,6 +92,7 @@ private:
         if (ImGui::BeginPopup("##cbnew")) {
             if (ImGui::MenuItem("Material"))          CreateMaterial();
             if (ImGui::MenuItem("Material Template")) CreateMaterialTemplate();
+            if (ImGui::MenuItem("Script"))            NewScript();
             ImGui::EndPopup();
         }
     }
@@ -123,6 +125,14 @@ private:
         } else
             Report("No material template was created: the default material's template '"
                    + mat->TemplateSource + "' could not be loaded.");
+    }
+
+    void NewScript() {
+        fs::path created;
+        if (const auto error = CreateScript(created); !error.empty())
+            Report(error);
+        else   // Assets/Scripts, spelled as browsing there would
+            NavigateTo(m_RootPath / "Assets" / "Scripts");
     }
 
     Ref<Echelon::Material> DefaultMaterialFor(const std::string& what) {
@@ -271,7 +281,8 @@ private:
         // Drag source: scenes, meshes, materials, and images can be dragged onto targets.
         if (!isDir) {
             const bool isImg = (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga");
-            const bool draggable = (ext == ".ehscene" || ext == ".obj" || ext == ".ehmaterial" || isImg);
+            const bool isScript = kind == FileKind::Script;
+            const bool draggable = (ext == ".ehscene" || ext == ".obj" || ext == ".ehmaterial" || isImg || isScript);
             if (draggable && ImGui::BeginDragDropSource()) {
                 const std::string rel = RelativePath(entry.path());
                 const void* data      = rel.c_str();
@@ -280,6 +291,7 @@ private:
                 if      (ext == ".ehscene")    ImGui::SetDragDropPayload("DND_SCENE",    data, sz);
                 else if (ext == ".ehmaterial") ImGui::SetDragDropPayload("DND_MATERIAL", data, sz);
                 else if (isImg)                ImGui::SetDragDropPayload("DND_IMAGE",    data, sz);
+                else if (isScript)             ImGui::SetDragDropPayload("DND_SCRIPT",   data, sz);
                 else                           ImGui::SetDragDropPayload("DND_MESH",     data, sz);
 
                 ImGui::TextUnformatted(name.c_str());
@@ -290,6 +302,8 @@ private:
         // Double-click a folder to enter it.
         if (isDir && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             NavigateTo(entry.path());
+        if (kind == FileKind::Script && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            if (const auto error = OpenScript(entry.path()); !error.empty()) Report(error);
 
         // ---- Filename label (centered, default font to avoid overload) --
         const std::string display = FitName(name, colW - ImGui::GetStyle().ItemInnerSpacing.x);
@@ -399,6 +413,7 @@ private:
         if (ext == ".hlsl")       return "HLSL";
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga") return "IMG";
         if (ext == ".obj") return "MESH";
+        if (ext == ".as")  return "AS";
         if (ext == ".ttf" || ext == ".otf") return "FONT";
         return "FILE";
     }
