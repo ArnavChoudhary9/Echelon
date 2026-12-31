@@ -194,61 +194,156 @@ namespace Echelon {
     }
 
     void ScriptRuntime::Instantiate(const std::vector<entt::entity>& entities) {
-        const Ref<Scene>& scene = GetScene();
-        const Ref<EntityRegistry> registry = scene->GetEntityRegistry().lock();
+        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
         // Collected first: a constructor must not run inside a view of the registry.
-        std::vector<std::tuple<entt::entity, size_t, ScriptSlot>> slots;
+        std::vector<std::pair<entt::entity, size_t>> slots;
         for (const entt::entity owner : entities) {
             if (!registry->valid(owner) || !registry->all_of<ScriptComponent>(owner)) continue;
-            const auto& scripts = registry->get<ScriptComponent>(owner).Scripts;
-            for (size_t i = 0; i < scripts.size(); ++i)
-                slots.emplace_back(owner, i, scripts[i]);
+            for (size_t i = 0; i < registry->get<ScriptComponent>(owner).Scripts.size(); ++i)
+                slots.emplace_back(owner, i);
+        }
+        for (const auto& [owner, slot] : slots)
+            Add(owner, slot);
+    }
+
+    void ScriptRuntime::Add(entt::entity owner, size_t index) {
+        Entity entity(owner, CreateWeakRef(GetScene()));
+        const ScriptSlot slot = entity.GetComponent<ScriptComponent>().Scripts[index];
+        if (!m_Scripts) {
+            m_Scripts = CreateScope<ScriptEngine>();
+            m_Scripts->GetState().Host = this;
         }
 
-        for (const auto& [owner, index, slot] : slots) {
-            Entity entity(owner, CreateWeakRef(scene));
-            if (!m_Scripts) {
-                m_Scripts = CreateScope<ScriptEngine>();
-                m_Scripts->GetState().Host = this;
-            }
+        UUID handle = slot.Script;
+        const auto script = ResolveScript(handle, slot.Source);
+        if (!script) {
+            ECHELON_LOG_ERROR("[Script] '{}' on '{}' can't be loaded; it stays off",
+                              slot.Source, entity.GetComponent<TagComponent>().Tag);
+            return;
+        }
 
-            UUID handle = slot.Script;
-            const auto script = ResolveScript(handle, slot.Source);
-            if (!script) {
-                ECHELON_LOG_ERROR("[Script] '{}' on '{}' can't be loaded; it stays off",
-                                  slot.Source, entity.GetComponent<TagComponent>().Tag);
-                continue;
-            }
+        const auto [found, isNew] = m_Classes.try_emplace(handle);
+        Class& cls = found->second;
+        if (isNew) {
+            cls.Seen = script->Code;
+            cls.Type = Compile(ModuleName(handle), script->Code);
+            if (cls.Type) cls.Running = script->Code;
+        }
 
-            const auto [found, isNew] = m_Classes.try_emplace(handle, nullptr);
-            asITypeInfo*& type = found->second;
-            if (isNew) {
-                const std::string name = ModuleName(handle);
-                if (m_Scripts->Build(name, script->Code))
-                    type = m_Scripts->FindScriptClass(name, fs::path(name).stem().string());
-                if (!type)
-                    ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
-                else
-                    for (const auto& [method, declaration] : kCallbacks)
-                        if (type->GetMethodByName(method) && !type->GetMethodByDecl(declaration))
-                            ECHELON_LOG_WARN("[Script] {}: '{}' is not called; declare it as '{}'",
-                                             name, method, declaration);
-            }
-            if (!type) continue;
+        asIScriptObject* object = cls.Type ? Construct(cls.Type, owner, slot.Fields) : nullptr;
+        if (!object) {
+            if (cls.Type) RequestPause();
+            m_Missing.push_back({ owner, index, handle });
+            return;
+        }
+        Instance instance;
+        instance.Owner  = owner;
+        instance.Slot   = index;
+        instance.Script = handle;
+        Bind(instance, object);
+        m_Instances.push_back(std::move(instance));
+    }
 
-            Instance instance;
-            instance.Owner  = owner;
-            instance.Slot   = index;
-            instance.Object = m_Scripts->Create(type, entity);
-            if (!instance.Object) {
-                ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
-                RequestPause();
-                continue;
+    asITypeInfo* ScriptRuntime::Compile(const std::string& name, const std::string& code) {
+        asITypeInfo* type = m_Scripts->Build(name, code)
+            ? m_Scripts->FindScriptClass(name, fs::path(name).stem().string()) : nullptr;
+        if (!type) {
+            ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
+            return nullptr;
+        }
+        for (const auto& [method, declaration] : kCallbacks)
+            if (type->GetMethodByName(method) && !type->GetMethodByDecl(declaration))
+                ECHELON_LOG_WARN("[Script] {}: '{}' is not called; declare it as '{}'", name, method, declaration);
+        return type;
+    }
+
+    asIScriptObject* ScriptRuntime::Construct(asITypeInfo* type, entt::entity owner,
+                                              const std::vector<ScriptField>& fields) {
+        asIScriptObject* object = m_Scripts->Create(type, Entity(owner, CreateWeakRef(GetScene())));
+        if (!object) ECHELON_LOG_ERROR("[Script] {}", m_Scripts->GetError());
+        else         ApplyFields(*object, fields, *GetScene());
+        return object;
+    }
+
+    void ScriptRuntime::Bind(Instance& instance, asIScriptObject* object) {
+        instance.Object = object;
+        for (int i = 0; i < CallbackCount; ++i)
+            instance.Methods[i] = object->GetObjectType()->GetMethodByDecl(kCallbacks[i][1]);
+    }
+
+    // ---- Hot reload ----
+
+    void ScriptRuntime::BetweenTicks() {
+        // Listed first: a reload may add to m_Classes.
+        std::vector<UUID> changed;
+        for (auto& [handle, cls] : m_Classes) {
+            const auto script = AssetManager::Get().GetAssetAs<ScriptAsset>(handle);
+            if (!script || script->Code == cls.Seen) continue;
+            cls.Seen = script->Code;
+            if (!cls.Type || cls.Seen != cls.Running) changed.push_back(handle);
+        }
+        for (const UUID& handle : changed)
+            Reload(handle);
+    }
+
+    void ScriptRuntime::Reload(const UUID& handle) {
+        const Ref<EntityRegistry> registry = GetScene()->GetEntityRegistry().lock();
+        ReleaseDead();   // the editor may have deleted entities
+        Class& cls = m_Classes.at(handle);
+
+        // Set aside under another name, so that Build does not replace it.
+        asIScriptModule* previous = cls.Type ? cls.Type->GetModule() : nullptr;
+        const std::string name = previous ? std::string(previous->GetName()) : ModuleName(handle);
+        if (previous) previous->SetName((name + " (previous)").c_str());
+        asITypeInfo* type = Compile(name, cls.Seen);
+
+        // Every new object, or none.
+        std::vector<std::pair<Instance*, asIScriptObject*>> fresh;
+        bool failed = !type;
+        for (Instance& instance : m_Instances) {
+            if (failed || instance.Script != handle) continue;
+            StoreFields(instance.Owner);
+            const auto* component = registry->try_get<ScriptComponent>(instance.Owner);
+            asIScriptObject* object = Construct(type, instance.Owner,
+                component && instance.Slot < component->Scripts.size()
+                    ? component->Scripts[instance.Slot].Fields : PublicFields(*instance.Object, *registry));
+            if (object) fresh.emplace_back(&instance, object);
+            else failed = true;
+        }
+
+        if (failed) {
+            for (const auto& [instance, object] : fresh)
+                object->Release();
+            if (asIScriptModule* module = m_Scripts->GetNative()->GetModule(name.c_str()))
+                m_Scripts->Discard(*module);
+            if (previous) {
+                previous->SetName(name.c_str());
+                ECHELON_LOG_WARN("[Script] {}: the old code keeps running", name);
             }
-            ApplyFields(*instance.Object, slot.Fields, *scene);
-            for (int i = 0; i < CallbackCount; ++i)
-                instance.Methods[i] = type->GetMethodByDecl(kCallbacks[i][1]);
-            m_Instances.push_back(std::move(instance));
+            return;
+        }
+
+        for (const auto& [instance, object] : fresh) {
+            instance->Object->Release();
+            Bind(*instance, object);
+            instance->Failed = false;
+        }
+        if (previous) m_Scripts->Discard(*previous);
+        cls.Type    = type;
+        cls.Running = cls.Seen;
+
+        // Those that had no object get one; OnStart runs at the next Tick.
+        std::vector<Missing> retry;
+        std::erase_if(m_Missing, [&](const Missing& missing) {
+            if (missing.Script != handle) return false;
+            retry.push_back(missing);
+            return true;
+        });
+        for (const Missing& missing : retry) {
+            const auto* component = registry->valid(missing.Owner)
+                ? registry->try_get<ScriptComponent>(missing.Owner) : nullptr;
+            if (component && missing.Slot < component->Scripts.size())
+                Add(missing.Owner, missing.Slot);
         }
     }
 
@@ -546,6 +641,7 @@ namespace Echelon {
             instance.Object->Release();
         m_Instances.clear();
         m_Classes.clear();
+        m_Missing.clear();
         m_Cloned.clear();
         m_Destroyed.clear();
         m_Events.clear();

@@ -45,6 +45,7 @@ namespace Echelon {
         // What runs; see ScriptRuntime. Stopping() comes while the scene is still held.
         virtual void Started() {}
         virtual void Stopping() {}
+        virtual void BetweenTicks() {}   ///< every Tick of a run, paused ones too
         virtual void BeginTick() {}   ///< before the fixed updates of a Tick that runs
         virtual void Update(float /*dt*/) {}
         virtual void FixedUpdate() {}

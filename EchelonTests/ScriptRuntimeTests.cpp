@@ -1003,3 +1003,188 @@ TEST_CASE("script editor: opening passes the file as one argument and keeps the 
     CHECK(got == "arg:fake.desktop\narg:" + fs::canonical(script).string() + "\nappimage:unset\nlibs:/keep\n");
 }
 #endif
+
+// ---- Hot reload ----
+
+namespace {
+    /** @brief A save, as the file watcher reports it. */
+    void Save(Fixture& f, const std::string& name, const std::string& code) {
+        f.Write(name, code);
+        REQUIRE(f.Manager.ReloadAsset(f.Manager.GetHandle("Scripts/" + name)));
+    }
+
+    // x: what OnUpdate shows, y: OnStart calls, z: OnDestroy calls.
+    std::string Counter(const std::string& show, const std::string& extra = "") {
+        return "class Counter { int n = 0; " + extra + "\n"
+               "void OnStart() { entity.transform.position.y += 1; }\n"
+               "void OnUpdate(float) { n += 1; entity.transform.position.x = " + show + "; }\n"
+               "void OnDestroy() { entity.transform.position.z += 1; } }";
+    }
+}
+
+TEST_CASE("reload: new code, same values, no OnStart or OnDestroy; a broken edit keeps the old code") {
+    Fixture f;
+    f.Write("Counter.as", Counter("n"));
+    f.Write("Other.as", "class Other { private int n = 0; void OnUpdate(float) { entity.transform.rotation.x = ++n; } }");
+    Entity e = f.Add("e", { "Counter.as", "Other.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    const TransformComponent& at = Twin(play, e);
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    CHECK(at.Position.x == 2.0f);
+
+    Save(f, "Counter.as", Counter("n * 100"));
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(300.0f, 1.0f, 0.0f));
+    CHECK(at.Rotation.x == 3.0f);   // another script keeps even its private state
+
+    // Each of these is reported once and changes nothing.
+    float expected = 300.0f;
+    for (const std::string& broken : {
+             std::string("class Counter {\n\n nonsense; }"),
+             std::string("void f() {}"),
+             std::string("class Counter { int zero = 0;\n Counter() { int x = 1 / zero; } }"),
+             std::string("class Counter {\n ~Counter() {} }") }) {
+        CAPTURE(broken);
+        const int before = f.Logged("the old code keeps running");
+        const int errors = f.Logged("Scripts/Counter.as");
+        Save(f, "Counter.as", broken);
+        runtime.Tick(kFrame);
+        runtime.Tick(kFrame);
+        CHECK(f.Logged("the old code keeps running") == before + 1);
+        CHECK(f.Logged("Scripts/Counter.as") >= errors + 2);   // why, and the line above
+        CHECK(at.Position.x == (expected += 200.0f));
+        CHECK_FALSE(runtime.IsPaused());
+    }
+    CHECK(f.Logged("Scripts/Counter.as:3: ") >= 1);
+
+    Save(f, "Counter.as", Counter("-n"));
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(-(expected / 100.0f + 1.0f), 1.0f, 0.0f));
+    runtime.Stop();
+    CHECK(at.Position.z == 1.0f);
+}
+
+TEST_CASE("reload: a script that never compiled, or failed to construct, starts once fixed") {
+    Fixture f;
+    f.Write("Counter.as", "class Counter { nonsense; }");
+    f.Write("Ctor.as", "class Ctor { int zero = 0; Ctor() { int x = 1 / zero; } }");
+    Entity e = f.Add("e", { "Counter.as" });
+    Entity c = f.Add("c", { "Ctor.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    CHECK(runtime.IsPaused());   // the constructor
+
+    // Fixed while paused: compiled there, and nothing runs before Resume.
+    Save(f, "Counter.as", Counter("n"));
+    Save(f, "Ctor.as", "class Ctor { void OnStart() { entity.transform.position.y += 1; } }");
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, e).Position == glm::vec3(0.0f));
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    CHECK_FALSE(runtime.IsPaused());
+    CHECK(Twin(play, e).Position == glm::vec3(2.0f, 1.0f, 0.0f));
+    CHECK(Twin(play, c).Position.y == 1.0f);
+
+    // Failing while it runs: the fix takes over, and Resume does not pause again.
+    Save(f, "Counter.as", Counter("n / (n - n)"));
+    runtime.Tick(kFrame);
+    CHECK(runtime.IsPaused());
+    Save(f, "Counter.as", Counter("n + 10"));
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    CHECK_FALSE(runtime.IsPaused());
+    CHECK(Twin(play, e).Position == glm::vec3(14.0f, 1.0f, 0.0f));
+}
+
+TEST_CASE("reload: fields, methods, timers, events and clones that change under it") {
+    Fixture f;
+    const std::string v1 = R"(
+        class A {
+            float kept = 0; int retyped = 0; string removed = "no"; Entity target;
+            void OnStart() { kept = 5; retyped = 7; removed = "yes"; }
+            void Tick() { entity.transform.position.x += 1; }
+            void Once() { entity.transform.position.y += 1; }
+            bool asked = false;
+            void OnUpdate(float) {
+                if (asked) return;
+                asked = true;
+                target = Find("target");
+                InvokeRepeating("Tick", 0, 0.001f);
+                InvokeRepeating("Once", 0, 0.001f);
+                SendEvent("ping", 3);
+                if (entity == Find("e")) entity.Clone();
+            }
+            void OnEvent(const string &in name, Entity sender, float value) {
+                if (name == "ping") SendEvent("pong", value);
+                else entity.transform.rotation.z += value;
+            }
+        })";
+    f.Write("A.as", v1);
+    Entity target = f.Add("target", {});
+    Entity e = f.Add("e", { "A.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);   // a clone and a "pong" are waiting
+    const TransformComponent& at = Twin(play, e);
+
+    Save(f, "A.as", R"(
+        class A {
+            float kept = 0; string retyped = "new"; Entity target; bool asked = false; int added = 4;
+            void Tick() { entity.transform.position.x += 10; }
+            void OnEvent(const string &in name, Entity sender, float value) {
+                if (name == "pong") entity.transform.rotation.z += value;
+            }
+            void OnDestroy() {
+                if (kept == 5 && retyped == "new" && added == 4 && asked && target.valid)
+                    entity.transform.scale.x = 2;
+            }
+        })");
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    CHECK_FALSE(runtime.IsPaused());
+    CHECK(at.Position.x == 20.0f);   // the timer goes on, with the new method
+    CHECK(at.Position.y == 0.0f);    // its method is gone
+    CHECK(at.Rotation.z == 3.0f);    // the event sent before the reload
+    CHECK(f.Logged("does not fit 'retyped'") >= 1);
+
+    int entities = 0;
+    for (const auto entity : play->GetEntityRegistry().lock()->view<ScriptComponent>()) { (void)entity; ++entities; }
+    CHECK(entities == 3);   // e, its clone and target (with no scripts)
+    runtime.Stop();
+    CHECK(at.Scale.x == 2.0f);
+}
+
+TEST_CASE("reload: a save that renames a file over the script is seen") {
+    Fixture f;
+    f.Manager.Init();   // starts the watcher
+    f.Write("Counter.as", Counter("n"));
+    Entity e = f.Add("e", { "Counter.as" });
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+
+    for (const char* show : { "n * 100", "n * 1000" }) {   // twice: the watch outlives the old file
+        const int before = f.Logged("Hot-reloaded");
+        const fs::path temp = f.Write("Counter.as.tmp", Counter(show));
+        fs::rename(temp, temp.parent_path() / "Counter.as");
+        for (int i = 0; i < 200 && f.Logged("Hot-reloaded") == before; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            f.Manager.Update();
+        }
+        runtime.Tick(kFrame);
+    }
+    CHECK(Twin(play, e).Position == glm::vec3(3000.0f, 1.0f, 0.0f));
+    runtime.Stop();
+    f.Manager.Shutdown();
+}
