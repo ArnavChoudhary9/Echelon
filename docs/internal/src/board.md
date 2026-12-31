@@ -108,7 +108,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
 
-**SHIP-1: standalone games (P3, planned later by the user)**
+**SHIP-1: standalone games (v0.2.3)**
 - A copied output folder does not start on Linux: `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says
 
 **PLAT-1: Windows and macOS (P3, needs those machines)**
