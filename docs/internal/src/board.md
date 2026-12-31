@@ -2,7 +2,7 @@
 
 *Last reviewed: 2026-12-31: v0.2.0 planned; spliced table rows repaired.*
 
-**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1, CON-1 and GIZMO-1; v0.2.2: PREFAB-1 and RUN-5.
+**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1, CON-1 and GIZMO-1; v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -18,6 +18,8 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
 | GIZMO-1 | P1 | M | **v0.2.1 Transform gizmos:** move, rotate and scale in the viewport | — | viewport, `EditorLayer.hpp` |
+| SHIP-1 | P1 | L | **v0.2.3 Game build:** pack a project into a folder that runs without the editor ([plan](plans/v0.2.3.md)) | RUN-2 | build tooling, `Asset/`, runner |
+| SCENE-1 | P1 | M | **v0.2.3 Scene switching** from scripts ([plan](plans/v0.2.3.md)) | RUN-2 | `Scene/`, `Script/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
 | PREFAB-1 | P2 | M | **v0.2.2 Prefabs:** save an entity tree as an asset; scripts spawn it | RUN-2 | `Scene/`, `Asset/` |
 | RUN-5 | P2 | M | **v0.2.2 Coroutines** in scripts, plus whatever v0.2.0 leaves unfinished | RUN-2 | scripting module |
@@ -30,7 +32,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
 | RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
 | GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | — | `Platform/Backends/` |
-| SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
 ## 🐞 Bugs, security and polish
 
@@ -141,6 +142,7 @@ RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
        └─► RUN-4  ├─► PREFAB-1
                   ├─► RUN-5
                   ├─► CLEAN-1
+                  ├─► SCENE-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
 GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
