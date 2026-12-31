@@ -18,7 +18,7 @@ namespace Echelon {
     class Mesh;
 
     /** @brief The script of a ScriptSlot, by handle or else by source (which then heals @p handle). */
-    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source);
+    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source, bool logMissing = true);
 
     /** @brief The same for a mesh or material reference; a missing source is not logged. */
     Ref<Mesh>     ResolveMesh(UUID& handle, const std::string& source);

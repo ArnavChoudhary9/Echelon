@@ -14,6 +14,7 @@
 #include "Echelon/Asset/Script/ScriptAsset.hpp"
 #include "Echelon/Console/Console.hpp"
 #include "Echelon/Scene/SceneAssets.hpp"      // AssetSource
+#include "Echelon/Script/ScriptFields.hpp"    // VectorText
 #include "Echelon/Script/ScriptRuntime.hpp"   // ReadScriptDefaults
 
 #include <yaml-cpp/yaml.h>
@@ -52,7 +53,8 @@ public:
         for (size_t i = 0; i < component.Scripts.size(); ++i) {
             ScriptSlot& slot = component.Scripts[i];
             ImGui::PushID(static_cast<int>(i));
-            const auto [handle, script] = FindScript(slot);
+            UUID handle = slot.Script;
+            const auto script = ResolveScript(handle, slot.Source, false);   // quiet: every frame
             const std::string source = script ? AssetSource(handle) : slot.Source;
 
             ImGui::Spacing();
@@ -112,18 +114,6 @@ private:
             return ScriptSlot{ handle, source, {} };
         PublishEvent(ShowConsoleEvent{});
         return std::nullopt;
-    }
-
-    // Quiet for a missing one, unlike ResolveScript: this runs every frame.
-    static std::pair<UUID, Ref<ScriptAsset>> FindScript(const ScriptSlot& slot) {
-        auto& assets = AssetManager::Get();
-        UUID handle = slot.Script;
-        auto script = assets.GetAssetAs<ScriptAsset>(handle);
-        if (!script) {
-            handle = assets.GetHandle(slot.Source, false);
-            script = assets.GetAssetAs<ScriptAsset>(handle);
-        }
-        return { handle, script };
     }
 
     // Constructing runs script code, so only when the code is new.
@@ -204,9 +194,7 @@ private:
             if (numbers.size() == static_cast<size_t>(size)) std::copy(numbers.begin(), numbers.end(), v);
         } catch (const YAML::Exception&) {}
         if (!ImGui::DragScalarN("##v", ImGuiDataType_Float, v, size, 0.05f)) return false;
-        value = "[";
-        for (int i = 0; i < size; ++i) value += (i ? ", " : "") + YAML::Dump(YAML::Node(v[i]));
-        value += "]";
+        value = VectorText(v, size);
         return true;
     }
 

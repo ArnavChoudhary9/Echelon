@@ -3,7 +3,7 @@
 /**
  * @file SceneRuntime.hpp
  * @brief Runs a scene: a variable update every Tick and a fixed update at 60 Hz. The editor's Play
- *        (and later the standalone runner) only calls this.
+ *        and the standalone runner drive it through ScriptRuntime.
  */
 
 #include "Core/Base.hpp"

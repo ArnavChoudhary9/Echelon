@@ -27,8 +27,8 @@ namespace Echelon {
         return asset;
     }
 
-    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source) {
-        return Resolve<ScriptAsset>(handle, source);
+    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source, bool logMissing) {
+        return Resolve<ScriptAsset>(handle, source, logMissing);
     }
 
     Ref<Mesh> ResolveMesh(UUID& handle, const std::string& source) {

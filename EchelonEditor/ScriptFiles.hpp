@@ -8,10 +8,9 @@
 #include "Echelon/Core/FileUtils.hpp"
 #include "Echelon/Platform/OS.hpp"
 #include "Echelon/Project/Project.hpp"
+#include "FileKind.hpp"
 #include "MaterialEdits.hpp"   // WriteInProject
 
-#include <algorithm>
-#include <cctype>
 #include <string>
 
 inline std::string ScriptTemplate(const std::string& className) {
@@ -50,10 +49,8 @@ inline std::string OpenScript(const Echelon::fs::path& file) {
     std::error_code ec;
     // The real file: a link must not lead the editor to a file outside the project.
     const fs::path real = fs::canonical(file, ec);
-    std::string extension = real.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (!project || ec || extension != ".as" || !fs::is_regular_file(real, ec) || !project->UnconfirmedTarget(real).empty())
+    if (!project || ec || FileKindOf(real.extension().string()) != FileKind::Script ||
+        !fs::is_regular_file(real, ec) || !project->UnconfirmedTarget(real).empty())
         return "Not opened: " + file.string() + " is not a script file of this project.";
     return Echelon::OS::OpenInTextEditor(real) ? std::string() : "Couldn't open " + file.string();
 }
