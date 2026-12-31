@@ -186,6 +186,9 @@ TEST_CASE("script: nothing lets a script keep a reference") {
         "void run(Entity e, float) { auto@ p = e.transform.position; }",
         "void run(Entity e, float) { Transform@ t = e.transform; }",
         "void run(Entity e, float) { vec3& p = e.transform.position; }",
+        "void run(Entity e, float) { auto& p = e.transform.position; }",
+        "void run(Entity e, float) { const auto& p = e.transform.position; }",
+        "class It { int opForBegin() const { return 0; } bool opForEnd(int k) const { return true; } int opForNext(int k) const { return k; } int opForValue0(int k) const { return 0; } } void run(Entity, float) { It it; foreach (auto& x : it) {} }",
         "class A { vec3@ p; } void run(Entity, float) {}",
         "class A { vec3& p; } void run(Entity, float) {}",
         "vec3@ g; void run(Entity, float) {}",
@@ -495,7 +498,6 @@ TEST_CASE("script: reference parameters are refused") {
         "interface I { void f(E& e); }",
         "funcdef void F(E& e);",
         "class C { funcdef void F(E& e); }",
-        "mixin class X { void f(E& e) {} } class C : X {}",
     };
     for (const char* declaration : declarations) {
         CAPTURE(std::string(declaration));
@@ -547,4 +549,18 @@ TEST_CASE("script: opAssign and copy constructors are refused") {
         void take(const C &in c) {}
         void run(Entity, float) { C x(1); C y; y = x; take(x); C z; z = value(x); D d; D e; e = d; C@ h = x; })", {}) == "");
     CHECK_FALSE(scripts.Build("test.as", "class C { C() {} C(int n) {} }\nvoid run(Entity, float) { C x; C y(x); }"));
+}
+
+TEST_CASE("script: mixins are refused") {
+    ScriptEngine scripts;
+    const char* sources[] = {
+        "mixin class M { void opAssign(const Y &in o) {} } class Y : M {}",   // segfaulted the compiler
+        "mixin class X { void f(int a) {} } class C : X {}",
+        "mixin /* c */ shared class X {} class C : X {}",
+    };
+    for (const char* source : sources) {
+        CAPTURE(std::string(source));
+        CHECK_FALSE(scripts.Build("test.as", source));
+        CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't declare a `mixin`"));
+    }
 }

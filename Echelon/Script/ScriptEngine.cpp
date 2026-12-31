@@ -129,7 +129,8 @@ namespace Echelon {
     //    operators and `if`/`for`/`while`/`do` of the unfinished statement, plus every `else` of the
     //    open blocks (an else-if chain nests one level per link);
     //  - `&out`: AngelScript frees a temporary twice for `f(Transform().position)`;
-    //  - calls to two functions of the string add-on.
+    //  - calls to two functions of the string add-on;
+    //  - mixins.
     bool ScriptEngine::RefusesSource(const std::string& name, const std::string& code) {
         struct Level { int Chain = 0; int Elses = 0; };
         std::vector<Level> levels(1);
@@ -187,6 +188,11 @@ namespace Echelon {
             // overflows the native stack on long input.
             if (token == "(" && (previous == "scan" || previous == "regexFind")) {
                 m_Error = Line(name.c_str(), tokenLine, ("Scripts can't call `" + previous + "`").c_str());
+                return true;
+            }
+            // AngelScript's compiler segfaults on a mixin whose `opAssign` takes the class including it.
+            if (word && previous == "mixin") {
+                m_Error = Line(name.c_str(), tokenLine, "Scripts can't declare a `mixin`");
                 return true;
             }
             previous = token;
