@@ -161,7 +161,7 @@ private:
         else if (changed) slot.Fields.push_back({ field.Name, field.Type, value });
     }
 
-    // The value as the scene file has it (see ScriptRuntime's Apply); true when edited.
+    // The value as the scene file has it (see ScriptFields.cpp); true when edited.
     bool DrawValue(Scene& scene, const std::string& type, std::string& value) {
         if (type == "string") return ImGui::InputText("##v", &value);
         if (type == "Entity") return DrawEntityValue(scene, value);

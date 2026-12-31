@@ -46,7 +46,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <unordered_map>
 #include <filesystem>
 #include <typeinfo>
 
@@ -504,7 +503,6 @@ private:
         ImGui::PopID();
         return changed;
     }
-
 
     /**
      * @brief One row inside an active BeginTable("##mparams", 2) block.
