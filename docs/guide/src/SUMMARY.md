@@ -42,6 +42,7 @@
 # Shipping
 
 - [Build Configurations and Options](shipping/configurations.md)
+- [Running Without the Editor](shipping/runner.md)
 
 ---
 

@@ -25,6 +25,8 @@ Play Mode previews the scene through its **primary camera**.
 Play runs the [scripts](components.md#scripts) on the scene's entities. Plain
 keys, `P` and `` ` `` included, go to them while the viewport has focus.
 
+To play a project outside the editor, see [the runner](../shipping/runner.md).
+
 ## Current limitations
 
 You can't open a different scene or spawn meshes by drag-and-drop during Play
