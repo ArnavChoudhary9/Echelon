@@ -123,6 +123,11 @@ public:
         for (size_t i = 0; i < kFileKinds.size(); ++i)
             m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
 
+        // ---- Console icons ----
+        const char* const logIcons[] = { "log_debug", "log_info", "log_warn", "log_error" };
+        for (size_t i = 0; i < m_Ctx->LogIcons.size(); ++i)
+            m_Ctx->LogIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + logIcons[i] + ".png").c_str());
+
         // ---- Bus subscriptions (RAII: auto-unsubscribe on destruction) ----
         m_CmdSub = OnMessage<EditorCommandEvent>([this](const EditorCommandEvent& e) {
             OnCommand(e.Action);

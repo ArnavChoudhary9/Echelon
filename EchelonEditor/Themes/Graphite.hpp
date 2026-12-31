@@ -9,7 +9,7 @@ inline Theme GraphiteTheme() {
         .Field = Rgb(0x31333A), .FieldHovered = Rgb(0x3B3D45), .FieldActive = Rgb(0x44474F),
         .Line = Rgb(0x36383E), .Text = Rgb(0xDADCE0), .Quiet = Rgb(0x9A9DA6),
         .Accent = Rgb(0x6EA3E8),
-        .Selected = Rgb(0x2F5688), .SelectedHovered = Rgb(0x32353C),
+        .Selected = Rgb(0x28446A), .SelectedHovered = Rgb(0x32353C),
     };
     ImGuiStyle& s = t.Style;
     SetColors(s, p);

@@ -9,7 +9,7 @@ inline Theme CardsTheme() {
         .Field = Rgb(0x45423D), .FieldHovered = Rgb(0x524E48), .FieldActive = Rgb(0x5C5851),
         .Line = Rgb(0x4B4843), .Text = Rgb(0xEDE9E2), .Quiet = Rgb(0xB5AFA5),
         .Accent = Rgb(0x9BC29A),
-        .Selected = Rgb(0x4A5F4B), .SelectedHovered = Rgb(0x423F3A),
+        .Selected = Rgb(0x425443), .SelectedHovered = Rgb(0x423F3A),
     };
     ImGuiStyle& s = t.Style;
     SetColors(s, p);
