@@ -28,6 +28,8 @@
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
 #include "MaterialEdits.hpp"
+#include "AssetOptions.hpp"
+#include "ScriptInspector.hpp"
 #include "Theme.hpp"
 
 #include "Echelon/Console/Console.hpp"
@@ -44,7 +46,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <unordered_map>
 #include <filesystem>
 #include <typeinfo>
 
@@ -53,7 +54,7 @@ namespace fs = std::filesystem;
 class InspectorPanel : public Panel {
 public:
     explicit InspectorPanel(Ref<EditorContext> ctx)
-        : Panel("Inspector"), m_Ctx(std::move(ctx)) {
+        : Panel("Inspector"), m_Ctx(std::move(ctx)), m_ScriptInspector(m_Ctx, m_Options) {
         m_Closable = false;   // essential panel — no close [x]
     }
 
@@ -72,6 +73,7 @@ protected:
         // components uniformly (see Entity in ECS/Entity.hpp).
         Entity entity{ sel, CreateWeakRef(scene) };
         DrawComponents(entity);
+        m_ScriptInspector.AcceptDrop(entity);
     }
 
 public:
@@ -155,7 +157,7 @@ private:
         });
 
         DrawComponent<MeshComponent>("Mesh", entity, [this](auto& c) {
-            if (DrawSourceField(c.MeshSource, "DND_MESH", m_MeshOptions)) {
+            if (DrawSourceField(c.MeshSource, "DND_MESH", m_Options.Meshes)) {
                 c.MeshHandle   = UUID::Null();
                 c.ResolveEpoch = UINT64_MAX;
                 c.RuntimeMesh  = nullptr;   // a mesh is only looked up when there is none
@@ -164,8 +166,13 @@ private:
             ImGui::TextDisabled(c.IsValid() ? "resolved" : "unresolved");
         });
 
+        // Read-only during Play: the running objects have their values, and know their slot by its place.
+        DrawComponent<ScriptComponent>("Scripts", entity, [this, &entity](auto& c) {
+            m_ScriptInspector.Draw(*entity.GetScene().lock(), c);
+        }, /*allowRemove=*/!m_Ctx->IsPlaying);
+
         DrawComponent<MaterialComponent>("Material", entity, [this](auto& c) {
-            if (DrawSourceField(c.MaterialSource, "DND_MATERIAL", m_MaterialOptions)) {
+            if (DrawSourceField(c.MaterialSource, "DND_MATERIAL", m_Options.Materials)) {
                 c.MaterialHandle = UUID::Null();
                 c.ResolveEpoch   = UINT64_MAX;
                 c.RuntimeMaterial = nullptr;   // or the old one stays shown when the new source is empty
@@ -286,6 +293,7 @@ private:
             AddComponentEntry<LightComponent>(entity,    "Light");
             AddComponentEntry<MeshComponent>(entity,     "Mesh");
             AddComponentEntry<MaterialComponent>(entity, "Material");
+            if (!m_Ctx->IsPlaying) AddComponentEntry<ScriptComponent>(entity, "Script");
             ImGui::EndPopup();
         }
     }
@@ -474,7 +482,7 @@ private:
 
         // Both OpenPopup and BeginPopup must share the same ID scope (PushID(dndType)).
         if (openPicker) {
-            RefreshAssetCache();
+            m_Options.Refresh();
             ImGui::OpenPopup("##opts");
         }
         if (ImGui::BeginPopup("##opts")) {
@@ -494,34 +502,6 @@ private:
 
         ImGui::PopID();
         return changed;
-    }
-
-    void RefreshAssetCache() {
-        m_MeshOptions     = { "Sphere", "Cube", "Plane" };
-        m_MaterialOptions.clear();
-
-        auto project = Application::Get().GetProject();
-        if (!project) return;
-
-        const fs::path root      = project->GetRootDirectory();
-        const fs::path assetsDir = root / "Assets";
-        const fs::path base      = fs::is_directory(assetsDir) ? assetsDir : root;
-        try {
-            for (const auto& e : fs::recursive_directory_iterator(
-                     root, fs::directory_options::skip_permission_denied)) {
-                if (!e.is_regular_file()) continue;
-                const std::string ext = e.path().extension().string();
-                try {
-                    const fs::path rel = fs::relative(e.path(), base);
-                    if (rel.begin() != rel.end() && rel.begin()->string() == "..") continue;
-                    const std::string relStr = rel.string();
-                    if (ext == ".obj")
-                        m_MeshOptions.push_back(relStr);
-                    else if (ext == ".ehmaterial")
-                        m_MaterialOptions.push_back(relStr);
-                } catch (...) {}
-            }
-        } catch (...) {}
     }
 
     /**
@@ -664,11 +644,6 @@ private:
         ImGui::PopID();
     }
 
-    // On the line of the field beside it; the original labels sit higher.
-    static void AlignLabel() {
-        if (!g_Theme.Classic) ImGui::AlignTextToFramePadding();
-    }
-
     /** @brief One colored, resettable axis button used by DrawVec3Control. */
     static void AxisButton(const char* label, const ImVec4& color,
                            const ImVec2& size, float& value, float resetValue) {
@@ -686,6 +661,6 @@ private:
     }
 
     Ref<EditorContext>       m_Ctx;
-    std::vector<std::string> m_MeshOptions;
-    std::vector<std::string> m_MaterialOptions;
+    AssetOptions             m_Options;
+    ScriptInspector          m_ScriptInspector;
 };

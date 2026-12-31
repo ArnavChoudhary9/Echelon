@@ -29,6 +29,8 @@ namespace Echelon {
         float GetMouseXImpl() const override;
         float GetMouseYImpl() const override;
         std::pair<float, float> GetMousePositionImpl() const override;
+        bool  IsWindowFocusedImpl() const override;
+        void  SetCursorModeImpl(CursorMode mode) override;
     };
 
 } // namespace Echelon

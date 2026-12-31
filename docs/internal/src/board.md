@@ -2,7 +2,7 @@
 
 *Last reviewed: 2026-12-31: v0.2.0 planned; spliced table rows repaired.*
 
-**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1 and CON-1; v0.2.2: PREFAB-1 and RUN-5.
+**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1, CON-1 and GIZMO-1; v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -13,23 +13,40 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| RUN-1 | P1 | M | **v0.2.0 Play runtime:** update loop, fixed step, what Pause and Step do; a runner without the editor ([plan](plans/v0.2.0.md)) | — | `EditorLayer.hpp`, `Scene/`, `ECS/` |
-| RUN-2 | P1 | L | **v0.2.0 AngelScript:** script components, API, Inspector fields, hot reload ([plan](plans/v0.2.0.md)) | RUN-1 | new scripting module, `Components.hpp`, `InspectorPanel.hpp` |
 | CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
 | INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
+| GIZMO-1 | P1 | M | **v0.2.1 Transform gizmos:** move, rotate and scale in the viewport | — | viewport, `EditorLayer.hpp` |
+| SHIP-1 | P1 | L | **v0.2.3 Game build:** pack a project into a folder that runs without the editor ([plan](plans/v0.2.3.md)) | RUN-2 | build tooling, `Asset/`, runner |
+| SCENE-1 | P1 | M | **v0.2.3 Scene switching** from scripts ([plan](plans/v0.2.3.md)) | RUN-2 | `Scene/`, `Script/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
 | PREFAB-1 | P2 | M | **v0.2.2 Prefabs:** save an entity tree as an asset; scripts spawn it | RUN-2 | `Scene/`, `Asset/` |
 | RUN-5 | P2 | M | **v0.2.2 Coroutines** in scripts, plus whatever v0.2.0 leaves unfinished | RUN-2 | scripting module |
+| CLEAN-1 | P2 | M | **v0.2.2 Whole-codebase cleanup**, a release gate ([plan](plans/v0.2.2.md)) | RUN-2 | everything |
+| SEC-2 | P2 | M | **v0.2.2 Script hardening:** a script can still crash or hang the editor (no compile time limit, no memory cap, AngelScript bugs; report them upstream) | RUN-2 | `Echelon/Script/` |
 | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | — | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | — | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
-| EDIT-2 | P3 | M | Transform gizmos, multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
+| EDIT-2 | P3 | M | Multi-select, `Delete` key | EDIT-1 | viewport, hierarchy |
 | RUN-3 | P3 | L | Physics (Bullet / PhysX) | RUN-1 | new module |
 | RUN-4 | P3 | M | Audio (OpenAL / FMOD) | RUN-1 | new module |
 | GFX-1 | P3 | L | Vulkan back end (only OpenGL exists). Needed for hardware ray tracing, not for compute | — | `Platform/Backends/` |
-| SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
 ## 🐞 Bugs, security and polish
+
+**Found during v0.2.0**
+- *v0.2.1:* the editor and the runner both truncate `ECHELON.log` on start, so starting one wipes the other's log
+- *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
+- *v0.2.3:* the runner shows an empty window and exits 0 when the project's renderer is missing; it should fail
+- *v0.2.1:* emptying a script logs `[Script] :0: Nothing was built in the module` with no file name (the next line names it)
+- *v0.2.2:* any asset reload, a script save included, seems to recompile the render pass graph (not confirmed)
+- *v0.2.2:* opening a script waits for `xdg-mime` on the UI thread, so a hung helper freezes the editor (`LinuxOS.cpp`; found by reading)
+- *v0.2.2:* editing a field whose type changed replaces the old saved value without saying one existed (found by reading)
+- *v0.2.1:* saving a scene after deleting entities can reorder the file, so two same-named entities swap places on reload (`SceneSerializer` writes in EnTT pool order; the creation counter could order it)
+- *v0.2.2:* tests fail when `TMPDIR` contains `..` (seen once, not diagnosed; probably path handling)
+- *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
+- *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
+- *v0.2.1:* editor shortcuts stay live during Play, so a game using Ctrl with S or O also saves or opens the project dialog (found by reading)
+- *v0.2.2:* `OS::OpenInTextEditor` fails without a log line when `pipe2` fails, though `OS.hpp` says failures are logged (found by reading)
 
 **v0.1.1 leftovers (P3)**
 - Emissive surfaces light only themselves (REN-1)
@@ -93,7 +110,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - 10k idle mesh entities take about 105 ms per frame in Release; the asset lookup is only 0.02 ms of it
 - Deleting a root with 10k descendants takes 7–10 s in Debug (`FindEntityByUUID` is a linear search). *(suggested)* a UUID→entity map, which undo and scripts would also use
 
-**SHIP-1: standalone games (P3, planned later by the user)**
+**SHIP-1: standalone games (v0.2.3)**
 - A copied output folder does not start on Linux: `libEchelon.so` is found through `../Echelon`, so the folder alone fails, against what "Shipping a build" says
 
 **PLAT-1: Windows and macOS (P3, needs those machines)**
@@ -126,9 +143,11 @@ RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
        ├─► RUN-3  ├─► INPUT-1
        └─► RUN-4  ├─► PREFAB-1
                   ├─► RUN-5
+                  ├─► CLEAN-1
+                  ├─► SCENE-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
-REN-1, REN-2, GFX-1, TEST-1: no blockers
+GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 ```
 
 ## ❓ Needs a decision
@@ -143,10 +162,12 @@ REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## 🚧 In Progress
 
-- *(nothing)*
+- *(none)*
 
 ## ✅ Done
 
+- **2027-01-01 v0.2.0 released** (runtime and scripting): RUN-1 play runtime and `EchelonRunner`; RUN-2 AngelScript
+  components, Inspector fields, hot reload, sample and guide ([plan](plans/v0.2.0.md))
 - **2026-12-30 v0.1.1 released** (hardening):
   - REL-1 to REL-17, MAT-1, SEC-1, CI-1
   - AppImage for Linux; CI builds it and runs the tests on every push

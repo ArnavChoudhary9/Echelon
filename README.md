@@ -12,10 +12,16 @@ A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, C
   viewport picking, play mode, console, project manager, five themes (*View > Theme*).
 - **Renderers are plugins:** Ray (PBR, shadows, image-based lighting, bloom), Toon and Compute are included, and
   each project remembers its own (*File > Renderer*).
+- **Scripting:** game logic in AngelScript, with Inspector fields and hot reload while the game runs, and a small
+  runner that plays a project without the editor (built from source; not in the AppImage). The sample project is a
+  little game.
 - **Assets:** OBJ models, images, Slang shaders, materials and data-driven render pipelines, with hot reload.
 - **Safe saves:** saves are atomic, and after a crash the editor offers to restore your unsaved work.
 
-Echelon is early: there is no gameplay runtime yet, and file formats may still change.
+Echelon is early: there is no physics or audio yet, and file formats may still change.
+
+**Only open projects you trust.** Their scripts are not sandboxed and can crash or hang the editor, even without
+pressing Play. See [Writing Scripts](docs/guide/src/scripting/writing-scripts.md).
 
 ## Download and run
 

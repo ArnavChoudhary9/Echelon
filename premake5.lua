@@ -166,6 +166,7 @@ group ""
 
 group "App"
     include(appProject)   -- EchelonEditor by default; override with --project=NAME
+    include "EchelonRunner"   -- plays a project without the editor
 group ""
 
 group "Tests"
@@ -226,7 +227,7 @@ newaction {
         if os.isdir("./bin") then removeIfEmpty("./bin") end
 
         -- Some vendored libraries ship their own Makefile, so check who wrote it.
-        local makefiles = { "./Makefile", "./*/Makefile", "./Vendor/*/Makefile" }
+        local makefiles = { "./Makefile", "./*/Makefile", "./Vendor/Makefile", "./Vendor/*/Makefile" }
         for _, r in ipairs(renderers) do table.insert(makefiles, r.dir .. "/Makefile") end
         for _, pattern in ipairs(makefiles) do
             for _, file in ipairs(os.matchfiles(pattern)) do

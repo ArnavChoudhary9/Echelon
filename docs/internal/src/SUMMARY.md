@@ -7,6 +7,8 @@
 - [Board (Kanban)](board.md)
 - [Product Requirements (PRD)](prd.md)
 - [Plan: v0.2.0, runtime and scripting](plans/v0.2.0.md)
+- [Plan: v0.2.2 and its cleanup gate](plans/v0.2.2.md)
+- [Plan: v0.2.3, shipping games](plans/v0.2.3.md)
 - [Plan: Debug Console](plans/debug-console.md)
 - [Plan: Renderer Boundary](plans/renderer-boundary.md)
 

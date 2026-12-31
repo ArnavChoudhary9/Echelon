@@ -54,6 +54,10 @@ public:
 
     virtual void OnAttach() override {
         m_Ctx = CreateRef<EditorContext>();
+        m_Runtime.SetMaterialWriteHook([this](const Ref<Material>& material, const UUID& handle,
+                                              const std::string& source) {
+            m_Ctx->Materials.BeforeScriptWrite(material, handle, source);
+        });
 
         auto& window = Application::Get().GetWindow();
 
@@ -180,6 +184,7 @@ public:
         m_MeshSpawnSub.Reset();
         m_ProjectSwitchSub.Reset();
         m_RendererSwitchSub.Reset();
+        m_Runtime.Stop();   // before the context releases the play scene
         m_Ctx = nullptr;
     }
 
@@ -199,12 +204,18 @@ public:
 
         SyncViewportSize();
 
-        if (m_Ctx->IsPlaying && (!m_Ctx->IsPaused || m_Ctx->StepOneFrame)) {
-            // No gameplay runtime yet: Play shows the scene as authored.
-            if (m_Ctx->IsPaused) m_Ctx->StepOneFrame = false;   // consumed
-        } else if (!m_Ctx->IsPlaying) {
+        // Not under a popup: a locked cursor couldn't reach it.
+        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() && !AnyPopupOpen();
+        if (m_Ctx->IsPlaying) {
+            m_Runtime.SetInputEnabled(scriptInput);
+            if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();
+            m_Runtime.Tick(deltaTime);
+            if (m_Runtime.IsPaused() && !m_Ctx->IsPaused) SetPaused(true);   // a script error paused it
+        } else {
             UpdateEditorCamera(deltaTime);
         }
+        m_Ctx->ViewportClicked = false;
+        SyncImGuiWithScripts(m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput);
 
         RenderScene();
     }
@@ -266,14 +277,12 @@ public:
                                Input::IsKeyPressed(Key::RightShift);
             if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
             if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
-            // P toggles play/edit — viewport must be focused so it does not fire while
-            // typing in another panel. Routed through the bus like the toolbar.
-            if (m_Ctx->ViewportFocused && e.GetKeyCode() == Key::P)
+            // Ctrl+P toggles play/edit, F1 the free camera; plain P and ` are the game's. Not under a
+            // popup. Routed through the bus like the toolbar.
+            if (ctrl && e.GetKeyCode() == Key::P && !AnyPopupOpen())
                 PublishEvent(EditorCommandEvent{ m_Ctx->IsPlaying ? EditorAction::Stop
                                                                   : EditorAction::Play });
-            // ` (grave) toggles free-camera mode — gated on viewport focus (like P) so
-            // it does not fire while typing a `` ` `` into a text field.
-            if (m_Ctx->ViewportFocused && e.GetKeyCode() == Key::GraveAccent)
+            if (e.GetKeyCode() == Key::F1)
                 m_Ctx->FreeCam = !m_Ctx->FreeCam;
             return false;
         });
@@ -541,6 +550,7 @@ private:
     }
 
     void ShowScene(const Ref<Scene>& scene) {
+        SetPlaying(false);
         m_Ctx->EditScene   = scene;
         m_Ctx->ActiveScene = scene;
         m_Ctx->Selection   = entt::null;
@@ -669,7 +679,7 @@ private:
             case EditorAction::Pause:   SetPaused(true);             break;
             case EditorAction::Resume:  SetPaused(false);            break;
             case EditorAction::Restart: SetPlaying(false); SetPlaying(true); break;
-            case EditorAction::Step:    if (m_Ctx->IsPaused) m_Ctx->StepOneFrame = true; break;
+            case EditorAction::Step:    m_Runtime.Step();            break;
         }
     }
 
@@ -718,16 +728,28 @@ private:
         PublishEvent(EntitySelectedEvent{ handle });
     }
 
+    // Before ImGui's frame: keys and the cursor that are the game's must not also drive the UI.
+    void SyncImGuiWithScripts(bool gameHasKeys) {
+        const CursorMode cursor = m_Runtime.GetCursorMode();
+        m_Ctx->CursorLocked = cursor == CursorMode::Locked;
+        ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
+        const auto set = [&flags](int flag, bool on) { flags = on ? flags | flag : flags & ~flag; };
+        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys);
+        set(ImGuiConfigFlags_NoMouseCursorChange, cursor != CursorMode::Normal);
+        set(ImGuiConfigFlags_NoMouse, m_Ctx->CursorLocked);
+    }
+
     // Play runs on a deep copy so play-time changes are discarded on Stop.
     void SetPlaying(bool play) {
         if (play == m_Ctx->IsPlaying) return;
-        m_Ctx->IsPaused     = false;
-        m_Ctx->StepOneFrame = false;
-        m_Ctx->Selection    = entt::null;   // handles are registry-specific
+        m_Ctx->IsPaused  = false;
+        m_Ctx->Selection = entt::null;   // handles are registry-specific
         if (play) {
-            m_Ctx->RuntimeScene = DeepCopyScene(m_Ctx->EditScene);
+            m_Ctx->RuntimeScene = Scene::Copy(m_Ctx->EditScene);
             m_Ctx->ActiveScene  = m_Ctx->RuntimeScene ? m_Ctx->RuntimeScene : m_Ctx->EditScene;
+            m_Runtime.Start(m_Ctx->RuntimeScene);
         } else {
+            m_Runtime.Stop();   // first: the scene it runs and the materials are about to go back
             m_Ctx->ActiveScene  = m_Ctx->EditScene;   // restore authoritative scene
             m_Ctx->RuntimeScene = nullptr;            // discard play-time changes
             m_Ctx->Materials.EndPlay();               // materials are shared, not copied with the scene
@@ -739,8 +761,8 @@ private:
 
     void SetPaused(bool paused) {
         if (!m_Ctx->IsPlaying) return;
-        m_Ctx->IsPaused     = paused;
-        m_Ctx->StepOneFrame = false;
+        m_Ctx->IsPaused = paused;
+        m_Runtime.SetPaused(paused);
         PublishEvent(PlayStateChangedEvent{ m_Ctx->IsPlaying, m_Ctx->IsPaused });
     }
 
@@ -794,31 +816,7 @@ private:
         bool hasCamera = !m_Ctx->IsPlaying;   // edit mode always has the editor camera
 
         if (m_Ctx->IsPlaying) {
-            auto registry = m_Ctx->ActiveScene->GetEntityRegistry().lock();
-            if (registry) {
-                auto camView = registry->view<CameraComponent, TransformComponent>();
-                for (auto&& [entity, cc, tc] : camView.each()) {
-                    if (cc.Primary) {
-                        // TransformComponent is LOCAL — resolve the camera's world TRS so
-                        // a camera parented under a moving pivot renders from the right
-                        // viewpoint (a root camera decomposes back to its own transform).
-                        glm::vec3 wpos, wrot, wscale;
-                        Entity camEntity = m_Ctx->ActiveScene->FindEntityByUUID(
-                            registry->get<IDComponent>(entity).ID);
-                        if (m_Ctx->ActiveScene->GetWorldTRS(camEntity, wpos, wrot, wscale)) {
-                            cc.Cam.SetPosition(wpos);
-                            cc.Cam.SetRotation(wrot);
-                        } else {
-                            cc.Cam.SetPosition(tc.Position);
-                            cc.Cam.SetRotation(tc.Rotation);
-                        }
-                        view.View       = cc.Cam.GetViewMatrix();
-                        view.Projection = cc.Cam.GetProjectionMatrix();
-                        hasCamera       = true;
-                        break;
-                    }
-                }
-            }
+            hasCamera = GetPrimaryCameraView(*m_Ctx->ActiveScene, view);
         } else {
             view.View       = m_Ctx->EditorCamera.GetViewMatrix();
             view.Projection = m_Ctx->EditorCamera.GetProjectionMatrix();
@@ -844,12 +842,8 @@ private:
         Renderer::Get().OnResize(w, h);
         m_Ctx->EditorCamera.SetViewportSize(w, h);
 
-        if (auto registry = m_Ctx->ActiveScene ? m_Ctx->ActiveScene->GetEntityRegistry().lock() : nullptr) {
-            auto camView = registry->view<CameraComponent>();
-            for (auto&& [entity, cc] : camView.each())
-                if (!cc.FixedAspect)
-                    cc.Cam.SetViewportSize(w, h);
-        }
+        if (m_Ctx->ActiveScene)
+            SetSceneViewportSize(*m_Ctx->ActiveScene, w, h);
     }
 
     // One-time default dock layout: Hierarchy left, Inspector/Stats right, Viewport center.
@@ -871,39 +865,6 @@ private:
         ImGui::DockBuilderDockWindow("Viewport",        center);
         // Toolbar is intentionally left floating (on top); the user can dock it.
         ImGui::DockBuilderFinish(dockspaceId);
-    }
-
-    // Deep-copy every entity + components into a fresh scene (editor-side). Shared GPU
-    // refs (meshes/materials) are copied by value so play-mode edits stay isolated.
-    static Ref<Scene> DeepCopyScene(const Ref<Scene>& src) {
-        if (!src) return nullptr;
-        Ref<Scene> dst = CreateRef<Scene>(src->GetName());
-
-        auto srcReg = src->GetEntityRegistry().lock();
-        auto dstReg = dst->GetEntityRegistry().lock();
-        if (!srcReg || !dstReg) return dst;
-        auto& s = *srcReg;
-        auto& d = *dstReg;
-
-        std::vector<entt::entity> ents;
-        { auto view = s.view<IDComponent>(); ents.assign(view.begin(), view.end()); }
-        for (auto it = ents.rbegin(); it != ents.rend(); ++it) {
-            const entt::entity e = *it;
-            const UUID uuid = s.get<IDComponent>(e).ID;
-            const std::string name = s.all_of<TagComponent>(e) ? s.get<TagComponent>(e).Tag
-                                                               : std::string("Entity");
-            Entity ne = dst->AddEntityWithUUID(uuid, name);
-            const entt::entity nh = static_cast<entt::entity>(ne);
-
-            if (s.all_of<TransformComponent>(e))    d.get<TransformComponent>(nh)          = s.get<TransformComponent>(e);
-            if (s.all_of<RelationshipComponent>(e)) d.get<RelationshipComponent>(nh)       = s.get<RelationshipComponent>(e);
-            if (s.all_of<MeshComponent>(e))         d.emplace_or_replace<MeshComponent>(nh,     s.get<MeshComponent>(e));
-            if (s.all_of<MaterialComponent>(e))     d.emplace_or_replace<MaterialComponent>(nh, s.get<MaterialComponent>(e));
-            if (s.all_of<CameraComponent>(e))       d.emplace_or_replace<CameraComponent>(nh,   s.get<CameraComponent>(e));
-            if (s.all_of<LightComponent>(e))        d.emplace_or_replace<LightComponent>(nh,    s.get<LightComponent>(e));
-        }
-        dst->MarkSceneGraphDirty();
-        return dst;
     }
 
     // Load a PNG from disk and upload it to the GPU as a TextureAsset.
@@ -937,6 +898,7 @@ private:
     }
 
     Ref<EditorContext> m_Ctx;
+    ScriptRuntime      m_Runtime;   // runs the play copy
 
     // Panels (owned via the layer stack; kept here for the View menu toggles).
     Ref<ToolbarPanel>        m_Toolbar;

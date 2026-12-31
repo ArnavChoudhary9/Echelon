@@ -6,6 +6,7 @@
  */
 
 #include "Core/Base.hpp"
+#include "Core/Version.hpp"
 
 #include <optional>
 #include <string_view>
@@ -50,15 +51,16 @@ namespace Echelon {
      */
     [[nodiscard]] bool KeepUnknownVersion(const fs::path& path, std::optional<size_t> known);
 
-    /** @brief Call after parsing a saved file: true, with a warning, if a newer format wrote it. */
-    bool WarnIfNewer(const YAML::Node& root, const fs::path& path);
+    /** @brief Call after parsing a saved file: true, with a warning, if a newer format wrote it.
+     *         @p supported is the newest version of this kind of file that this build reads. */
+    bool WarnIfNewer(const YAML::Node& root, const fs::path& path, int supported = kFileVersion);
 
     /**
      * @brief Call before saving over @p path: a file in a newer format is backed up first, because
      *        saving drops what this build doesn't know.
      * @return False if that fails; then nothing may be written.
      */
-    [[nodiscard]] bool BackupIfNewer(const fs::path& path);
+    [[nodiscard]] bool BackupIfNewer(const fs::path& path, int supported = kFileVersion);
 
     /**
      * @brief Copy @p file to "<file>.bak" (".bak1", ... if taken; older backups are kept).

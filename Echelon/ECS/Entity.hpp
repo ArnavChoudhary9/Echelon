@@ -41,6 +41,9 @@ namespace Echelon {
             GetRegistry().template remove<T>(m_EntityHandle);
         }
 
+        /** @brief The owning scene; expires with it. */
+        const WeakRef<Scene>& GetScene() const { return m_Scene; }
+
          operator bool() const { return m_EntityHandle != entt::null; }
          operator entt::entity() const { return m_EntityHandle; }
          operator uint32_t() const { return (uint32_t)m_EntityHandle; }

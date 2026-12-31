@@ -16,6 +16,7 @@
  * subscribes and writes ctx->Selection; InspectorPanel reads ctx->Selection.
  */
 
+#include "imgui.h"
 #include "Echelon/Echelon.hpp"
 #include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
@@ -32,6 +33,12 @@ using namespace Echelon;
 // ------------------------------------------------------------------
 // EventBus message types (any-type pub/sub; no base class required)
 // ------------------------------------------------------------------
+
+// A menu, picker or dialog is open (the project manager's dialogs are popups too).
+inline bool AnyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup); }
+
+// Drag and drop payload of a Hierarchy row: its entt::entity.
+inline constexpr const char* kEntityPayload = "ECHELON_ENTITY";
 
 // Selection changed. Entity == entt::null means "deselect".
 struct EntitySelectedEvent {
@@ -95,7 +102,6 @@ struct EditorContext {
     // Play / edit transport
     bool IsPlaying    = false;
     bool IsPaused     = false;
-    bool StepOneFrame = false;
     bool NoSceneCamera = false; // playing with no Primary camera → viewport shows black
 
     // Materials changed in the Inspector, saved together with the scene
@@ -115,6 +121,8 @@ struct EditorContext {
     // Viewport metrics (written by ViewportPanel, consumed by EditorLayer)
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
     bool      ViewportFocused = false;
+    bool      ViewportClicked = false;   // while playing: takes a released cursor back
+    bool      CursorLocked    = false;   // by a script
     bool      ViewportHovered = false;
 
     // Dock node of the Content Browser (ImGuiID), so the Console can dock beside it

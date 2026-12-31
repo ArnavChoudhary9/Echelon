@@ -53,6 +53,14 @@ public:
         return *entry;
     }
 
+    /** @brief Before a script changes @p material: keep what it was, once, for Stop, saves and recovery. */
+    void BeforeScriptWrite(const Echelon::Ref<Echelon::Material>& material, const Echelon::UUID& handle,
+                           const std::string& source) {
+        for (const Entry& e : m_Entries)
+            if (e.Live == material && e.BeforePlay) return;
+        Edited(material, handle, source, Copy(material));
+    }
+
     const std::vector<Entry>& All() const { return m_Entries; }
 
     /** @brief File names of the materials with unsaved changes, comma separated. */

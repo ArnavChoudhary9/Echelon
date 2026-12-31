@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -76,6 +77,13 @@ namespace Echelon {
 
         /** Opens the project when the command line names none; unset = ./DefaultProject, created if missing. */
         std::function<Ref<Project>()> OpenDefaultProject;
+
+        /**
+         * @brief For a host that only runs a project: argv[1] and its start scene are opened without
+         *        creating, repairing or writing anything, and the constructor throws if either can't be.
+         */
+        bool ReadOnlyProject = false;
+        bool UseImGui = true;   ///< false: no ImGui context, so no OnImGUI* calls and no imgui.ini
     };
 
     /**
@@ -181,6 +189,8 @@ namespace Echelon {
         Ref<Project> m_Project;
 
     private:
+        std::shared_ptr<void> m_NoMetaWrites;   ///< ReadOnlyProject: an AssetManager::LookOnly
+
         /**
          * @brief Open the project given as argv[1] (else ApplicationConfig::OpenDefaultProject) and its start
          *        scene, creating or recovering them if needed. This is engine-level so every

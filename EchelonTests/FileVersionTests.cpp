@@ -35,6 +35,7 @@ namespace {
         const char* Old;
         std::function<bool(const fs::path&)> Open;
         std::function<bool(const fs::path&)> Save;   // null: the engine only reads it
+        int Newest = kFileVersion;                   // newest version of this kind the build reads
     };
 
     std::vector<Kind> Kinds() {
@@ -45,7 +46,8 @@ namespace {
         return {
             { "a.ehscene", "Scene: Old\nEntities: []\n",
               [](const fs::path& f) { return SceneSerializer(CreateRef<Scene>()).Deserialize(f); },
-              [](const fs::path& f) { return SceneSerializer(CreateRef<Scene>("Mine")).Serialize(f); } },
+              [](const fs::path& f) { return SceneSerializer(CreateRef<Scene>("Mine")).Serialize(f); },
+              kSceneFileVersion },
             { "a.ehmaterial", "Material:\n  Template: x\n",
               [=](const fs::path& f) { return material(f) != nullptr; },
               [](const fs::path& f) { return SaveMaterial(CreateRef<Material>(), f); } },
@@ -82,7 +84,8 @@ TEST_CASE("File version: old and current files load quietly and unchanged, newer
         }
 
         // A version this build can't read counts as newer.
-        for (const char* version : { "Version: 2\n", "Version: 1.5\n", "Version: ~\n" }) {
+        const std::string next = "Version: " + std::to_string(kind.Newest + 1) + "\n";
+        for (const char* version : { next.c_str(), "Version: 1.5\n", "Version: ~\n" }) {
             CAPTURE(version);
             const std::string text = version + std::string(kind.Old) + "Unknown: kept\n";
             const auto file = dir.Write(name, text);
@@ -106,7 +109,7 @@ TEST_CASE("File version: old and current files load quietly and unchanged, newer
 
 TEST_CASE("File version: a newer file that cannot be backed up is not overwritten") {
     TempDir dir;
-    const std::string text = "Version: 2\nScene: Theirs\nEntities: []\n";
+    const std::string text = "Version: 3\nScene: Theirs\nEntities: []\n";
     const auto file = dir.Write("a.ehscene", text);
     for (int i = 0; i < 1000; ++i)   // every backup name taken
         fs::create_directory(file.string() + ".bak" + (i ? std::to_string(i) : ""));
@@ -164,7 +167,10 @@ TEST_CASE("File version: the shipped files are in the current format") {
             if (ext != ".ehproj" && ext != ".ehscene" && ext != ".ehmaterial" && ext != ".ehmaterialtype" &&
                 ext != ".ehpipeline") continue;
             CAPTURE(entry.path());
-            CHECK(YAML::LoadFile(entry.path().string())["Version"].as<int>(0) == kFileVersion);
+            const YAML::Node file = YAML::LoadFile(entry.path().string());
+            bool scripted = false;   // only a scene with scripts is the newer version
+            for (const auto& entity : file["Entities"]) scripted |= static_cast<bool>(entity["ScriptComponent"]);
+            CHECK(file["Version"].as<int>(0) == (scripted ? kSceneFileVersion : kFileVersion));
             ++checked;
         }
     CHECK(checked >= 19);
