@@ -39,6 +39,34 @@ number first; only gamepads count. Sticks are -1..1 with up positive and trigger
 zone applied. Button and axis names are in `Echelon/Core/GamepadCodes.hpp`. `SetOpen(false)` makes
 everything read as released until reopened.
 
+## Actions
+
+`InputActions` evaluates the same [actions](../editor/input-actions.md) scripts use. Update it after
+the `InputState`:
+
+```cpp
+InputActions m_Actions;
+
+void OnAttach() override {
+    std::vector<InputAction> actions;
+    std::string error;
+    if (ReadInputFile(Project::GetActive()->GetAssetsDirectory() / kInputFile, actions, error))
+        m_Actions.SetActions(actions);
+}
+
+void OnUpdate(float dt) override {
+    m_Input.Update();
+    m_Actions.Update(m_Input, dt);
+    if (m_Actions.Pressed("Jump")) { /* ... */ }
+    glm::vec2 move = m_Actions.Axis2("Move") * dt;
+}
+```
+
+Queries take an optional controller number. An unknown name reads at rest. `DefaultInputActions()`
+gives a new project's actions, `Actions()` and `SetActions()` change them in code, and
+`WriteInputFile` saves them. For hot reload, load the file through the `AssetManager` as an
+`InputActionsAsset` and call `SetActions` with it each frame; unchanged actions cost nothing.
+
 ## Input events
 
 Events are delivered to each layer's `OnEvent`, top layer first. Return `true`

@@ -28,6 +28,9 @@ click the viewport (again after **Restart**). **Esc** releases a locked cursor. 
 the input, `Ctrl+S`, `Ctrl+O` and `Ctrl+Shift+N` are its keys too and do nothing in the editor
 (pause, or click another panel, to use them); `Ctrl+P` and `F1` still work.
 
+[Input actions](input-actions.md) follow the same rule, controllers included, and
+`Input.ehinput` is reloaded during Play.
+
 A script error pauses Play and shows the file and line in the [Console](console.md). Saving a
 script during Play [reloads it](../scripting/writing-scripts.md#changing-a-script-while-it-runs).
 

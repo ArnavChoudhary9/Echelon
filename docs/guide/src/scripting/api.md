@@ -59,6 +59,19 @@ out).
 
 ## Input
 
+[Input actions](../editor/input-actions.md) are read by name. The optional second argument is a
+controller number, 0 to 3; without it keyboard, mouse and every controller are read.
+
+| Name | Meaning |
+| ---- | ------- |
+| `Input::Pressed("Jump")`, `Input::Held("Jump")`, `Input::Released("Jump")` | A Button action: went down in this frame, is down, went up |
+| `Input::Axis("Zoom")` | A 1D axis action, `float`, per second |
+| `Input::Axis2("Move")` | A 2D axis action, `vec2`, +y up, per second |
+
+An unknown name is a script error, and so is asking an action for another type than it has.
+
+The raw keys and mouse:
+
 | Name | Meaning |
 | ---- | ------- |
 | `Input::GetKey(Key::W)` | The key is held. Also takes a raw key code (`int`) |
@@ -87,7 +100,7 @@ out).
   `mousePosition` keeps its last value meanwhile (zero before the game first has input).
 - A stepped frame (the Step button) sees no presses or releases made during the pause.
 - Controllers are numbered as they are found: a new one takes the lowest free number. Only devices
-  the system knows as gamepads count. Their buttons and sticks can't be read from scripts yet.
+  the system knows as gamepads count. Their buttons and sticks are read through actions.
 - Scripts get input only while the viewport has focus (**after Play from the toolbar, click it**).
   The runner: whenever its window has focus.
 - Read `Input::mouseDelta` in `OnUpdate`: fixed updates repeat it, and a frame without one loses it.

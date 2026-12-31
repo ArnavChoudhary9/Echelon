@@ -11,6 +11,7 @@ MyGame/
 ├── Builds/                created automatically, currently unused
 ├── Resources/             created automatically, currently unused
 └── Assets/                all other assets
+    ├── Input.ehinput      the input actions
     ├── Materials/
     ├── Meshes/
     ├── Images/
