@@ -69,15 +69,12 @@ namespace Echelon {
         std::vector<Entity> GetSubtree(Entity root);
 
         /**
-         * @brief Copy @p source and everything under it, beside it under the same parent.
+         * @brief Copy @p subtree (as GetSubtree gives it) beside its root, under the same parent.
          *
          * The copies get new UUIDs, and parent links and saved "Entity" script values that point
          * inside the subtree point at the copies. Others are kept.
-         * @return The copy of @p source, or an invalid Entity.
+         * @return The copies, in the order of @p subtree.
          */
-        Entity Clone(Entity source);
-
-        /** @brief Clone for a caller that has the GetSubtree(source) already; the copies, in its order. */
         std::vector<Entity> CloneSubtree(const std::vector<Entity>& subtree);
 
         /**

@@ -16,6 +16,7 @@
  * subscribes and writes ctx->Selection; InspectorPanel reads ctx->Selection.
  */
 
+#include "imgui.h"
 #include "Echelon/Echelon.hpp"
 #include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
@@ -32,6 +33,9 @@ using namespace Echelon;
 // ------------------------------------------------------------------
 // EventBus message types (any-type pub/sub; no base class required)
 // ------------------------------------------------------------------
+
+// A menu, picker or dialog is open (the project manager's dialogs are popups too).
+inline bool AnyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup); }
 
 // Drag and drop payload of a Hierarchy row: its entt::entity.
 inline constexpr const char* kEntityPayload = "ECHELON_ENTITY";

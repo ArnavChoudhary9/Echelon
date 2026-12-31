@@ -151,11 +151,6 @@ namespace Echelon {
         return tree;
     }
 
-    Entity Scene::Clone(Entity source) {
-        const std::vector<Entity> copies = CloneSubtree(GetSubtree(source));
-        return copies.empty() ? Entity() : copies.front();
-    }
-
     std::vector<Entity> Scene::CloneSubtree(const std::vector<Entity>& subtree) {
         std::vector<Entity> sources = subtree;   // Entity's accessors are not const
         if (sources.empty()) return {};

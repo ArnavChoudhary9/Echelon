@@ -1,5 +1,6 @@
 #include <doctest.h>
 
+#include "CountLogged.hpp"
 #include "TempDir.hpp"
 
 #include "Echelon/Platform/OS.hpp"
@@ -88,14 +89,7 @@ namespace {
             Edits.EndPlay();
         }
 
-        int Logged(const std::string& part) const {
-            std::vector<LogEntry> entries;
-            LogBuffer::Get().ReadSince(Before, entries);
-            int count = 0;
-            for (const LogEntry& entry : entries)
-                if (entry.Message.find(part) != std::string::npos) ++count;
-            return count;
-        }
+        int Logged(const std::string& part) const { return CountLogged(Before, part); }
     };
 
     float Metallic(const Ref<Material>& m) { return m->Params.at("Metallic").Data[0]; }

@@ -34,6 +34,10 @@ namespace Echelon {
         entt::entity Handle{ entt::null };
     };
 
+    inline ScriptEntity ToScriptEntity(const Entity& entity) {
+        return { entity.GetScene(), static_cast<entt::entity>(entity) };
+    }
+
     /** @brief What scripts hold as `Mesh` and `Material`: an asset's handle, looked up on every access. */
     struct ScriptMesh     { UUID Handle = UUID::Null(); };
     struct ScriptMaterial { UUID Handle = UUID::Null(); };
@@ -86,7 +90,7 @@ namespace Echelon {
         /**
          * @brief Compile `code` as module `name`, replacing it. `name` is the file in errors.
          * Refused, because AngelScript gets them wrong: destructors, returned references, parameters
-         * by `&` or `&out`, very deeply nested code and a few more (see Refuses and RefusesSource).
+         * by `&` or `&out`, very deeply nested code and a few more (see RefusesSource, RefuseFunctions and RefuseTypes).
          */
         bool Build(const std::string& name, const std::string& code);
 
@@ -95,9 +99,6 @@ namespace Echelon {
          *        release those first. To keep one while building its replacement, rename it.
          */
         void Discard(asIScriptModule& module);
-
-        /** @brief Run `void function(Entity, float)` of a built module. */
-        bool Call(const std::string& module, const std::string& function, const Entity& entity, float dt);
 
         /**
          * @brief The class of a built module that is the script: the only one that can be constructed,
@@ -108,7 +109,8 @@ namespace Echelon {
         /** @brief Construct with no arguments, for @p self (may be invalid). Release() the result. */
         asIScriptObject* Create(asITypeInfo* type, const Entity& self);
 
-        /** @brief Run a method of @p object; @p arguments sets its parameters, if it has any. */
+        /** @brief Run a method of @p object, or a global function if it is nullptr; @p arguments sets
+         *         the parameters, if there are any. */
         bool Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self,
                     const std::function<void(asIScriptContext&)>& arguments = {});
 
@@ -125,7 +127,6 @@ namespace Echelon {
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
         bool RefusesSource(const std::string& name, const std::string& code);
-        bool Refuses(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
         bool Execute(asIScriptContext* context, const Entity& self);   // of a prepared context
 

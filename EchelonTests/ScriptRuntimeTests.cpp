@@ -1,5 +1,7 @@
 #include <doctest.h>
 
+#include "ScriptCall.hpp"
+#include "CountLogged.hpp"
 #include "TempDir.hpp"
 
 #include "Asset/AssetManager.hpp"
@@ -54,14 +56,7 @@ namespace {
             return e;
         }
         /** @brief Log lines since the start that contain @p part. */
-        int Logged(const std::string& part) const {
-            std::vector<LogEntry> entries;
-            LogBuffer::Get().ReadSince(Before, entries);
-            int count = 0;
-            for (const LogEntry& entry : entries)
-                if (entry.Message.find(part) != std::string::npos) ++count;
-            return count;
-        }
+        int Logged(const std::string& part) const { return CountLogged(Before, part); }
     };
 
     TransformComponent& Twin(const Ref<Scene>& scene, Entity source) {
@@ -561,7 +556,7 @@ TEST_CASE("scene: a clone gets new IDs, its own links, and references inside it 
         { "inside", "Entity", id(grandchild).ToString() }, { "self", "", id(root).ToString() },
         { "out", "Entity", id(outside).ToString() }, { "text", "string", id(child).ToString() } } } };
 
-    Entity copy = scene.Clone(root);
+    Entity copy = scene.CloneSubtree(scene.GetSubtree(root)).front();
     const std::vector<Entity> tree = scene.GetSubtree(copy);
     REQUIRE(tree.size() == 3);
     Entity copyChild = tree[1], copyGrandchild = tree[2];
@@ -789,7 +784,7 @@ TEST_CASE("scripts: math, and new temporaries passed where the compiler has had 
 
     ScriptEngine engine;   // outside a run
     REQUIRE(engine.Build("a", "Entity target = Find(\"e\"); void f(Entity e, float) { e.Destroy(); }"));
-    CHECK_FALSE(engine.Call("a", "f", {}, 0.0f));
+    CHECK_FALSE(Call(engine, "a", "f", {}, 0.0f));
     CHECK(engine.GetError().find("Only a running game") != std::string::npos);
 }
 

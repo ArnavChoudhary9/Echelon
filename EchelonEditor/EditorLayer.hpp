@@ -53,11 +53,11 @@ public:
     virtual ~EditorLayer() {}
 
     virtual void OnAttach() override {
+        m_Ctx = CreateRef<EditorContext>();
         m_Runtime.SetMaterialWriteHook([this](const Ref<Material>& material, const UUID& handle,
                                               const std::string& source) {
             m_Ctx->Materials.BeforeScriptWrite(material, handle, source);
         });
-        m_Ctx = CreateRef<EditorContext>();
 
         auto& window = Application::Get().GetWindow();
 
@@ -204,9 +204,8 @@ public:
 
         SyncViewportSize();
 
-        // Any popup: a locked cursor couldn't reach it (the project manager's dialogs are popups).
-        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() &&
-                                 !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+        // Not under a popup: a locked cursor couldn't reach it.
+        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() && !AnyPopupOpen();
         if (m_Ctx->IsPlaying) {
             m_Runtime.SetInputEnabled(scriptInput);
             if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();
@@ -279,8 +278,8 @@ public:
             if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
             if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
             // Ctrl+P toggles play/edit, F1 the free camera; plain P and ` are the game's. Not under a
-            // popup (the project manager's dialogs are popups). Routed through the bus like the toolbar.
-            if (ctrl && e.GetKeyCode() == Key::P && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
+            // popup. Routed through the bus like the toolbar.
+            if (ctrl && e.GetKeyCode() == Key::P && !AnyPopupOpen())
                 PublishEvent(EditorCommandEvent{ m_Ctx->IsPlaying ? EditorAction::Stop
                                                                   : EditorAction::Play });
             if (e.GetKeyCode() == Key::F1)
