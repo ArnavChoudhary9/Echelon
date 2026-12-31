@@ -39,7 +39,7 @@ object under the cursor.
 
 \* Except while you're typing in the [Console](console.md)'s command line or
 search box. `Ctrl+S`, `Ctrl+O` and `Ctrl+Shift+N` are also off while a running game
-has the input (Play, not paused, viewport focused); `Ctrl+P` and `F1` always work. The command line has [its own keys](console.md#commands).
+has the input (Play, not paused, viewport focused); `Ctrl+P` and `F1` still work then. The command line has [its own keys](console.md#commands).
 
 ## Panel layout
 
