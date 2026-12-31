@@ -19,6 +19,16 @@
 #include <unordered_set>
 #include <utility>
 
+// Dist compiles the log macros out, but script errors must still reach the host.
+#ifdef ECHELON_DIST
+    #include "Logger/LogBuffer.hpp"
+    #include "spdlog/fmt/fmt.h"
+    #undef ECHELON_LOG_WARN
+    #undef ECHELON_LOG_ERROR
+    #define ECHELON_LOG_WARN(...)  ::Echelon::LogBuffer::Get().Push(::Echelon::LogLevel::Warn, "Script", fmt::format(__VA_ARGS__))
+    #define ECHELON_LOG_ERROR(...) ::Echelon::LogBuffer::Get().Push(::Echelon::LogLevel::Error, "Script", fmt::format(__VA_ARGS__))
+#endif
+
 namespace Echelon {
 
     namespace {
@@ -232,7 +242,7 @@ namespace Echelon {
 
         asIScriptObject* object = cls.Type ? Construct(cls.Type, owner, slot.Fields) : nullptr;
         if (!object) {
-            if (cls.Type) RequestPause();
+            if (cls.Type) PauseOnError();
             m_Missing.push_back({ owner, index, handle });
             return;
         }
@@ -361,7 +371,7 @@ namespace Echelon {
         ECHELON_LOG_ERROR("[Script] {} ({} of '{}')", m_Scripts->GetError(), name,
                           entity.GetComponent<TagComponent>().Tag);
         instance.Failed = true;   // or an endless loop costs its time limit for every fixed step
-        RequestPause();
+        PauseOnError();
     }
 
     void ScriptRuntime::Run(Instance& instance, Callback callback,
@@ -503,9 +513,10 @@ namespace Echelon {
             for (Instance& instance : m_Instances) {
                 if (!instance.Methods[OnEvent]) continue;
                 if (++calls > kMaxEventCalls) {
-                    ECHELON_LOG_ERROR("[Script] Too many event calls in one tick ({} events, limit {}); the rest "
-                                      "are dropped", events.size(), kMaxEventCalls);
-                    RequestPause();
+                    if (!m_SwitchOffFailed || !std::exchange(m_FloodLogged, true))
+                        ECHELON_LOG_ERROR("[Script] Too many event calls in one tick ({} events, limit {}); the rest "
+                                          "are dropped", events.size(), kMaxEventCalls);
+                    PauseOnError();
                     return;
                 }
                 Run(instance, OnEvent, [&](asIScriptContext& context) {
@@ -530,7 +541,7 @@ namespace Echelon {
                     dying.insert(entity);
         for (Instance& instance : m_Instances) {
             if (!instance.Started || !dying.count(instance.Owner)) continue;
-            instance.Failed = false;
+            if (!m_SwitchOffFailed) instance.Failed = false;
             Run(instance, OnDestroy);
         }
         for (const entt::entity root : roots)
@@ -601,7 +612,7 @@ namespace Echelon {
         ReleaseDead();   // the editor can delete entities too
         Instantiate(std::exchange(m_Cloned, {}));
         for (Instance& instance : m_Instances)
-            instance.Failed = false;
+            if (!m_SwitchOffFailed) instance.Failed = false;
         for (Instance& instance : m_Instances) {
             if (instance.Started) continue;
             instance.Started = true;   // once, even if it fails
@@ -634,7 +645,7 @@ namespace Echelon {
         if (m_Scripts) m_Scripts->GetState().Input = false;
         m_TickClones = m_TickEvents = 0;   // OnDestroy's own calls work; what they queue is dropped below
         for (Instance& instance : m_Instances) {
-            instance.Failed = false;
+            if (!m_SwitchOffFailed) instance.Failed = false;
             if (instance.Started) Run(instance, OnDestroy);
         }
         for (Instance& instance : m_Instances)
@@ -642,6 +653,7 @@ namespace Echelon {
         m_Instances.clear();
         m_Classes.clear();
         m_Missing.clear();
+        m_FloodLogged = false;
         m_Cloned.clear();
         m_Destroyed.clear();
         m_Events.clear();
