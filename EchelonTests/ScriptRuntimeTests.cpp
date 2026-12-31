@@ -1,5 +1,6 @@
 #include <doctest.h>
 
+#include "ScriptCall.hpp"
 #include "TempDir.hpp"
 
 #include "Asset/AssetManager.hpp"
@@ -789,7 +790,7 @@ TEST_CASE("scripts: math, and new temporaries passed where the compiler has had 
 
     ScriptEngine engine;   // outside a run
     REQUIRE(engine.Build("a", "Entity target = Find(\"e\"); void f(Entity e, float) { e.Destroy(); }"));
-    CHECK_FALSE(engine.Call("a", "f", {}, 0.0f));
+    CHECK_FALSE(Call(engine, "a", "f", {}, 0.0f));
     CHECK(engine.GetError().find("Only a running game") != std::string::npos);
 }
 

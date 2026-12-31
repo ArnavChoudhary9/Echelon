@@ -16,15 +16,104 @@ namespace Echelon {
         // AngelScript's parser and compiler recurse: a Debug build segfaults near 2000 brackets.
         constexpr int kMaxSourceNesting = 256;
 
-        std::string Line(const char* section, int line, const char* message) {
+        std::string Line(const char* section, int line, const std::string& message) {
             return std::string(section ? section : "?") + ":" + std::to_string(line) + ": " + message;
+        }
+
+        void Append(std::string& errors, const std::string& error) {
+            if (!errors.empty()) errors += '\n';
+            errors += error;
         }
 
         void OnMessage(const asSMessageInfo* message, void* error) {
             if (message->type != asMSGTYPE_ERROR) return;
-            std::string& out = *static_cast<std::string*>(error);
-            if (!out.empty()) out += '\n';
-            out += Line(message->section, message->row, message->message);
+            Append(*static_cast<std::string*>(error), Line(message->section, message->row, message->message));
+        }
+
+        struct Declared { const char* Section = nullptr; int Line = 0; };
+        Declared DeclaredAt(asIScriptFunction& function) {
+            Declared at;
+            function.GetDeclaredAt(&at.Section, &at.Line, nullptr);
+            return at;
+        }
+
+        // What AngelScript compiles that can use freed memory, so none is allowed:
+        //  - a returned reference: `Transform& f(Entity e) { return e.transform; }` points into a freed parameter;
+        //  - a `T&` or `const T&` parameter: the caller does not keep the object alive, so
+        //    `@global = null` inside `f(global)` frees what the parameter points at (`&in` copies, and is fine);
+        //  - a destructor: one that clears the last handle to its own object frees it twice;
+        //  - `opAssign` or a copy constructor: `W c = w;` frees `w` if a member's copy clears the handle, and
+        //    with `C(C@)` passing a `C` by value frees it even without that.
+        bool RefuseFunctions(asIScriptEngine& engine, asIScriptModule& module, std::string& errors) {
+            bool refused = false;
+            // Every function the engine holds, as no narrower list has lambdas and funcdefs. Nothing
+            // refused survives a Build, so whatever is found here is from this one.
+            for (int id = 0; id <= engine.GetLastFunctionId(); ++id) {
+                asIScriptFunction* function = engine.GetFunctionById(id);
+                if (!function) continue;
+                const asEFuncType kind = function->GetFuncType();
+                if (kind != asFUNC_SCRIPT && kind != asFUNC_FUNCDEF && kind != asFUNC_INTERFACE) continue;
+                const Declared at = DeclaredAt(*function);
+                // A script function on line 0 is the compiler's own, such as a copy constructor taking `const T&`.
+                if (kind == asFUNC_SCRIPT && at.Line == 0) continue;
+
+                const char* problem = nullptr;
+                asDWORD flags = 0;
+                function->GetReturnTypeId(&flags);
+                if (flags & asTM_INOUTREF) problem = "Scripts can't return a reference: ";
+                for (asUINT p = 0; p < function->GetParamCount(); ++p) {
+                    function->GetParam(p, nullptr, &flags);
+                    if ((flags & asTM_INOUTREF) == asTM_INOUTREF)
+                        problem = "Scripts can't take a parameter by `&`, only by `&in`, value or `@`: ";
+                }
+                if (!problem) continue;
+                Append(errors, Line(at.Section ? at.Section : module.GetName(), at.Line,
+                                    std::string(problem) + function->GetDeclaration()));
+                refused = true;
+            }
+            return refused;
+        }
+
+        bool RefuseTypes(asIScriptModule& module, std::string& errors) {
+            bool refused = false;
+            const auto refuse = [&](const std::string& error) {
+                Append(errors, error);
+                refused = true;
+            };
+            for (asUINT i = 0; i < module.GetObjectTypeCount(); ++i) {
+                asITypeInfo* type = module.GetObjectTypeByIndex(i);
+                // Its objects would belong to several modules, and Discard clears a module's.
+                if (type->GetFlags() & asOBJ_SHARED)
+                    refuse(module.GetName() + std::string(": Scripts can't declare `shared` classes: ") + type->GetName());
+                // The compiler's own copies call these on a member without keeping the source alive.
+                const auto refuseCopy = [&](asIScriptFunction* function) {
+                    const Declared at = DeclaredAt(*function);
+                    if (at.Line == 0) return;   // the compiler's own
+                    refuse(Line(at.Section, at.Line, std::string("Scripts can't declare `opAssign` or a copy constructor: ")
+                                                     + function->GetDeclaration()));
+                };
+                for (asUINT m = 0; m < type->GetMethodCount(); ++m) {
+                    asIScriptFunction* method = type->GetMethodByIndex(m, false);
+                    if (std::string_view(method->GetName()) == "opAssign") refuseCopy(method);
+                }
+                // A constructor taking only its own class, `&` or `@`, is a copy constructor to AngelScript.
+                for (asUINT f = 0; f < type->GetFactoryCount(); ++f) {
+                    asIScriptFunction* factory = type->GetFactoryByIndex(f);
+                    int parameter = 0;
+                    if (factory->GetParamCount() == 1 && factory->GetParam(0, &parameter) >= 0 &&
+                        (parameter & ~(asTYPEID_HANDLETOCONST | asTYPEID_OBJHANDLE)) == type->GetTypeId())
+                        refuseCopy(factory);
+                }
+                // Listed only when the class declares `~`.
+                for (asUINT b = 0; b < type->GetBehaviourCount(); ++b) {
+                    asEBehaviours behaviour;
+                    asIScriptFunction* function = type->GetBehaviourByIndex(b, &behaviour);
+                    if (behaviour != asBEHAVE_DESTRUCT) continue;
+                    const Declared at = DeclaredAt(*function);
+                    refuse(Line(at.Section, at.Line, std::string("Scripts can't declare a destructor: ~") + type->GetName()));
+                }
+            }
+            return refused;
         }
     }
 
@@ -69,8 +158,7 @@ namespace Echelon {
         if (std::chrono::steady_clock::now() < self->m_Deadline) return;
         const char* section = nullptr;
         const int line = context->GetLineNumber(0, nullptr, &section);
-        if (!self->m_Error.empty()) self->m_Error += '\n';
-        self->m_Error += Line(section, line, "Script ran too long");
+        Append(self->m_Error, Line(section, line, "Script ran too long"));
         context->Abort();   // unlike an exception, a script can't catch this
     }
 
@@ -80,8 +168,12 @@ namespace Echelon {
         if (RefusesSource(name, code)) return false;
         asIScriptModule* module = m_Engine->GetModule(name.c_str(), asGM_ALWAYS_CREATE);
         module->AddScriptSection(name.c_str(), code.c_str(), code.size());
-        if (module->Build() >= 0 && !Refuses(*module) && module->ResetGlobalVars() >= 0)
-            return true;
+        if (module->Build() >= 0) {
+            // Both, so that every refusal is reported.
+            bool refused = RefuseFunctions(*m_Engine, *module, m_Error);
+            refused |= RefuseTypes(*module, m_Error);
+            if (!refused && module->ResetGlobalVars() >= 0) return true;
+        }
         Discard(*module);
         return false;
     }
@@ -178,138 +270,26 @@ namespace Echelon {
                 ++depth;
             }
 
-            if (depth > kMaxSourceNesting) {
-                m_Error = Line(name.c_str(), tokenLine, "Code is nested too deeply");
+            const auto refuse = [&](const std::string& problem) {
+                m_Error = Line(name.c_str(), tokenLine, problem);
                 return true;
-            }
-            if (token == "out" && previous == "&") {
-                m_Error = Line(name.c_str(), tokenLine, "Scripts can't declare `&out` parameters: return the value instead");
-                return true;
-            }
+            };
+            if (depth > kMaxSourceNesting) return refuse("Code is nested too deeply");
+            if (token == "out" && previous == "&")
+                return refuse("Scripts can't declare `&out` parameters: return the value instead");
             // The string add-on's: `scan` takes `?&out`, and `regexFind` runs std::regex, which
             // overflows the native stack on long input.
-            if (token == "(" && (previous == "scan" || previous == "regexFind")) {
-                m_Error = Line(name.c_str(), tokenLine, ("Scripts can't call `" + previous + "`").c_str());
-                return true;
-            }
+            if (token == "(" && (previous == "scan" || previous == "regexFind"))
+                return refuse("Scripts can't call `" + previous + "`");
             // AngelScript's compiler segfaults on a mixin whose `opAssign` takes the class including it.
-            if (word && previous == "mixin") {
-                m_Error = Line(name.c_str(), tokenLine, "Scripts can't declare a `mixin`");
-                return true;
-            }
+            if (word && previous == "mixin") return refuse("Scripts can't declare a `mixin`");
             previous = token;
         }
         return false;
     }
 
-    // What AngelScript compiles that can use freed memory, so none is allowed:
-    //  - a returned reference: `Transform& f(Entity e) { return e.transform; }` points into a freed parameter;
-    //  - a `T&` or `const T&` parameter: the caller does not keep the object alive, so
-    //    `@global = null` inside `f(global)` frees what the parameter points at (`&in` copies, and is fine);
-    //  - a destructor: one that clears the last handle to its own object frees it twice;
-    //  - `opAssign` or a copy constructor: `W c = w;` frees `w` if a member's copy clears the handle, and
-    //    with `C(C@)` passing a `C` by value frees it even without that.
-    bool ScriptEngine::Refuses(asIScriptModule& module) {
-        bool refused = false;
-        // Every function the engine holds, as no narrower list has lambdas and funcdefs. Nothing
-        // refused survives a Build, so whatever is found here is from this one.
-        for (int id = 0; id <= m_Engine->GetLastFunctionId(); ++id) {
-            asIScriptFunction* function = m_Engine->GetFunctionById(id);
-            if (!function) continue;
-            const asEFuncType kind = function->GetFuncType();
-            if (kind != asFUNC_SCRIPT && kind != asFUNC_FUNCDEF && kind != asFUNC_INTERFACE) continue;
-            const char* section = nullptr;
-            int line = 0;
-            function->GetDeclaredAt(&section, &line, nullptr);
-            // A script function on line 0 is the compiler's own, such as a copy constructor taking `const T&`.
-            if (kind == asFUNC_SCRIPT && line == 0) continue;
-
-            const char* problem = nullptr;
-            asDWORD flags = 0;
-            function->GetReturnTypeId(&flags);
-            if (flags & asTM_INOUTREF) problem = "Scripts can't return a reference: ";
-            for (asUINT p = 0; p < function->GetParamCount(); ++p) {
-                function->GetParam(p, nullptr, &flags);
-                if ((flags & asTM_INOUTREF) == asTM_INOUTREF)
-                    problem = "Scripts can't take a parameter by `&`, only by `&in`, value or `@`: ";
-            }
-            if (!problem) continue;
-            if (!m_Error.empty()) m_Error += '\n';
-            m_Error += Line(section ? section : module.GetName(), line,
-                            (std::string(problem) + function->GetDeclaration()).c_str());
-            refused = true;
-        }
-
-        for (asUINT i = 0; i < module.GetObjectTypeCount(); ++i) {
-            asITypeInfo* type = module.GetObjectTypeByIndex(i);
-            // Its objects would belong to several modules, and Discard clears a module's.
-            if (type->GetFlags() & asOBJ_SHARED) {
-                if (!m_Error.empty()) m_Error += '\n';
-                m_Error += module.GetName() + std::string(": Scripts can't declare `shared` classes: ") + type->GetName();
-                refused = true;
-            }
-            // The compiler's own copies call these on a member without keeping the source alive.
-            const auto refuseCopy = [&](asIScriptFunction* function) {
-                const char* section = nullptr;
-                int line = 0;
-                function->GetDeclaredAt(&section, &line, nullptr);
-                if (line == 0) return;   // the compiler's own
-                if (!m_Error.empty()) m_Error += '\n';
-                m_Error += Line(section, line, (std::string("Scripts can't declare `opAssign` or a copy constructor: ")
-                                               + function->GetDeclaration()).c_str());
-                refused = true;
-            };
-            for (asUINT m = 0; m < type->GetMethodCount(); ++m) {
-                asIScriptFunction* method = type->GetMethodByIndex(m, false);
-                if (std::string_view(method->GetName()) == "opAssign") refuseCopy(method);
-            }
-            // A constructor taking only its own class, `&` or `@`, is a copy constructor to AngelScript.
-            for (asUINT f = 0; f < type->GetFactoryCount(); ++f) {
-                asIScriptFunction* factory = type->GetFactoryByIndex(f);
-                int parameter = 0;
-                if (factory->GetParamCount() == 1 && factory->GetParam(0, &parameter) >= 0 &&
-                    (parameter & ~(asTYPEID_HANDLETOCONST | asTYPEID_OBJHANDLE)) == type->GetTypeId())
-                    refuseCopy(factory);
-            }
-            // Listed only when the class declares `~`.
-            for (asUINT b = 0; b < type->GetBehaviourCount(); ++b) {
-                asEBehaviours behaviour;
-                asIScriptFunction* function = type->GetBehaviourByIndex(b, &behaviour);
-                if (behaviour != asBEHAVE_DESTRUCT) continue;
-                const char* section = nullptr;
-                int line = 0;
-                function->GetDeclaredAt(&section, &line, nullptr);
-                if (!m_Error.empty()) m_Error += '\n';
-                m_Error += Line(section, line, (std::string("Scripts can't declare a destructor: ~")
-                                               + type->GetName()).c_str());
-                refused = true;
-            }
-        }
-        return refused;
-    }
-
-    bool ScriptEngine::Call(const std::string& module, const std::string& function, const Entity& entity, float dt) {
-        m_Error.clear();
-        asIScriptModule* built = m_Engine->GetModule(module.c_str());
-        asIScriptFunction* target =
-            built ? built->GetFunctionByDecl(("void " + function + "(Entity, float)").c_str()) : nullptr;
-        if (!target) {
-            m_Error = module + ": no function 'void " + function + "(Entity, float)'";
-            return false;
-        }
-
-        asIScriptContext* context = m_Engine->RequestContext();
-        context->Prepare(target);
-        ScriptEntity argument{ entity.GetScene(), static_cast<entt::entity>(entity) };
-        context->SetArgObject(0, &argument);
-        context->SetArgFloat(1, dt);
-        const bool finished = Execute(context, entity);
-        m_Engine->ReturnContext(context);
-        return finished;
-    }
-
     bool ScriptEngine::Execute(asIScriptContext* context, const Entity& self) {
-        m_Self = { self.GetScene(), static_cast<entt::entity>(self) };
+        m_Self = ToScriptEntity(self);
         const int result = context->Execute();
         m_Self = {};
         if (result == asEXECUTION_EXCEPTION) {
@@ -365,7 +345,7 @@ namespace Echelon {
         m_Error.clear();
         asIScriptContext* context = m_Engine->RequestContext();
         context->Prepare(method);
-        context->SetObject(object);
+        if (object) context->SetObject(object);
         if (arguments) arguments(*context);
         const bool finished = Execute(context, self);
         m_Engine->ReturnContext(context);

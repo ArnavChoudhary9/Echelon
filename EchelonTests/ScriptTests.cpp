@@ -1,5 +1,7 @@
 #include "doctest.h"
 
+#include "ScriptCall.hpp"
+
 #include "ECS/Components.hpp"
 #include "Scene/Scene.hpp"
 #include "Script/ScriptEngine.hpp"
@@ -19,7 +21,7 @@ namespace {
 
     // Build `code` and call its `run`; the error text, empty on success.
     std::string Run(ScriptEngine& scripts, const std::string& code, Entity entity = {}, float dt = 0.5f) {
-        if (!scripts.Build("test.as", code) || !scripts.Call("test.as", "run", entity, dt))
+        if (!scripts.Build("test.as", code) || !Call(scripts, "test.as", "run", entity, dt))
             return scripts.GetError();
         return {};
     }
@@ -150,31 +152,31 @@ void empty(Entity, float) {
 }
 void valid(Entity other, float) { other.transform.position.x = held.e.valid ? 1 : 2; }
 )"));
-    REQUIRE(scripts.Call("test.as", "store", victim, 0));
-    REQUIRE(scripts.Call("test.as", "use", {}, 0));
+    REQUIRE(Call(scripts, "test.as", "store", victim, 0));
+    REQUIRE(Call(scripts, "test.as", "use", {}, 0));
     CHECK(Position(victim).x == 1);
 
-    CHECK_FALSE(scripts.Call("test.as", "empty", {}, 0));
+    CHECK_FALSE(Call(scripts, "test.as", "empty", {}, 0));
     CHECK(Contains(scripts.GetError(), "test.as:13: "));
 
     scene->DestroyEntity(victim);
-    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK_FALSE(Call(scripts, "test.as", "use", {}, 0));
     CHECK(Contains(scripts.GetError(), "test.as:7: Transform of an entity that no longer exists"));
-    CHECK_FALSE(scripts.Call("test.as", "write", {}, 0));
+    CHECK_FALSE(Call(scripts, "test.as", "write", {}, 0));
     CHECK(Contains(scripts.GetError(), "test.as:10: "));
     CHECK(Position(canary) == glm::vec3(0.0f));
 
     // The slot is reused under a new version, so the old handle stays dead.
     Entity reused = scene->AddEntity("reused");
-    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK_FALSE(Call(scripts, "test.as", "use", {}, 0));
     CHECK(Position(reused) == glm::vec3(0.0f));
 
-    REQUIRE(scripts.Call("test.as", "valid", canary, 0));
+    REQUIRE(Call(scripts, "test.as", "valid", canary, 0));
     CHECK(Position(canary).x == 2);
 
-    REQUIRE(scripts.Call("test.as", "store", canary, 0));
+    REQUIRE(Call(scripts, "test.as", "store", canary, 0));
     scene.reset();
-    CHECK_FALSE(scripts.Call("test.as", "use", {}, 0));
+    CHECK_FALSE(Call(scripts, "test.as", "use", {}, 0));
     CHECK(Contains(scripts.GetError(), "test.as:7: "));
 }
 
@@ -459,9 +461,9 @@ TEST_CASE("script: shared classes are refused, so a rebuild leaves other modules
     const char* code = "class N { N@ next; } N@ head; void run(Entity, float) { if (head is null) { @head = N(); @head.next = N(); } else { @head.next.next = null; } }";
     REQUIRE(scripts.Build("a.as", code));
     REQUIRE(scripts.Build("b.as", code));
-    REQUIRE(scripts.Call("b.as", "run", {}, 0));
+    REQUIRE(Call(scripts, "b.as", "run", {}, 0));
     REQUIRE(scripts.Build("a.as", code));
-    CHECK(scripts.Call("b.as", "run", {}, 0));   // b's chain is still linked
+    CHECK(Call(scripts, "b.as", "run", {}, 0));   // b's chain is still linked
 }
 
 TEST_CASE("script: string formatting errors are script errors") {
