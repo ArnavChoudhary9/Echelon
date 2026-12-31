@@ -87,7 +87,7 @@ This document outlines best practices for building and maintaining a **modular C
   * **GLFW** (windowing/input)
   * **Glad** (OpenGL loader)
   * **ImGui** (UI)
-  * **AngelScript** (scripting, planned)
+  * **AngelScript** (scripting)
   * **STB** libs (images, audio helpers)
 
 ---

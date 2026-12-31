@@ -48,6 +48,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
 - *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
 - *v0.2.1:* editor shortcuts stay live during Play, so a game using Ctrl with S or O also saves or opens the project dialog (found by reading)
+- *v0.2.2:* `OS::OpenInTextEditor` fails without a log line when `pipe2` fails, though `OS.hpp` says failures are logged (found by reading)
 
 **v0.1.1 leftovers (P3)**
 - Emissive surfaces light only themselves (REN-1)
@@ -163,8 +164,8 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## 🚧 In Progress
 
-- **RUN-1** (v0.2.0): the engine runtime is in (`Scene/SceneRuntime`, step 2); the runner without the editor (`EchelonRunner`) is in (step 9)
-- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); logging, transform, time, input and cursor API are in (step 4); clone, destroy, find, events, timers and math are in (step 5); values, Inspector fields and hot reload are steps 6-8; the demo and the guide are step 10
+- **RUN-1** (v0.2.0): ready for user testing on `pre-dev`, not released: play runtime (`Scene/SceneRuntime`) and `EchelonRunner`
+- **RUN-2** (v0.2.0): ready for user testing on `pre-dev`, not released: AngelScript components, API, Inspector fields, hot reload, demo and guide ([release notes draft](plans/v0.2.0.md#release-notes-draft))
 
 ## ✅ Done
 
