@@ -8,10 +8,15 @@ It's a tab beside the Content Browser. If you closed it, reopen it with
 
 ## Reading a line
 
-Lines are coloured by level: Trace, Debug, Info, Warn, Error or Fatal. Hover a
-line to see when it was logged, its source and level, and the `file:line` in
-the code that logged it (when known). A message with several lines shows only
-its first line, ending in `...`; the tooltip has the full text.
+Each entry is one line: an icon for its level, the source, the message and, at
+the far right, the time it was logged. Warnings and errors have a coloured icon
+and message. A message with several lines shows only its first line, ending in
+`...`, and so does a line too long for the panel.
+
+**Click** an entry to see all of it in a details area below the list: the full
+message and the `file:line` in the code that logged it (when known). The text
+there can be selected and copied (`Ctrl+C`). Click the entry again, or
+**Close**, to put the details away. Hovering a line shows the same in a tooltip.
 
 The **source** is the part of the program the line came from:
 
@@ -38,8 +43,8 @@ The **source** is the part of the program the line came from:
 | Trace / Debug / Info / Warn / Error    | Show or hide a level. The number is how many lines it has. Fatal counts as Error. |
 | Sources                                | Tick the sources you want to see. A source appears in the list once it has logged something. |
 | Search box                             | Shows only lines whose message matches. Separate several terms with commas; `-word` leaves out lines containing *word*. |
-| Collapse                               | Merges identical log lines into the first one, with a `×N` count. Command lines and replies never merge |
-| Timestamps                             | Shows the time in front of each line |
+| Collapse                               | Merges identical log lines into one row, which stays where the first appeared and shows the latest time, with a `×N` count left of it. Command lines and replies never merge |
+| Timestamps                             | Shows the time at the end of each line |
 | Auto-scroll                            | Keeps the newest line in view. Scroll up to pause it; scroll back to the bottom to resume. |
 | Clear                                  | Empties the panel. The [log files](../getting-started/launching.md#logs) aren't touched. |
 
