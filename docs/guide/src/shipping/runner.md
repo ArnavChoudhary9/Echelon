@@ -15,5 +15,8 @@ the editor and runs from the build folder; the AppImage does not include it.
 - `Debug::Log` lines and script errors go to the terminal. Release and Debug builds also write
   `Echelon Runner.log` and `ECHELON.log` to the [log folder](../getting-started/launching.md).
 
+[Scripts](../scripting/writing-scripts.md) can crash or hang it: only run projects you trust.
+Try it on the [sample game](../scripting/sample-game.md).
+
 The runner never creates, repairs or saves anything in the project. A wrong path, or a start scene
 that is missing or can't be read, ends it with a message and a non-zero exit code.

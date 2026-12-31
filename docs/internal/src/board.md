@@ -164,7 +164,7 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 ## 🚧 In Progress
 
 - **RUN-1** (v0.2.0): the engine runtime is in (`Scene/SceneRuntime`, step 2); the runner without the editor (`EchelonRunner`) is in (step 9)
-- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); logging, transform, time, input and cursor API are in (step 4); clone, destroy, find, events, timers and math are in (step 5); values, Inspector fields and hot reload are steps 6-8
+- **RUN-2** (v0.2.0): script asset, component and runtime are in (step 3); logging, transform, time, input and cursor API are in (step 4); clone, destroy, find, events, timers and math are in (step 5); values, Inspector fields and hot reload are steps 6-8; the demo and the guide are step 10
 
 ## ✅ Done
 

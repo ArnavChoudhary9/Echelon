@@ -52,7 +52,20 @@ Entities:
       CastsShadows: true
       ShadowBias: 0.0015
       Enabled: true
+    ScriptComponent:               # makes the scene Version: 2
+      Scripts:
+        - ScriptHandle: ""         # the asset's handle; if empty or unknown, ScriptSource is used
+          ScriptSource: Scripts/Player.as
+          Fields:                  # only the values changed in the Inspector
+            - { Name: speed, Type: float, Value: 8 }
+            - { Name: target, Type: Entity, Value: <uuid> }
+            - { Name: paint, Type: Material, Value: Materials/Gold.ehmaterial }   # or a handle
 ```
+
+## `.as`
+
+Scripts are plain text [AngelScript](../scripting/writing-scripts.md), one class that runs per
+file, anywhere under `Assets/` (the editor makes them in `Assets/Scripts/`).
 
 ## `.ehmaterial`
 

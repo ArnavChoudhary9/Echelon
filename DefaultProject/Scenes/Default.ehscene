@@ -1,4 +1,4 @@
-Version: 1
+Version: 2
 Scene: Default Scene
 Entities:
   - IDComponent:
@@ -6,8 +6,8 @@ Entities:
     TagComponent:
       Tag: Camera
     TransformComponent:
-      Position: [0, 7, 10]
-      Rotation: [-30, 0, 0]
+      Position: [0, 9, 11]
+      Rotation: [-38, 0, 0]
       Scale: [1, 1, 1]
     RelationshipComponent:
       Parent: ~
@@ -42,7 +42,7 @@ Entities:
     TagComponent:
       Tag: Sphere_Metal
     TransformComponent:
-      Position: [-6, 0.6, -1]
+      Position: [-6, 0.8, -1]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -52,12 +52,17 @@ Entities:
       MeshSource: Sphere
     MaterialComponent:
       MaterialSource: Materials/Metal.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Collectible.as
+          Fields: []
   - IDComponent:
       ID: 22222222-0002-4111-8111-111111111111
     TagComponent:
       Tag: Sphere_Gold
     TransformComponent:
-      Position: [-3, 0.6, -1]
+      Position: [-3.5, 0.8, -4]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -67,12 +72,17 @@ Entities:
       MeshSource: Sphere
     MaterialComponent:
       MaterialSource: Materials/Gold.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Collectible.as
+          Fields: []
   - IDComponent:
       ID: 22222222-0003-4111-8111-111111111111
     TagComponent:
       Tag: Sphere_Plastic
     TransformComponent:
-      Position: [0, 0.6, -1]
+      Position: [0, 0.8, -5]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -82,12 +92,17 @@ Entities:
       MeshSource: Sphere
     MaterialComponent:
       MaterialSource: Materials/Plastic.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Collectible.as
+          Fields: []
   - IDComponent:
       ID: 22222222-0004-4111-8111-111111111111
     TagComponent:
       Tag: Sphere_Orange
     TransformComponent:
-      Position: [3, 0.6, -1]
+      Position: [3.5, 0.8, -4]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -97,12 +112,17 @@ Entities:
       MeshSource: Sphere
     MaterialComponent:
       MaterialSource: Materials/Orange.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Collectible.as
+          Fields: []
   - IDComponent:
       ID: 22222222-0005-4111-8111-111111111111
     TagComponent:
       Tag: Sphere_Rough
     TransformComponent:
-      Position: [6, 0.6, -1]
+      Position: [6, 0.8, -1]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -112,12 +132,17 @@ Entities:
       MeshSource: Sphere
     MaterialComponent:
       MaterialSource: Materials/Rough.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Collectible.as
+          Fields: []
   - IDComponent:
       ID: e05e1d3d-9ba6-4ef9-845b-bd9ea1a488cb
     TagComponent:
       Tag: Cube
     TransformComponent:
-      Position: [-2.5, 0.6, 3]
+      Position: [-10, 0.6, 1]
       Rotation: [0, 0, 0]
       Scale: [1.2, 1.2, 1.2]
     RelationshipComponent:
@@ -132,7 +157,7 @@ Entities:
     TagComponent:
       Tag: Monkey
     TransformComponent:
-      Position: [2.5, 1.0, 3]
+      Position: [0, 1, 2]
       Rotation: [0, 0, 0]
       Scale: [1, 1, 1]
     RelationshipComponent:
@@ -142,6 +167,11 @@ Entities:
       MeshSource: Meshes/Monkey.obj
     MaterialComponent:
       MaterialSource: Materials/Orange.ehmaterial
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Player.as
+          Fields: []
   - IDComponent:
       ID: 5c0a1e2f-3b4d-4e5a-8f60-71a2b3c4d5e6
     TagComponent:
@@ -156,7 +186,7 @@ Entities:
     LightComponent:
       Type: 0
       Color: [1.0, 0.96, 0.9]
-      Intensity: 2.5
+      Intensity: 1.2
       Range: 40
       InnerAngle: 25
       OuterAngle: 35
@@ -168,7 +198,7 @@ Entities:
     TagComponent:
       Tag: Spot
     TransformComponent:
-      Position: [0, 9, 3]
+      Position: [0, 9, 4.6]
       Rotation: [-72, 0, 0]
       Scale: [1, 1, 1]
     RelationshipComponent:
@@ -184,6 +214,11 @@ Entities:
       CastsShadows: true
       ShadowBias: 0.0015
       Enabled: true
+    ScriptComponent:
+      Scripts:
+        - ScriptHandle: ""
+          ScriptSource: Scripts/Lamp.as
+          Fields: []
   - IDComponent:
       ID: 5c0a1e2f-3b4d-4e5a-8f60-71a2b3c4d5e8
     TagComponent:

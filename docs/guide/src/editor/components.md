@@ -69,38 +69,10 @@ position; point lights ignore rotation.
 
 ## Scripts
 
-AngelScript files (`.as`) with a class that runs in [Play Mode](play-mode.md).
-Add one with **Add Component → Script** and **Add Script**, or drag a `.as` from
-the Content Browser onto the Inspector. An entity can have several.
+AngelScript files (`.as`) that run in [Play Mode](play-mode.md). Add one with **Add Component →
+Script** and **Add Script**, or drag a `.as` from the Content Browser onto the Inspector. An entity
+can have several, and the script's public variables show as fields. See
+[Writing Scripts](../scripting/writing-scripts.md).
 
-The class's public variables of type `bool`, `int`, `uint`, `float`, `double`,
-`string`, `vec2`, `vec3`, `vec4`, `Entity`, `Mesh` and `Material` show as fields.
-Drag an entity from the Hierarchy onto an `Entity` field; drag or pick a mesh or
-material for the others. Only values you change are saved in the scene (their
-names are highlighted); **x** goes back to the script's default.
-
-A script that does not compile, or is missing, shows why in place of its fields,
-and keeps its saved values. Fields are read-only during Play.
-
-### Editing a script while it runs
-
-Save the file during [Play Mode](play-mode.md) and the running scripts switch to
-the new code:
-
-- Public variables of the types above keep their current values, and timers go on.
-  A variable you retype starts at its new default.
-- Private variables, global variables and public variables of other types start
-  over. Constructors run again; `OnStart` and `OnDestroy` don't.
-- So what `OnStart` puts in a private variable is gone afterwards: make it public,
-  or look it up again when it is invalid. An `OnStart` that failed is not rerun.
-- If the new code does not compile (or a constructor fails), the Console shows the
-  file and line and the old code keeps running.
-- A script that never compiled starts, with `OnStart`, once you fix it.
-
-To show the defaults, the editor compiles the script and constructs its class
-when you select the entity, so global initialisers and the constructor run
-outside Play too. They can't reach your scene there: `entity` is a blank
-stand-in. Only open projects you trust.
-
-On Linux, double-clicking a script opens it with the application set for plain
-text files (needs `xdg-mime` and `gtk-launch`).
+Selecting an entity compiles and constructs its scripts, to read the defaults. **Only open projects
+you trust.**

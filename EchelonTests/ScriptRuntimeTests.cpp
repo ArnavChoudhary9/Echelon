@@ -1188,3 +1188,46 @@ TEST_CASE("reload: a save that renames a file over the script is seen") {
     runtime.Stop();
     f.Manager.Shutdown();
 }
+
+TEST_CASE("scripts: the sample project's demo can be played to the end") {
+    Fixture f;
+    const fs::path project = f.Dir.Path() / "Sample";
+    fs::copy(fs::path(ECHELON_REPO_DIR) / "DefaultProject", project, fs::copy_options::recursive);
+    f.Manager.Shutdown();
+    f.Manager.RegisterImporter(CreateRef<ScriptImporter>());
+    REQUIRE(Project::Open(project));
+    const Ref<Scene> scene = CreateRef<Scene>("Sample");
+    REQUIRE(SceneSerializer(scene).Deserialize(project / "Scenes/Default.ehscene"));
+
+    Entity monkey, spot;
+    std::vector<std::pair<UUID, glm::vec3>> spheres;
+    for (auto&& [handle, tag] : scene->GetEntityRegistry().lock()->view<TagComponent>().each()) {
+        Entity entity(handle, CreateWeakRef(scene));
+        if (tag.Tag == "Monkey") monkey = entity;
+        if (tag.Tag == "Spot") spot = entity;
+        if (tag.Tag.starts_with("Sphere_"))
+            spheres.emplace_back(entity.GetComponent<IDComponent>().ID, entity.GetComponent<TransformComponent>().Position);
+    }
+    REQUIRE(monkey);
+    REQUIRE(spot);
+    REQUIRE(spheres.size() == 5);
+
+    ScriptRuntime runtime;
+    runtime.Start(scene);
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    const float rest = spot.GetComponent<LightComponent>().Intensity;
+    for (const auto& [id, at] : spheres) {
+        monkey.GetComponent<TransformComponent>().Position = { at.x, 1.0f, at.z };
+        runtime.Tick(kFrame);
+        CHECK_FALSE(static_cast<bool>(scene->FindEntityByUUID(id)));
+    }
+    CHECK(spot.GetComponent<LightComponent>().Intensity > rest * 3);
+    for (int i = 0; i < 2; ++i) runtime.Tick(kFrame);   // Won is sent from OnEvent, so it waits a tick
+    CHECK(f.Logged("collected them all") == 1);
+    const glm::vec3 colour = spot.GetComponent<LightComponent>().Color;
+    for (int i = 0; i < 20; ++i) runtime.Tick(kFrame);
+    CHECK(spot.GetComponent<LightComponent>().Color != colour);
+    CHECK_FALSE(runtime.IsPaused());
+    runtime.Stop();
+}

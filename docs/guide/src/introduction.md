@@ -30,6 +30,8 @@ with your own shaders. You don't have to recompile anything to do this.
 - **Hot reload.** Save an asset in your text editor and the running editor
   picks up the change. Shaders, materials, textures, meshes and pipelines all
   reload live.
+- **Scripting.** Game logic is written in [AngelScript](scripting/writing-scripts.md)
+  and reloads while the game runs.
 - **Swappable renderer.** Drawing is done by a renderer *plugin* (the default
   is called **Ray**, a PBR renderer), loaded at startup as a shared library. You
   can [write your own](rendering/writing-a-renderer.md).
@@ -38,13 +40,11 @@ with your own shaders. You don't have to recompile anything to do this.
 
 Be aware of these before you plan a project:
 
-- **No scripting language.** Game logic is written in C++ (see
-  [Building Your Own Application](programming/application.md)).
-- **No physics or audio.**
+- **No physics, collision or audio.**
 - **OpenGL only.** The graphics layer is designed for more back ends, but only
   OpenGL 4.6 is implemented.
-- **Play mode is a preview.** Pressing Play runs a throw-away copy of the scene
-  without moving anything; there is no gameplay runtime yet.
+- **No game packaging.** [The runner](shipping/runner.md) plays a project from the
+  build folder; there is no export.
 - **Linux only.** Windows and macOS do not work yet.
 
 ## Conventions in this guide
