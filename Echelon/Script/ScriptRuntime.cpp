@@ -84,6 +84,7 @@ namespace Echelon {
         m_Elapsed = 0.0;
         m_TickClones = m_TickEvents = 0;
         m_ActionsFile = UUID::Null();   // another project may be open
+        m_ActionsRefused = false;
         m_Actions.SetActions({});
         m_Actions.Reset();
         LoadActions();   // before the constructors
@@ -178,8 +179,12 @@ namespace Echelon {
         const auto project = Project::GetActive();
         std::error_code ec;
         // Looked for until it is there: it can be created during Play.
-        if (m_ActionsFile.IsNull() && project && fs::exists(project->GetAssetsDirectory() / kInputFile, ec))
-            m_ActionsFile = AssetManager::Get().GetHandle(kInputFile, false);
+        if (m_ActionsFile.IsNull() && project &&
+            fs::exists(fs::symlink_status(project->GetAssetsDirectory() / kInputFile, ec))) {
+            // A file that is refused (a link out of the project, a folder) is reported once, not every tick.
+            m_ActionsFile = AssetManager::Get().GetHandle(kInputFile, !m_ActionsRefused);
+            m_ActionsRefused = m_ActionsFile.IsNull();
+        }
         // A file that stops being readable stays loaded as it was.
         if (const auto input = AssetManager::Get().GetAssetAs<InputActionsAsset>(m_ActionsFile))
             m_Actions.SetActions(input->Actions);

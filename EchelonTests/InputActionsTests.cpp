@@ -322,6 +322,9 @@ TEST_CASE("input file: a broken one is refused with its line and never written o
         head + "{Input: Space}\n  - Name: a\n    Type: Button", head + "{Input: Space}\n  - Name: b\n    Type: Knob",
         "Actions:\n  - {Name: a, Type: Axis2, Bindings: [{Input: W}]}",
         "Actions:\n  - {Name: a, Type: Axis1, Bindings: [{Input: W, Trigger: Hold}]}",
+        "Actions:\n  - {Name: ~, Type: Button}",
+        "Actions:\n  - {Name: a, Type: Axis2, Bindings: [{Input: Mouse, Sensitivity: 3e38}]}",
+        head + "{Input: GamepadRightTrigger, As: Negative}", head + "{Input: GamepadLeftTrigger, Invert: true}",
     };
     std::vector<InputAction> actions;
     std::string error;
@@ -339,6 +342,19 @@ TEST_CASE("input file: a broken one is refused with its line and never written o
     const fs::path fresh = dir.Path() / "new.ehinput";
     CHECK_FALSE(WriteInputFile(fresh, { { "a", ActionType::Button, {} }, { "a", ActionType::Button, {} } }, error));
     CHECK_FALSE(fs::exists(fresh));
+}
+
+TEST_CASE("input file: too many actions or bindings are refused, however few bytes say so") {
+    TempDir dir;
+    std::string many = "Actions:\n", shared = "Actions:\n  - Name: a\n    Type: Button\n    Bindings:\n";
+    for (int i = 0; i < 257; ++i) many += "  - {Name: a" + std::to_string(i) + ", Type: Button}\n";
+    for (int i = 0; i < 65; ++i) shared += "      - {Input: Space}\n";
+    std::vector<InputAction> actions;
+    std::string error;
+    CHECK_FALSE(ReadInputFile(dir.Write("many.ehinput", many), actions, error));
+    CHECK(error.find("256 actions") != std::string::npos);
+    CHECK_FALSE(ReadInputFile(dir.Write("shared.ehinput", shared), actions, error));
+    CHECK(error.find("64 bindings") != std::string::npos);
 }
 
 namespace {
@@ -468,6 +484,16 @@ TEST_CASE("scripts: without a readable file every action is an error that says s
     p.Runtime.Tick(kDt);
     CHECK(p.Logged("Assets/Input.ehinput is missing, empty or can't be read") == 1);
     CHECK_FALSE(fs::exists(p.File()));
+}
+
+TEST_CASE("scripts: a refused input file is reported once, and read when it is replaced") {
+    Play p("");
+    const fs::path outside = p.Dir.Write("elsewhere.ehinput", "Actions: []\n");
+    fs::remove(p.File());
+    fs::create_symlink(outside, p.File());
+    p.Runtime.Start(p.Scene_);
+    for (int i = 0; i < 5; ++i) p.Runtime.Tick(kDt);
+    CHECK(p.Logged("not an asset file inside") == 1);
 }
 
 TEST_CASE("scripts: mouse movement times dt is exact on a long and on a stepped frame") {

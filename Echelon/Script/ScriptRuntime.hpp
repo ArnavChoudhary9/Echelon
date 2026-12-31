@@ -204,6 +204,7 @@ namespace Echelon {
         InputState m_Input;                     // controller numbers outlive a run
         InputActions m_Actions;
         UUID         m_ActionsFile = UUID::Null();
+        bool         m_ActionsRefused = false;
         glm::vec2  m_MouseOrigin{ 0.0f };
         double     m_Elapsed        = 0.0;
         bool       m_SwitchOffFailed = false;  // the host's; outlives a run

@@ -50,7 +50,7 @@ Actions:
 ```
 
 A file with a mistake logs one error with the line, and the actions that were loaded before stay.
-If none were, reading any action is a script error.
+If none were, reading any action is a script error. A file can have 256 actions, with 64 bindings each.
 
 ### Inputs
 
@@ -73,10 +73,10 @@ One binding is one input: there are no key combinations.
 
 | Key | Meaning |
 | --- | ------- |
-| `As` | Which way the input pushes an axis. `Axis1`: `Positive` (default) or `Negative`. `Axis2`: `Up`, `Down`, `Left` or `Right`, needed for everything but `Mouse` and the two sticks. On a button, only a single stick axis takes `Positive` or `Negative` |
+| `As` | Which way the input pushes an axis. `Axis1`: `Positive` (default) or `Negative`. `Axis2`: `Up`, `Down`, `Left` or `Right`, needed for everything but `Mouse` and the two sticks. On a button, only a single stick axis takes `Positive` or `Negative` (a trigger does not) |
 | `DeadZone` | Sticks and triggers: below this an axis reads 0 (default 0.15, below 1). Round for a whole stick |
-| `Sensitivity` | Multiplies an axis value (default 1) |
-| `Invert` | `true` reverses an axis |
+| `Sensitivity` | Multiplies an axis value (default 1, at most 1000000) |
+| `Invert` | `true` reverses an axis, or which way a stick axis presses a button. Not for a trigger on a button |
 | `Trigger` | Buttons only: `Press` (default), `Hold` or `DoubleTap` |
 | `Time` | Seconds for `Hold` (default 0.4) and `DoubleTap` (default 0.3) |
 

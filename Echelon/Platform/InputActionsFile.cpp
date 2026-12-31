@@ -19,6 +19,11 @@ namespace Echelon {
         constexpr const char* kTriggers[]   = { "Press", "Hold", "DoubleTap" };
         constexpr const char* kDirections[] = { "", "Positive", "Negative", "Up", "Down", "Left", "Right" };
 
+        // A hand-written file is far below these; YAML aliases can multiply a small one into millions.
+        constexpr size_t kMaxActions     = 256;
+        constexpr size_t kMaxBindings    = 64;     // for one action
+        constexpr float  kMaxSensitivity = 1e6f;   // far more overflows to inf, and opposite bindings to NaN
+
         [[noreturn]] void Fail(const YAML::Node& node, const std::string& message) {
             throw YAML::RepresentationException(node.Mark(), message);
         }
@@ -67,7 +72,13 @@ namespace Echelon {
             if (const auto value = node["DeadZone"]) binding.DeadZone = Number(value, "DeadZone");
             if (binding.DeadZone < 0.0f || binding.DeadZone >= 1.0f) Fail(node, "DeadZone must be 0 or more and below 1");
             if (const auto value = node["Sensitivity"]) binding.Sensitivity = Number(value, "Sensitivity");
+            if (std::abs(binding.Sensitivity) > kMaxSensitivity) Fail(node, "Sensitivity is at most 1000000, either way");
             if (const auto value = node["Invert"]) binding.Invert = value.as<bool>();
+            // A trigger only goes up from 0: turned round, it could never press a button.
+            const bool trigger = input.Type == InputSource::PadAxis &&
+                                 (input.Code == Gamepad::LeftTrigger || input.Code == Gamepad::RightTrigger);
+            if (action == ActionType::Button && trigger && (!none || binding.Invert))
+                Fail(node, "As and Invert do not apply to '" + name + "' on a button");
             if (const auto value = node["Trigger"]) binding.Trigger = Name<InputTrigger>(value, kTriggers, "trigger");
             if (binding.Trigger != InputTrigger::Press) {
                 if (action != ActionType::Button) Fail(node, "Hold and DoubleTap are for Button actions");
@@ -80,17 +91,19 @@ namespace Echelon {
         /** @brief Throws what yaml-cpp throws. */
         std::vector<InputAction> Parse(const YAML::Node& root) {
             if (!root.IsMap() || !root["Actions"] || !root["Actions"].IsSequence()) Fail(root, "there is no 'Actions' list");
+            if (root["Actions"].size() > kMaxActions) Fail(root["Actions"], "there are more than 256 actions");
             std::vector<InputAction> actions;
             std::unordered_set<std::string> names;
             for (const auto& node : root["Actions"]) {
                 if (!node.IsMap()) Fail(node, "an action is a Name, a Type and Bindings");
                 InputAction action;
-                action.Name = node["Name"] ? node["Name"].as<std::string>() : "";
+                action.Name = node["Name"] && !node["Name"].IsNull() ? node["Name"].as<std::string>() : "";
                 if (action.Name.empty()) Fail(node, "an action has no Name");
                 if (!names.insert(action.Name).second) Fail(node, "two actions are named '" + action.Name + "'");
                 action.Type = Name<ActionType>(node["Type"] ? node["Type"] : node, kTypes, "action type");
                 if (const auto bindings = node["Bindings"]; bindings && !bindings.IsNull()) {
                     if (!bindings.IsSequence()) Fail(bindings, "Bindings is a list");
+                    if (bindings.size() > kMaxBindings) Fail(bindings, "an action has more than 64 bindings");
                     for (const auto& binding : bindings)
                         action.Bindings.push_back(ReadBinding(binding, action.Type));
                 }
