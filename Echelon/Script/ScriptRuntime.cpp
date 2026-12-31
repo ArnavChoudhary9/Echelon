@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace Echelon {
 
@@ -163,7 +164,8 @@ namespace Echelon {
     void ScriptRuntime::SetCursor(CursorMode mode) {
         if (mode == m_Cursor) return;
         m_Cursor = mode;
-        m_LastMouse.reset();   // the backend moves the position when the mode changes
+        m_LastMouse.reset();   // the backend moves the position when the mode changes,
+        m_CursorMoved = true;  // but may not show it until the next poll
         Input::SetCursorMode(mode);
     }
 
@@ -204,6 +206,7 @@ namespace Echelon {
                 const auto [x, y] = Input::GetMousePosition();
                 if (m_LastMouse) delta = glm::vec2(x, y) - *m_LastMouse;
                 m_LastMouse = glm::vec2(x, y);
+                if (std::exchange(m_CursorMoved, false)) m_LastMouse.reset();
             }
             m_Scripts->GetState().MouseDelta = delta;
         }

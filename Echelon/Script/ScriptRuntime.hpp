@@ -11,7 +11,8 @@
  * Input: scripts read keys, buttons and mouse movement only while the host has input enabled and the
  * window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
  * (error pause too), Stop, or when input closes. After Esc or a lost window focus it is taken again
- * only when the host enables input anew or calls CaptureCursor().
+ * only when the host calls CaptureCursor() (or a new run starts): input reopening, as when a dialog
+ * closes, does not.
  */
 
 #include "Core/Base.hpp"
@@ -29,11 +30,7 @@ namespace Echelon {
         ~ScriptRuntime() override { Stop(); }
 
         /** @brief The editor: while the viewport has focus. A runner: always. */
-        void SetInputEnabled(bool enabled) {
-            if (enabled && !m_InputEnabled) m_CursorReleased = false;
-            m_InputEnabled = enabled;
-            RefreshInput();
-        }
+        void SetInputEnabled(bool enabled) { m_InputEnabled = enabled; RefreshInput(); }
         /** @brief Take the cursor back: the host saw a click in the game's picture. */
         void CaptureCursor() { m_CursorReleased = false; ApplyCursor(); }
         /** @brief What the cursor is now, not what a script asked for. */
@@ -71,6 +68,7 @@ namespace Echelon {
         bool       m_CursorReleased = false;   // by Esc or a lost focus
         CursorMode m_Cursor         = CursorMode::Normal;
         std::optional<glm::vec2> m_LastMouse;  // none: the next delta is zero
+        bool       m_CursorMoved    = false;   // by a mode change: don't measure from the next sample
         double     m_Elapsed        = 0.0;
     };
 

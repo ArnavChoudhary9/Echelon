@@ -430,6 +430,11 @@ TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc,
     input.Keys.clear();
     runtime.Tick(kFrame);
     CHECK(input.Cursor == CursorMode::Normal);
+    // A dialog closing and input reopening don't take it back (Cancel in the close prompt).
+    runtime.SetInputEnabled(false);
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
     runtime.CaptureCursor();
     CHECK(input.Cursor == CursorMode::Locked);
 
@@ -502,4 +507,31 @@ TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range
     CHECK(said[0].Line == 2);
     CHECK(said[1].Level == LogLevel::Warn);
     CHECK(said[2].Level == LogLevel::Error);
+}
+
+TEST_CASE("scripts: taking the cursor is not mouse movement, even when the position follows a poll later") {
+    FakeInput input;
+    Fixture f;
+    f.Write("Look.as", "class Look { void OnUpdate(float) { Cursor::locked = true;"
+                       " entity.transform.rotation.y += Input::mouseDelta.x; } }");
+    Entity look = f.Add("look", { "Look.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    input.Keys = { Key::Escape };
+    runtime.Tick(kFrame);
+    input.Keys.clear();
+
+    input.X = 100;            // where the click was
+    runtime.CaptureCursor();
+    runtime.Tick(kFrame);     // the backend still says so
+    input.X = 400;            // the window's centre, after the next poll
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, look).Rotation.y == 0.0f);
+    input.X = 405;
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, look).Rotation.y == 5.0f);
 }
