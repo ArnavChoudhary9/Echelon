@@ -275,3 +275,19 @@ if the node doesn't exist yet. Otherwise it overwrites the user's saved
 `imgui.ini`. That is `<OS::GetUserConfigDir()>/imgui.ini`, copied on first run from the one beside the
 executable, which the build seeds no-clobber from `EchelonEditor/Resources/imgui.ini`.
 To change the default, copy your own `imgui.ini` back into Resources.
+
+## Viewport handles (ImGuizmo)
+
+`Vendor/ImGuizmo` is compiled into the editor only; `Gizmo.hpp` draws, `GizmoLogic.hpp` holds what is tested.
+
+- `ImGuizmo::BeginFrame()` once a frame (`EditorLayer::OnImGUIBegin`), or no handle can be hovered after the first.
+- The picture is an `ImGui::Image`, which has no ID, so dragging on it moves a floating window. The Viewport gets
+  `NoMove` while the mouse is on a handle. Don't lay an invisible button over the picture: ImGuizmo won't start a
+  drag while any item is hovered.
+- For the same reason a strip button lying over a handle takes the click.
+- A drag stands still over another window unless it is passed to `SetAlternativeWindow`, and a release there is
+  never reported: `Gizmo::Draw` ends the drag itself.
+- Cancelling restores the transform and keeps ImGuizmo disabled until the button is released.
+- Only the edited part is written back. Scale is start × factor, so mirrored entities stay mirrored;
+  `glm::decompose` would flip them on rotate.
+- Settings are in `<config>/gizmo.yaml`, not `editor.yaml`, which the theme code rewrites.

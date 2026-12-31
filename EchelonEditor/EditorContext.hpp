@@ -21,6 +21,7 @@
 #include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
 #include "FileKind.hpp"
+#include "GizmoLogic.hpp"
 
 struct ImFont;  // forward-declare so EditorContext can hold ImFont* without pulling imgui.h
 
@@ -122,6 +123,15 @@ struct EditorContext {
     bool      FreeCam         = false;           // control camera without holding Alt
     bool      BindingInput    = false;           // the Input panel waits for a key: it moves and triggers nothing
 
+    // Viewport handles. The file is where their settings are remembered; empty: nowhere.
+    GizmoSettings Gizmo;
+    fs::path      GizmoFile;
+
+    // What the picture was rendered with; not valid when nothing was
+    glm::mat4 View{ 1.0f };
+    glm::mat4 Projection{ 1.0f };
+    bool      ViewValid = false;
+
     // Viewport metrics (written by ViewportPanel, consumed by EditorLayer)
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
     glm::vec2 ViewportOrigin{ 0.0f, 0.0f };   // the picture's top-left, in window coordinates
@@ -157,4 +167,7 @@ struct EditorContext {
     bool CameraActive() const {
         return !BindingInput && (FreeCam || Input::IsKeyPressed(Key::LeftAlt));
     }
+
+    // Only the edit view's camera is driven: Play looks through the scene's.
+    bool CameraDriven() const { return !IsPlaying && CameraActive(); }
 };
