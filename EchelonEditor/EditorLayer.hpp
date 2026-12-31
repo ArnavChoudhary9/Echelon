@@ -200,7 +200,9 @@ public:
 
         SyncViewportSize();
 
-        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending();
+        // Any popup: a locked cursor couldn't reach it (the project manager's dialogs are popups).
+        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() &&
+                                 !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
         if (m_Ctx->IsPlaying) {
             m_Runtime.SetInputEnabled(scriptInput);
             if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();

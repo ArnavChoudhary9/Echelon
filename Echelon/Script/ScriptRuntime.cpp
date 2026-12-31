@@ -179,7 +179,8 @@ namespace Echelon {
 
     void ScriptRuntime::RefreshInput() {
         const bool open = IsRunning() && m_InputEnabled && Input::IsWindowFocused();
-        if (open && !m_InputOpen) m_CursorReleased = false;
+        // Coming back to the window must not take the cursor: that click may be meant for the UI.
+        if (IsRunning() && !Input::IsWindowFocused()) m_CursorReleased = true;
         if (!open) m_LastMouse.reset();
         m_InputOpen = open;
         if (m_Scripts) m_Scripts->GetState().Input = open;

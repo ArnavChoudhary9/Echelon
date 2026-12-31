@@ -30,7 +30,7 @@ public:
         ImGui::Begin("Viewport");
 
         // ImGui ignores a locked mouse, so a click would otherwise take focus from here.
-        if (m_Ctx->CursorLocked) ImGui::SetWindowFocus();
+        if (m_Ctx->CursorLocked && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) ImGui::SetWindowFocus();
         m_Ctx->ViewportFocused = ImGui::IsWindowFocused();
         m_Ctx->ViewportHovered = ImGui::IsWindowHovered();
 

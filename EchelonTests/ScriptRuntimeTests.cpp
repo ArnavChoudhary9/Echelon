@@ -445,6 +445,17 @@ TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc,
     CHECK(input.Cursor == CursorMode::Normal);
     runtime.SetInputEnabled(true);
     CHECK(input.Cursor == CursorMode::Locked);
+
+    // A lost window focus keeps the cursor free until the host says otherwise.
+    input.Focused = false;
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    input.Focused = true;
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(input.Cursor == CursorMode::Normal);
+    runtime.CaptureCursor();
+    CHECK(input.Cursor == CursorMode::Locked);
     runtime.Stop();
     CHECK(input.Cursor == CursorMode::Normal);
 }
