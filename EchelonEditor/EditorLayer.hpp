@@ -200,12 +200,17 @@ public:
 
         SyncViewportSize();
 
+        const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending();
         if (m_Ctx->IsPlaying) {
+            m_Runtime.SetInputEnabled(scriptInput);
+            if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();
             m_Runtime.Tick(deltaTime);
             if (m_Runtime.IsPaused() && !m_Ctx->IsPaused) SetPaused(true);   // a script error paused it
         } else {
             UpdateEditorCamera(deltaTime);
         }
+        m_Ctx->ViewportClicked = false;
+        SyncImGuiWithScripts(m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput);
 
         RenderScene();
     }
@@ -718,6 +723,17 @@ private:
         const entt::entity handle = static_cast<entt::entity>(e);
         m_Ctx->Selection = handle;
         PublishEvent(EntitySelectedEvent{ handle });
+    }
+
+    // Before ImGui's frame: keys and the cursor that are the game's must not also drive the UI.
+    void SyncImGuiWithScripts(bool gameHasKeys) {
+        const CursorMode cursor = m_Runtime.GetCursorMode();
+        m_Ctx->CursorLocked = cursor == CursorMode::Locked;
+        ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
+        const auto set = [&flags](int flag, bool on) { flags = on ? flags | flag : flags & ~flag; };
+        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys);
+        set(ImGuiConfigFlags_NoMouseCursorChange, cursor != CursorMode::Normal);
+        set(ImGuiConfigFlags_NoMouse, m_Ctx->CursorLocked);
     }
 
     // Play runs on a deep copy so play-time changes are discarded on Stop.

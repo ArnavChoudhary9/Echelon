@@ -29,8 +29,13 @@ public:
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::Begin("Viewport");
 
+        // ImGui ignores a locked mouse, so a click would otherwise take focus from here.
+        if (m_Ctx->CursorLocked) ImGui::SetWindowFocus();
         m_Ctx->ViewportFocused = ImGui::IsWindowFocused();
         m_Ctx->ViewportHovered = ImGui::IsWindowHovered();
+
+        if (m_Ctx->IsPlaying && m_Ctx->ViewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            m_Ctx->ViewportClicked = true;
 
         // Negative when the panel is shorter than its tab bar.
         const ImVec2 region = ImGui::GetContentRegionAvail();
