@@ -20,6 +20,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
 | PREFAB-1 | P2 | M | **v0.2.2 Prefabs:** save an entity tree as an asset; scripts spawn it | RUN-2 | `Scene/`, `Asset/` |
 | RUN-5 | P2 | M | **v0.2.2 Coroutines** in scripts, plus whatever v0.2.0 leaves unfinished | RUN-2 | scripting module |
+| CLEAN-1 | P2 | M | **v0.2.2 Whole-codebase cleanup**, a release gate ([plan](plans/v0.2.2.md)) | RUN-2 | everything |
 | REN-2 | P2 | L | **Ray tracing renderer** (path tracing), separate from the PBR one. Start in OpenGL compute | — | new folder in `Renderers/` |
 | EDIT-1 | P2 | M | **Unsaved-change tracking, then undo/redo:** prompts appear only when something changed | — | `EditorLayer.hpp`, `InspectorPanel.hpp`, `HierarchyPanel.hpp` |
 | TEST-1 | P2 | M | *(suggested)* Screenshot comparison test, so renderer changes are checked. Do before REN-1 if possible | — | `EchelonTests/` |
@@ -30,6 +31,10 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 | SHIP-1 | P3 | L | Shipping build: pack and compress assets, using each project's `Builds/` and `Resources/` folders | RUN-2 | tooling |
 
 ## 🐞 Bugs, security and polish
+
+**Found during v0.2.0**
+- *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
+- *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
 
 **v0.1.1 leftovers (P3)**
 - Emissive surfaces light only themselves (REN-1)
@@ -126,6 +131,7 @@ RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
        ├─► RUN-3  ├─► INPUT-1
        └─► RUN-4  ├─► PREFAB-1
                   ├─► RUN-5
+                  ├─► CLEAN-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
 REN-1, REN-2, GFX-1, TEST-1: no blockers
