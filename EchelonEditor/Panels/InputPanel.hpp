@@ -64,7 +64,10 @@ public:
             }
             ImGui::End();
         }
-        if (!drawn) m_Waiting = false;
+        if (!drawn) {
+            m_Waiting = false;
+            m_Stamp.reset();   // read again: a half-typed name must not wait here for the next save
+        }
         // Until the bound key is up: ImGui would act on it, and a held Alt or W would move the camera.
         if (m_Held && !(m_Held->Type == InputSource::Key ? Input::IsKeyPressed(m_Held->Code)
                                                         : Input::IsMouseButtonPressed(m_Held->Code)))
@@ -123,6 +126,7 @@ private:
         const FileStamp stamp = FileStamp::Of(File());
         if (m_Stamp == stamp) return;
         m_Stamp = stamp;
+        ++m_Generation;
         m_Actions.clear();
         m_Problem.clear();
         m_Waiting = false;   // its indices are the old list's
@@ -181,6 +185,8 @@ private:
         ImGui::PopFont();
         ImGui::PopStyleColor(3);
         if (!open) return false;
+        // Rows are known by position: after a re-read a field being edited must not write into its successor.
+        ImGui::PushID(m_Generation);
 
         const float em = ImGui::GetFontSize();
         ImGui::SetNextItemWidth(em * 12.0f);
@@ -237,6 +243,7 @@ private:
         }
         if (ImGui::Button("+ Binding")) Wait(index, std::nullopt);
         ImGui::Spacing();
+        ImGui::PopID();
         return removeAction;
     }
 
@@ -401,6 +408,7 @@ private:
     std::string              m_Problem;     // why it can't be read
     std::string              m_SaveError;   // why the last change is not in it
     bool                     m_Missing = false;
+    int                      m_Generation = 0;   // of m_Actions: how often the file was read
 
     // Waiting for a press
     bool                         m_Waiting = false;
