@@ -5,9 +5,18 @@
  * @brief Resolves the asset references of a scene's components, so renderers only read the result.
  */
 
+#include "Core/Base.hpp"
+#include "Core/UUID.hpp"
+
+#include <string>
+
 namespace Echelon {
 
     class Scene;
+    class ScriptAsset;
+
+    /** @brief The script of a ScriptSlot, by handle or else by source (which then heals @p handle). */
+    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source);
 
     /**
      * @brief Fill MeshComponent::RuntimeMesh and MaterialComponent::RuntimeMaterial for every entity.

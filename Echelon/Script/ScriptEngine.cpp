@@ -40,6 +40,8 @@ namespace Echelon {
         // script-declared one on a temporary object goes to an `&out` parameter.
         m_Engine->SetEngineProperty(asEP_PROPERTY_ACCESSOR_MODE, 1);
         RegisterScriptBindings(m_Engine);
+        [[maybe_unused]] const int self = m_Engine->RegisterGlobalProperty("const Entity entity", &m_Self);
+        assert(self >= 0);
     }
 
     ScriptEngine::~ScriptEngine() {
@@ -296,18 +298,76 @@ namespace Echelon {
             return false;
         }
 
-        ScriptEntity self{ entity.GetScene(), static_cast<entt::entity>(entity) };
         asIScriptContext* context = m_Engine->RequestContext();
         context->Prepare(target);
-        context->SetArgObject(0, &self);
+        ScriptEntity argument{ entity.GetScene(), static_cast<entt::entity>(entity) };
+        context->SetArgObject(0, &argument);
         context->SetArgFloat(1, dt);
+        const bool finished = Execute(context, entity);
+        m_Engine->ReturnContext(context);
+        return finished;
+    }
+
+    bool ScriptEngine::Execute(asIScriptContext* context, const Entity& self) {
+        m_Self = { self.GetScene(), static_cast<entt::entity>(self) };
         const int result = context->Execute();
+        m_Self = {};
         if (result == asEXECUTION_EXCEPTION) {
             const char* section = nullptr;
             const int line = context->GetExceptionLineNumber(nullptr, &section);
             m_Error = Line(section, line, context->GetExceptionString());
         }
-        m_Engine->ReturnContext(context);
         return result == asEXECUTION_FINISHED;
+    }
+
+    asITypeInfo* ScriptEngine::FindScriptClass(const std::string& module, const std::string& preferred) {
+        m_Error.clear();
+        asIScriptModule* built = m_Engine->GetModule(module.c_str());
+        asITypeInfo* only = nullptr;
+        int count = 0;
+        for (asUINT i = 0; built && i < built->GetObjectTypeCount(); ++i) {
+            asITypeInfo* type = built->GetObjectTypeByIndex(i);
+            if (type->GetFactoryCount() == 0) continue;   // interfaces and abstract classes
+            if (preferred == type->GetName()) return type;
+            only = type;
+            ++count;
+        }
+        if (count == 1) return only;
+        m_Error = module + (count == 0 ? ": no class to run"
+                                       : ": several classes, and none is called '" + preferred + "' like the file");
+        return nullptr;
+    }
+
+    asIScriptObject* ScriptEngine::Create(asITypeInfo* type, const Entity& self) {
+        m_Error.clear();
+        // Not CreateScriptObject(): that loses the file and line of an exception.
+        asIScriptFunction* factory = nullptr;
+        for (asUINT i = 0; i < type->GetFactoryCount(); ++i)
+            if (type->GetFactoryByIndex(i)->GetParamCount() == 0) factory = type->GetFactoryByIndex(i);
+        if (!factory) {
+            m_Error = type->GetModule()->GetName() + std::string(": '") + type->GetName() +
+                      "' needs a constructor with no arguments";
+            return nullptr;
+        }
+        asIScriptContext* context = m_Engine->RequestContext();
+        context->Prepare(factory);
+        asIScriptObject* object = nullptr;
+        if (Execute(context, self)) {
+            object = *static_cast<asIScriptObject**>(context->GetAddressOfReturnValue());
+            object->AddRef();   // the context releases its own reference
+        }
+        m_Engine->ReturnContext(context);
+        return object;
+    }
+
+    bool ScriptEngine::Invoke(asIScriptObject* object, asIScriptFunction* method, const Entity& self, const float* dt) {
+        m_Error.clear();
+        asIScriptContext* context = m_Engine->RequestContext();
+        context->Prepare(method);
+        context->SetObject(object);
+        if (dt) context->SetArgFloat(0, *dt);
+        const bool finished = Execute(context, self);
+        m_Engine->ReturnContext(context);
+        return finished;
     }
 }

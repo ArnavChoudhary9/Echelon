@@ -2,6 +2,7 @@
 
 #include "Asset/AssetManager.hpp"
 #include "Asset/Material/Material.hpp"
+#include "Asset/Script/ScriptAsset.hpp"
 #include "Core/Log.hpp"
 #include "ECS/Components.hpp"
 #include "Renderer/RendererService.hpp"
@@ -23,6 +24,10 @@ namespace Echelon {
         auto asset = assets.GetAssetAs<T>(healed);
         if (asset) handle = healed;
         return asset;
+    }
+
+    Ref<ScriptAsset> ResolveScript(UUID& handle, const std::string& source) {
+        return Resolve<ScriptAsset>(handle, source);
     }
 
     void ResolveSceneAssets(Scene& scene) {
