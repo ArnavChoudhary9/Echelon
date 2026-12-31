@@ -108,26 +108,26 @@ namespace Echelon {
         return true;
     }
 
-    static bool IsNewer(const YAML::Node& root) {
+    static bool IsNewer(const YAML::Node& root, int supported) {
         if (!root.IsMap()) return false;
         const YAML::Node version = root["Version"];
         if (!version) return false;
         int number = 0;   // one that can't be read is not one of ours, so it counts as newer
-        return !version.IsScalar() || !YAML::convert<int>::decode(version, number) || number > kFileVersion;
+        return !version.IsScalar() || !YAML::convert<int>::decode(version, number) || number > supported;
     }
 
-    bool WarnIfNewer(const YAML::Node& root, const fs::path& path) {
-        if (!IsNewer(root)) return false;
+    bool WarnIfNewer(const YAML::Node& root, const fs::path& path, int supported) {
+        if (!IsNewer(root, supported)) return false;
         ECHELON_LOG_WARN("[File] {} was saved by a newer version of Echelon: parts of it may be ignored. "
                          "Saving over it keeps a .bak copy", path.string());
         return true;
     }
 
-    bool BackupIfNewer(const fs::path& path) {
+    bool BackupIfNewer(const fs::path& path, int supported) {
         std::error_code ec;
         if (!fs::is_regular_file(path, ec)) return true;
         try {
-            if (!IsNewer(YAML::LoadFile(path.string()))) return true;
+            if (!IsNewer(YAML::LoadFile(path.string()), supported)) return true;
         } catch (const YAML::Exception&) {
             return true;   // not readable as any version
         }
