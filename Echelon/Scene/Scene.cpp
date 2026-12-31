@@ -46,6 +46,7 @@ namespace Echelon {
         Entity entity(entityHandle, CreateWeakRef(m_SelfRef));
 
         entity.AddComponent<IDComponent>(uuid);
+        entity.AddComponent<CreationOrderComponent>(m_NextOrder++);
         entity.AddComponent<TransformComponent>();
         entity.AddComponent<TagComponent>(name);
         entity.AddComponent<RelationshipComponent>();
@@ -125,7 +126,9 @@ namespace Echelon {
             const entt::entity nh = static_cast<entt::entity>(ne);
 
             CopyComponents(s, e, d, nh);
+            d.get<CreationOrderComponent>(nh) = s.get<CreationOrderComponent>(e);
         }
+        dst->m_NextOrder = src->m_NextOrder;
         dst->MarkSceneGraphDirty();
         return dst;
     }
@@ -149,7 +152,12 @@ namespace Echelon {
     }
 
     Entity Scene::Clone(Entity source) {
-        std::vector<Entity> sources = GetSubtree(source);
+        const std::vector<Entity> copies = CloneSubtree(GetSubtree(source));
+        return copies.empty() ? Entity() : copies.front();
+    }
+
+    std::vector<Entity> Scene::CloneSubtree(const std::vector<Entity>& subtree) {
+        std::vector<Entity> sources = subtree;   // Entity's accessors are not const
         if (sources.empty()) return {};
 
         std::vector<Entity> copies;
@@ -189,7 +197,7 @@ namespace Echelon {
                 links.Parent = std::nullopt;
         }
         m_SceneGraph.MarkDirty();
-        return copies.front();
+        return copies;
     }
 
     void Scene::Clear() {

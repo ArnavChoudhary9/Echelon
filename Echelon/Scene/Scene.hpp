@@ -77,6 +77,9 @@ namespace Echelon {
          */
         Entity Clone(Entity source);
 
+        /** @brief Clone for a caller that has the GetSubtree(source) already; the copies, in its order. */
+        std::vector<Entity> CloneSubtree(const std::vector<Entity>& subtree);
+
         /**
          * @brief Destroy all entities in the scene.
          */
@@ -163,6 +166,7 @@ namespace Echelon {
         Ref<EntityRegistry> m_EntityRegistry;
         Ref<Scene> m_SelfRef;
         SceneGraph m_SceneGraph;
+        uint64_t m_NextOrder = 0;
     };
 }
 

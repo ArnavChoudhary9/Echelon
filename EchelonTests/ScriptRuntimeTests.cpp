@@ -832,3 +832,44 @@ TEST_CASE("scripts: entities compare by identity, destroyed and empty ones too")
     CHECK(Twin(play, e).Position == glm::vec3(1, 1, 1));
     CHECK_FALSE(runtime.IsPaused());
 }
+
+TEST_CASE("scripts: Find keeps returning the original after older entities are destroyed") {
+    Fixture f;
+    f.Write("Finder.as", R"(
+        class Finder {
+            Entity orb; int tick = 0;
+            void OnUpdate(float) {
+                if (++tick == 1) {
+                    orb = Find("orb");
+                    orb.Clone();
+                    Find("junk").Destroy();
+                } else {
+                    entity.transform.position.x = Find("orb") == orb ? 1 : -1;
+                }
+            }
+        })");
+    f.Add("junk", {});
+    Entity orb = f.Add("orb", {});
+    Entity d = f.Add("d", { "Finder.as" });
+
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, d).Position.x == 1.0f);
+
+    // The pools are reordered now; a copy keeps who is older.
+    const Ref<Scene> copy = Scene::Copy(play);
+    const UUID original = orb.GetComponent<IDComponent>().ID;
+    auto registry = copy->GetEntityRegistry().lock();
+    const auto order = [&](entt::entity e) { return registry->get<CreationOrderComponent>(e).Index; };
+    int orbs = 0;
+    for (auto&& [entity, tag] : registry->view<TagComponent>().each())
+        if (tag.Tag == "orb" && registry->get<IDComponent>(entity).ID != original) {
+            ++orbs;
+            CHECK(order(entity) > order(copy->FindEntityByUUID(original)));
+        }
+    CHECK(orbs == 1);
+    CHECK(order(copy->AddEntity("new")) > order(copy->FindEntityByUUID(d.GetComponent<IDComponent>().ID)));
+}

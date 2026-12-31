@@ -240,10 +240,9 @@ namespace Echelon {
         // The copy takes the values the scripts have now, not the saved ones.
         for (const Entity& entity : tree)
             StoreFields(entity);
-        const Entity copy = scene->Clone(original);
-        for (const Entity& entity : scene->GetSubtree(copy))
-            m_Cloned.push_back(entity);
-        return Proxy(copy);
+        const std::vector<Entity> copies = scene->CloneSubtree(tree);
+        m_Cloned.insert(m_Cloned.end(), copies.begin(), copies.end());
+        return Proxy(copies.front());
     }
 
     void ScriptRuntime::StoreFields(entt::entity owner) {
@@ -280,11 +279,15 @@ namespace Echelon {
 
     ScriptEntity ScriptRuntime::Find(const std::string& name) {
         const Ref<Scene>& scene = GetScene();
-        const auto view = scene->GetEntityRegistry().lock()->view<TagComponent>();
-        // Oldest first: an original is found before its clones.
-        for (auto it = view.rbegin(); it != view.rend(); ++it)
-            if (view.get<TagComponent>(*it).Tag == name) return Proxy(Entity(*it, CreateWeakRef(scene)));
-        return {};
+        // The oldest of that name, so an original is found before its clones.
+        entt::entity found = entt::null;
+        uint64_t oldest = UINT64_MAX;
+        for (auto&& [entity, tag, order] : scene->GetEntityRegistry().lock()->view<TagComponent, CreationOrderComponent>().each())
+            if (order.Index < oldest && tag.Tag == name) {
+                found = entity;
+                oldest = order.Index;
+            }
+        return found == entt::null ? ScriptEntity{} : Proxy(Entity(found, CreateWeakRef(scene)));
     }
 
     void ScriptRuntime::SendEvent(const std::string& name, float value) {
