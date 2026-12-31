@@ -127,6 +127,23 @@ namespace Echelon {
             return true;
         }
 
+        std::vector<ScriptField> PublicFields(asIScriptObject& object, const EntityRegistry& registry) {
+            std::vector<ScriptField> fields;
+            asITypeInfo* type = object.GetObjectType();
+            for (asUINT i = 0; i < type->GetPropertyCount(); ++i) {
+                const char* name = nullptr;
+                int typeId = 0;
+                bool isPrivate = false, isProtected = false;
+                type->GetProperty(i, &name, &typeId, &isPrivate, &isProtected);
+                if (isPrivate || isProtected) continue;
+                const std::string declared = type->GetEngine()->GetTypeDeclaration(typeId);
+                std::string value;
+                if (ToText(declared, object.GetAddressOfProperty(i), registry, value))
+                    fields.push_back({ name, declared, value });
+            }
+            return fields;
+        }
+
         void ApplyFields(asIScriptObject& object, const std::vector<ScriptField>& fields, Scene& scene) {
             asITypeInfo* type = object.GetObjectType();
             for (const ScriptField& field : fields) {
@@ -142,6 +159,26 @@ namespace Echelon {
                 }
             }
         }
+    }
+
+    ScriptDefaults ReadScriptDefaults(const std::string& name, const std::string& code) {
+        ScriptDefaults result;
+        // Not the user's entity: a constructor may write to `entity`.
+        const Ref<Scene> scratch = CreateRef<Scene>("Defaults");
+        const Entity self = scratch->AddEntity("Defaults");
+        ScriptEngine scripts;
+        asITypeInfo* type = scripts.Build(name, code)
+            ? scripts.FindScriptClass(name, fs::path(name).stem().string()) : nullptr;
+        asIScriptObject* object = type ? scripts.Create(type, self) : nullptr;
+        if (!object) {
+            result.Error = scripts.GetError();
+            return result;
+        }
+        result.Fields = PublicFields(*object, *scratch->GetEntityRegistry().lock());
+        object->Release();
+        for (ScriptField& field : result.Fields)
+            if (field.Type == "Entity") field.Value.clear();   // the scratch entity means nothing
+        return result;
     }
 
     void ScriptRuntime::Started() {
@@ -273,20 +310,11 @@ namespace Echelon {
             if (!component || instance.Slot >= component->Scripts.size()) continue;
             std::vector<ScriptField>& fields = component->Scripts[instance.Slot].Fields;
 
-            asITypeInfo* type = instance.Object->GetObjectType();
-            for (asUINT i = 0; i < type->GetPropertyCount(); ++i) {
-                const char* name = nullptr;
-                int typeId = 0;
-                bool isPrivate = false, isProtected = false;
-                type->GetProperty(i, &name, &typeId, &isPrivate, &isProtected);
-                if (isPrivate || isProtected) continue;
-                const std::string declared = type->GetEngine()->GetTypeDeclaration(typeId);
-                std::string value;
-                if (!ToText(declared, instance.Object->GetAddressOfProperty(i), *registry, value)) continue;
+            for (ScriptField& value : PublicFields(*instance.Object, *registry)) {
                 const auto found = std::find_if(fields.begin(), fields.end(),
-                                                [&](const ScriptField& field) { return field.Name == name; });
-                if (found != fields.end()) *found = { name, declared, value };
-                else fields.push_back({ name, declared, value });
+                                                [&](const ScriptField& field) { return field.Name == value.Name; });
+                if (found != fields.end()) *found = std::move(value);
+                else fields.push_back(std::move(value));
             }
         }
     }

@@ -41,4 +41,12 @@ namespace Echelon::OS {
      */
     bool Relaunch(const std::vector<std::string>& args);
 
+    /**
+     * @brief Open @p file (an absolute path) in the user's editor for plain text files. No shell; the
+     *        file is never run, whatever its name says. Inside an AppImage the editor gets the
+     *        environment from before it.
+     * @return false if nothing could be started (logged). A launcher that fails later only logs.
+     */
+    bool OpenInTextEditor(const fs::path& file);
+
 }
