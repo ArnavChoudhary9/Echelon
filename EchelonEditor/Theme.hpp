@@ -208,3 +208,8 @@ inline void SaveThemeChoice(const std::string& name) {
 #if __has_include("Themes/Paper.hpp")
 #include "Themes/Paper.hpp"
 #endif
+
+/** @brief On the line of the field beside it; the original labels sit higher. */
+inline void AlignLabel() {
+    if (!g_Theme.Classic) ImGui::AlignTextToFramePadding();
+}
