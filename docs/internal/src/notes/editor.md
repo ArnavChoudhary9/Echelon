@@ -182,7 +182,10 @@ its own `lastSeq` and poll.
 - The details show a **copy** of the clicked entry: the list drops old rows. A collapsed row
   matches it by what `RebuildRows` merges on, so the highlight survives Collapse being switched.
 - Rows select on press: in a full list that is being logged to they move under the mouse, and a
-  release would land on another row.
+  release would land on another row. The second press of a double click is ignored, or it would close
+  what the first opened.
+- The frame after the details open, the list scrolls so the clicked row stays in view. Once the list
+  holds 5000 entries it still slides away while lines arrive.
 - Opening the details shrinks the list, which ImGui reports as scrolled up. `m_AtBottom` is carried
   over a height change so auto-scroll goes on.
 

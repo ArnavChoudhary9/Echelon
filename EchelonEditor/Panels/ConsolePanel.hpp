@@ -199,9 +199,11 @@ private:
 
     // The clipper needs one line per row: the first line, marked when there is more.
     static std::string RowText(const LogEntry& e) {
-        const size_t eol = e.Message.find('\n');
-        std::string text = e.Message.substr(0, eol);
-        if (eol != std::string::npos) text += " ...";
+        const std::string& m = e.Message;
+        const size_t start = std::min(m.find_first_not_of("\r\n"), m.size());
+        const size_t eol = m.find_first_of("\r\n", start);
+        std::string text = m.substr(start, eol - start);
+        if (m.find_first_not_of("\r\n", eol) != std::string::npos) text += " ...";
         return text;
     }
 
@@ -299,13 +301,28 @@ private:
             columns.Source  = style.FramePadding.x + line + style.ItemSpacing.x;
             columns.Message = columns.Source + sourceWidth + style.ItemSpacing.x * 2.0f;
 
+            // The details have just opened and shrunk the list: keep the clicked row in view.
+            if (m_Reveal >= 0) {
+                const float top = m_Reveal * columns.Height;
+                const float scroll = m_AtBottom ? ImGui::GetScrollMaxY() : ImGui::GetScrollY();
+                const float keep = std::max(std::min(scroll, top), top + columns.Height - height);
+                if (keep != scroll) {
+                    ImGui::SetScrollY(keep);
+                    m_AtBottom = false;
+                }
+                m_Reveal = -1;
+            }
+
             bool openMenu = false;
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 0.0f));
             ImGuiListClipper clipper;
             clipper.Begin(static_cast<int>(m_Rows.size()));
             while (clipper.Step())
-                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const bool open = m_Selected.has_value();
                     openMenu |= DrawRow(m_Rows[i], columns);
+                    if (!open && m_Selected) m_Reveal = i;
+                }
             clipper.End();
             ImGui::PopStyleVar();
 
@@ -330,7 +347,8 @@ private:
 
         ImGui::PushID(static_cast<int>(id));
         // On press, not release: in a full list that is being logged to, the rows move under the mouse.
-        if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SelectOnClick, ImVec2(0.0f, columns.Height))) {
+        if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SelectOnClick, ImVec2(0.0f, columns.Height)) &&
+            ImGui::GetMouseClickedCount(ImGuiMouseButton_Left) < 2) {   // a double click leaves it open
             if (selected) m_Selected.reset();
             else          Select(e);
         }
@@ -363,27 +381,31 @@ private:
             draw->AddImage(static_cast<ImTextureID>(icon->GetGpuTexture()->GetNativeHandle()), at,
                            ImVec2(at.x + line, at.y + line), ImVec2(0, 0), ImVec2(1, 1), problem ? color : quiet);
         }
-        draw->AddText(ImVec2(pos.x + columns.Source, textY), quiet, e.Source.c_str());
-
-        // From the right: the time, then the count.
+        // From the right: the time, then the count. A narrow panel drops them rather than overprint.
+        const float messageX = pos.x + columns.Message;
         float end = right - style.FramePadding.x;
-        if (m_Timestamps) {
-            const std::string time = TimeText(e);
+        if (const std::string time = TimeText(e);
+            m_Timestamps && end - ImGui::CalcTextSize(time.c_str()).x > messageX) {
             end -= ImGui::CalcTextSize(time.c_str()).x;
             draw->AddText(ImVec2(end, textY), quiet, time.c_str());
             end -= style.ItemSpacing.x * 2.0f;
         }
-        if (row.Count > 1) {
-            const std::string badge = "\xC3\x97" + std::to_string(row.Count);   // U+00D7 multiplication sign
-            const float pad = style.FramePadding.x;
-            end -= ImGui::CalcTextSize(badge.c_str()).x + pad * 2.0f;
-            draw->AddRectFilled(ImVec2(end, textY), ImVec2(end + ImGui::CalcTextSize(badge.c_str()).x + pad * 2.0f, textY + line),
+        const std::string badge = "\xC3\x97" + std::to_string(row.Count);   // U+00D7 multiplication sign
+        const float pad = style.FramePadding.x;
+        const float badgeWidth = ImGui::CalcTextSize(badge.c_str()).x + pad * 2.0f;
+        if (row.Count > 1 && end - badgeWidth > messageX) {
+            end -= badgeWidth;
+            draw->AddRectFilled(ImVec2(end, textY), ImVec2(end + badgeWidth, textY + line),
                                 ImGui::GetColorU32(ImGuiCol_FrameBgActive, 1.0f), 4.0f);
             draw->AddText(ImVec2(end + pad, textY), ImGui::GetColorU32(ImGuiCol_Text), badge.c_str());
             end -= style.ItemSpacing.x * 2.0f;
         }
 
-        const float messageX = pos.x + columns.Message;
+        ImGui::PushStyleColor(ImGuiCol_Text, quiet);
+        ImGui::RenderTextEllipsis(draw, ImVec2(pos.x + columns.Source, textY), ImVec2(end, textY + line), end,
+                                  e.Source.c_str(), nullptr, nullptr);
+        ImGui::PopStyleColor();
+
         if (end > messageX) {
             const std::string text = RowText(e);
             ImGui::PushStyleColor(ImGuiCol_Text, color);
@@ -419,7 +441,7 @@ private:
             ImGui::Separator();
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s  %s  %s", kLevelNames[static_cast<int>(e.Level)], e.Source.c_str(), TimeText(e).c_str());
-            ImGui::SameLine();
+            NextItem(ButtonWidth("Close"));   // wraps in a narrow panel instead of being cut off
             const float room = ImGui::GetContentRegionAvail().x - ButtonWidth("Close");
             if (room > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room);
             const bool close = ImGui::Button("Close");
@@ -555,6 +577,7 @@ private:
     std::string             m_Details;         // its full text and file:line
     float                   m_RowsHeight = 0.0f;
     bool                    m_AtBottom = true;
+    int                     m_Reveal = -1;     // row to keep in view on the next frame
 
     // Input line
     ConsoleHistory m_History;
