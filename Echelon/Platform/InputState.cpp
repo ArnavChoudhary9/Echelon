@@ -124,7 +124,8 @@ namespace Echelon {
                 pad.Pressed[button]  = !fresh && now.Buttons[button] && !pad.Down.Buttons[button];
                 pad.Released[button] = pad.Down.Buttons[button] && (fresh || !now.Buttons[button]);
             }
-            pad.Down = now;
+            pad.Down  = now;
+            pad.Fresh = fresh;
         }
         if (m_Open) m_Reopened = false;
     }

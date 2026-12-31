@@ -12,6 +12,7 @@
 #include "Asset/Importers/Texture/TextureImporter.hpp"
 #include "Asset/Importers/RenderPipeline/RenderPipelineImporter.hpp"
 #include "Asset/Importers/Script/ScriptImporter.hpp"
+#include "Asset/Importers/Input/InputImporter.hpp"
 #include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Mesh/Primitives.hpp"
 #include "Asset/Material/Material.hpp"
@@ -83,6 +84,7 @@ namespace Echelon {
         RegisterImporter(CreateRef<TextureImporter>());
         RegisterImporter(CreateRef<RenderPipelineImporter>());
         RegisterImporter(CreateRef<ScriptImporter>());
+        RegisterImporter(CreateRef<InputImporter>());
 
         // Procedural built-in shapes ("internal shape repository").
         RegisterPrimitive("Cube",   AssetType::Mesh, []() -> Ref<Asset> { return MeshPrimitives::CreateCube(); });

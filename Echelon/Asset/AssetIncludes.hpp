@@ -41,3 +41,4 @@
 #include "Asset/Importers/Material/MaterialImporter.hpp"
 #include "Asset/Importers/Texture/TextureImporter.hpp"
 #include "Asset/Importers/RenderPipeline/RenderPipelineImporter.hpp"
+#include "Asset/Importers/Input/InputImporter.hpp"

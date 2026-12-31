@@ -39,7 +39,8 @@ namespace Echelon {
         Material,           ///< An instance: a template reference + concrete values (`.ehmaterial`).
         Texture,
         RenderPipeline,
-        Script              ///< AngelScript source (`.as`).
+        Script,             ///< AngelScript source (`.as`).
+        InputActions        ///< Named input actions (`.ehinput`).
     };
 
     inline const char* AssetTypeToString(AssetType type) {
@@ -52,6 +53,7 @@ namespace Echelon {
             case AssetType::Texture:          return "Texture";
             case AssetType::RenderPipeline:   return "RenderPipeline";
             case AssetType::Script:           return "Script";
+            case AssetType::InputActions:     return "InputActions";
             default:                          return "None";
         }
     }

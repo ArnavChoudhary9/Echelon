@@ -18,7 +18,7 @@
  * kept; other state starts over, constructors run again, OnStart and OnDestroy don't. If the new code
  * does not compile, has no class to run or a constructor fails, the old code keeps running.
  *
- * Input: scripts read keys, buttons, mouse and controllers only while the host has input enabled and
+ * Input: scripts read keys, buttons, mouse, controllers and the project's actions only while the host has input enabled and
  * the window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
  * (error pause too), Stop, or when input closes. After Esc or a lost window focus it is taken again
  * only when the host calls CaptureCursor() (or a new run starts): input reopening, as when a dialog
@@ -28,7 +28,7 @@
 #include "Core/Base.hpp"
 #include "Core/UUID.hpp"
 #include "ECS/Components.hpp"
-#include "Platform/InputState.hpp"
+#include "Platform/InputActions.hpp"
 #include "Scene/SceneRuntime.hpp"
 #include "Script/ScriptEngine.hpp"
 
@@ -91,7 +91,7 @@ namespace Echelon {
         void Started() override;
         void Stopping() override;
         void BetweenTicks() override;   // hot reload
-        void BeginTick() override;
+        void BeginTick(float dt) override;
         void Update(float dt) override;
         void FixedUpdate() override;
         void PauseChanged() override;
@@ -178,6 +178,8 @@ namespace Echelon {
         void DestroyPending();
         void ReleaseDead();
         void RefreshInput();
+        /** @brief The project's actions as they are now; none without a file that was ever readable. */
+        void LoadActions();
         void ApplyCursor();
         void SetCursor(CursorMode mode);
 
@@ -200,6 +202,8 @@ namespace Echelon {
         bool       m_CursorReleased = false;   // by Esc or a lost focus
         CursorMode m_Cursor         = CursorMode::Normal;
         InputState m_Input;                     // controller numbers outlive a run
+        InputActions m_Actions;
+        UUID         m_ActionsFile = UUID::Null();
         glm::vec2  m_MouseOrigin{ 0.0f };
         double     m_Elapsed        = 0.0;
         bool       m_SwitchOffFailed = false;  // the host's; outlives a run

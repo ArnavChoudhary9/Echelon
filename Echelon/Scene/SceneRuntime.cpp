@@ -85,10 +85,11 @@ namespace Echelon {
         const Ref<Scene> scene = m_Scene;
         const auto going = [&] { return m_Scene == scene && (step || !m_Paused); };
 
-        BeginTick();
+        const float frame = step ? kFixedStep : std::min(dt, kMaxDelta);
+        BeginTick(frame);
         if (step) {
             if (going()) FixedUpdate();
-            if (going()) Update(kFixedStep);
+            if (going()) Update(frame);
         } else {
             m_Accumulator += dt;
             for (int i = 0; i < kMaxFixedSteps && m_Accumulator >= kFixedStep && going(); ++i) {
@@ -98,7 +99,7 @@ namespace Echelon {
             // Drop what the cap left over, or one long frame is followed by several full ones.
             if (m_Accumulator >= kFixedStep)
                 m_Accumulator = std::fmod(m_Accumulator, kFixedStep);
-            if (going()) Update(std::min(dt, kMaxDelta));
+            if (going()) Update(frame);
         }
 
         if (m_PauseRequested && m_Scene == scene) {

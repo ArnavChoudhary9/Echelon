@@ -5,18 +5,15 @@ class Player {
     int spheresLeft = 0;
 
     void OnStart() {
-        Debug::Log("Collect the five spheres: move with W A S D. In the editor, click the viewport first.");
+        Debug::Log("Collect the five spheres: move with W A S D or a controller's left stick. In the editor, click the viewport first.");
     }
 
     void OnUpdate(float dt) {
-        vec3 move;   // W is -Z: away from the camera
-        if (Input::GetKey(Key::W)) move.z -= 1;
-        if (Input::GetKey(Key::S)) move.z += 1;
-        if (Input::GetKey(Key::A)) move.x -= 1;
-        if (Input::GetKey(Key::D)) move.x += 1;
-        if (length(move) == 0) return;
+        // W A S D or a left stick: see Assets/Input.ehinput. Up on the stick is away from the camera (-Z).
+        vec2 input = Input::Axis2("Move");
+        if (length(input) == 0) return;
 
-        move = normalize(move);   // diagonals are no faster
+        vec3 move(input.x, 0, -input.y);   // never longer than 1: a half-tilted stick walks
         vec3 position = entity.transform.position + move * speed * dt;
         position.x = Clamp(position.x, -6.5f, 6.5f);   // stay where the camera can see
         position.z = Clamp(position.z, -6.0f, 5.0f);
