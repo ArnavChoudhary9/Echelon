@@ -32,3 +32,6 @@
 [submodule "Vendor/angelscript"]
 	path = Vendor/angelscript
 	url = https://github.com/anjo76/angelscript.git
+[submodule "Vendor/ImGuizmo"]
+	path = Vendor/ImGuizmo
+	url = https://github.com/CedricGuillemet/ImGuizmo.git
