@@ -7,13 +7,15 @@
  * Uses a custom OnImGUIRender (zero window padding + a full-panel image) rather
  * than the default Panel window. Writes viewport focus/hover/size into the shared
  * EditorContext (the coordinator reads them next frame to drive the camera and
- * resize the render target). A left-click with the camera inactive asks the
- * renderer what is there and publishes an EntitySelectedEvent.
+ * resize the render target). Over the picture: the move/rotate/scale handles and
+ * their button strip (Gizmo.hpp). A click that neither takes, with the camera not
+ * being driven, asks the renderer what is there and publishes an EntitySelectedEvent.
  */
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
 #include "Theme.hpp"
+#include "Gizmo.hpp"
 
 #include <entt/entt.hpp>
 #include <algorithm>
@@ -27,7 +29,8 @@ public:
 
     void OnImGUIRender() override {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        ImGui::Begin("Viewport");
+        // A floating window would follow a handle being dragged: the picture is not an item that holds the mouse.
+        ImGui::Begin("Viewport", nullptr, m_Gizmo.Hot() ? ImGuiWindowFlags_NoMove : 0);
 
         // ImGui ignores a locked mouse, so a click would otherwise take focus from here.
         if (m_Ctx->CursorLocked && !AnyPopupOpen()) ImGui::SetWindowFocus();
@@ -50,6 +53,7 @@ public:
             ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), IM_COL32(0, 0, 0, 255));
             DrawMessage(p, avail, "No primary camera in scene");
             ImGui::Dummy(avail);
+            m_Gizmo.Draw(*m_Ctx, p, avail);   // no view, so nothing: a drag ends here
         } else if (tex && avail.x > 0.0f && avail.y > 0.0f) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
             // GL textures have their origin at the bottom-left, so flip V.
@@ -70,11 +74,15 @@ public:
                 ImGui::EndDragDropTarget();
             }
 
-            // Left-click without the camera active picks the entity under the cursor.
-            if (!m_Ctx->CameraActive()
-                && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                const ImVec2 rmin = ImGui::GetItemRectMin();
-                const ImVec2 rsz  = ImGui::GetItemRectSize();
+            const bool   hovered = ImGui::IsItemHovered();
+            const ImVec2 rmin = ImGui::GetItemRectMin(), rsz = ImGui::GetItemRectSize();
+
+            // A click goes to a handle, then the strip, then the entity under the cursor.
+            m_Gizmo.Draw(*m_Ctx, rmin, rsz);
+            const bool onStrip = Gizmo::DrawStrip(*m_Ctx, rmin);
+
+            if (!m_Ctx->CameraDriven() && !m_Gizmo.Hot() && !onStrip
+                && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 const float localX = ImGui::GetMousePos().x - rmin.x;
                 const float localY = ImGui::GetMousePos().y - rmin.y;
                 if (rsz.x > 0.0f && rsz.y > 0.0f &&
@@ -110,4 +118,5 @@ private:
     }
 
     Ref<EditorContext> m_Ctx;
+    Gizmo              m_Gizmo;
 };

@@ -9,6 +9,7 @@ work below, which keeps its own licence. The full texts follow the tables.
 | --------- | ------------------- | ------- |
 | Dear ImGui (docking branch) | editor interface | MIT |
 | ProggyClean, ProggyForever | fonts inside Dear ImGui | MIT |
+| ImGuizmo | the editor's move, rotate and scale handles (editor only) | MIT |
 | stb_image, stb_image_write; stb_rect_pack, stb_textedit, stb_truetype (inside Dear ImGui) | image loading, the editor's preview cache, interface text | MIT or public domain |
 | gl3w (stripped loader inside Dear ImGui) | OpenGL loading | public domain (Unlicense) |
 | EnTT | entity storage | MIT |
@@ -96,6 +97,32 @@ The runtime's source, the libfuse patch and the scripts that rebuild it with a c
 The MIT License (MIT)
 
 Copyright (c) 2014-2026 Omar Cornut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## ImGuizmo
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2016 Cedric Guillemet
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

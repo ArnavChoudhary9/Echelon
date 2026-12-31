@@ -34,6 +34,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"   // DockBuilder* for the first-run default layout, dock nodes for the panels' corners
 #include "backends/imgui_impl_glfw.h"   // the display's scale
+#include "ImGuizmo.h"
 
 // stb_image: declarations only (implementation is compiled into libEchelon).
 #include "stb_image.h"
@@ -81,6 +82,8 @@ public:
             std::error_code ec;   // an existing layout stays; without either, the built-in one is used
             CopyWritable(RendererLoader::ExecutableDir() / "imgui.ini", m_LayoutFile, ec);
             ImGui::GetIO().IniFilename = m_LayoutFile.c_str();
+            m_Ctx->GizmoFile = config / "gizmo.yaml";
+            m_Ctx->Gizmo.Load(m_Ctx->GizmoFile);
         }
 
         // ---- Load or create scene ----
@@ -303,12 +306,23 @@ public:
                                                                   : EditorAction::Play });
             if (e.GetKeyCode() == Key::F1)
                 m_Ctx->FreeCam = !m_Ctx->FreeCam;
+            // G/R/S pick the handle. Not while the keys mean something else: the camera (S is back),
+            // the game, text, a popup, a Ctrl shortcut or the Input panel.
+            if ((m_Ctx->ViewportHovered || m_Ctx->ViewportFocused) && !m_Ctx->BindingInput &&
+                !(m_Ctx->IsPlaying && !m_Ctx->IsPaused) && !m_Ctx->CameraDriven() && !AnyPopupOpen() &&
+                !ImGui::GetIO().WantTextInput &&
+                !Input::IsKeyPressed(Key::LeftControl) && !Input::IsKeyPressed(Key::RightControl)) {
+                if (e.GetKeyCode() == Key::G) m_Ctx->Gizmo.Mode = GizmoMode::Move;
+                if (e.GetKeyCode() == Key::R) m_Ctx->Gizmo.Mode = GizmoMode::Rotate;
+                if (e.GetKeyCode() == Key::S) m_Ctx->Gizmo.Mode = GizmoMode::Scale;
+            }
             return false;
         });
     }
 
     // ---- Dockspace host + menu bar (runs before any panel's OnImGUIRender) ----
     virtual void OnImGUIBegin() override {
+        ImGuizmo::BeginFrame();
         ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowSize(vp->WorkSize);
@@ -845,7 +859,10 @@ private:
 
         // Playing a scene with no Primary camera: nothing to render (viewport draws black).
         m_Ctx->NoSceneCamera = !hasCamera;
+        m_Ctx->ViewValid     = hasCamera;
         if (!hasCamera) return;
+        m_Ctx->View       = view.View;        // the handles are drawn with the same ones
+        m_Ctx->Projection = view.Projection;
 
         Renderer::Get().Render(m_Ctx->ActiveScene, view);
     }

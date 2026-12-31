@@ -20,6 +20,13 @@ Play Mode previews the scene through its **primary camera**.
 3. On **Stop**, the copy is thrown away and you're back to the scene exactly as
    it was. Changes made during Play are never saved.
 
+## Handles while paused
+
+While paused you can select entities and use the
+[move, rotate and scale handles](navigation.md#moving-rotating-and-scaling),
+seen through the game's camera. **Stop** takes the changes back with everything
+else. The camera you are looking through, and its parents, have no handles.
+
 ## Scripts
 
 Play runs the [scripts](../scripting/writing-scripts.md) on the scene's entities. Plain keys, `P`

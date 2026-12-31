@@ -16,10 +16,13 @@ project "EchelonEditor"
         "**.cpp",
         "../Echelon/Application/EntryPoint.cpp",
         "%{wks.location}/Vendor/ImGUI/misc/cpp/imgui_stdlib.cpp",
+        -- The viewport handles: in the editor only, never in libEchelon or the runner.
+        "%{wks.location}/Vendor/ImGuizmo/src/ImGuizmo.cpp",
     }
 
     includedirs { "%{wks.location}", "%{wks.location}/Echelon", "%{wks.location}/EchelonEditor" }
     includedirs { Dep.ImGUI.include, Dep.ImGUI.backends }
+    includedirs { "%{wks.location}/Vendor/ImGuizmo/src" }
     UseDeps("spdlog", "glm", "entt", "yaml", "uuid", "tinyobjloader", "stb")
 
     -- The editor calls ImGui:: directly (dockspace + panels). The symbols live in
