@@ -176,6 +176,16 @@ panel existed still show up, and **Clear** only drops the panel's own copy.
 Don't add a "new log line" event. If something else needs log lines, give it
 its own `lastSeq` and poll.
 
+### Rows and the details area
+
+- The list clipper needs rows of one height, so a row shows one line; the rest is in the details.
+- The details show a **copy** of the clicked entry: the list drops old rows. A collapsed row
+  matches it by what `RebuildRows` merges on, so the highlight survives Collapse being switched.
+- Rows select on press: in a full list that is being logged to they move under the mouse, and a
+  release would land on another row.
+- Opening the details shrinks the list, which ImGui reports as scrolled up. `m_AtBottom` is carried
+  over a height change so auto-scroll goes on.
+
 ### Why `Console` is in the engine
 
 `Echelon/Console` is only a command registry with no UI. The engine, a renderer

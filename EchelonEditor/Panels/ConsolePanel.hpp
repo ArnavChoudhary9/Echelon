@@ -326,13 +326,13 @@ private:
         const uint64_t id = m_Entries[row.Index].Seq;
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float right = pos.x + ImGui::GetContentRegionAvail().x;
-        const bool selected = m_Selected && m_SelectedRow == id;
+        const bool selected = IsSelected(e);
 
         ImGui::PushID(static_cast<int>(id));
         // On press, not release: in a full list that is being logged to, the rows move under the mouse.
         if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SelectOnClick, ImVec2(0.0f, columns.Height))) {
             if (selected) m_Selected.reset();
-            else          Select(e, id);
+            else          Select(e);
         }
         ImGui::PopID();
         const bool rightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
@@ -398,10 +398,17 @@ private:
     }
 
     // ---- Details -------------------------------------------------------
+    // The row that holds the clicked entry: collapsed, one with what RebuildRows merges on.
+    bool IsSelected(const LogEntry& e) const {
+        if (!m_Selected) return false;
+        if (e.Seq == m_Selected->Seq) return true;
+        return m_Collapse && e.Source != "Console" && e.Level == m_Selected->Level &&
+               e.Source == m_Selected->Source && e.Message == m_Selected->Message;
+    }
+
     // Keeps a copy: the entry may be dropped from the list while it is shown.
-    void Select(const LogEntry& e, uint64_t row) {
+    void Select(const LogEntry& e) {
         m_Selected = e;
-        m_SelectedRow = row;
         m_Details = e.Message;
         if (!e.File.empty()) m_Details += "\n\n" + Location(e);
     }
@@ -545,7 +552,6 @@ private:
 
     // Rows and details
     std::optional<LogEntry> m_Selected;        // the clicked entry
-    uint64_t                m_SelectedRow = 0; // Seq of its row's first entry
     std::string             m_Details;         // its full text and file:line
     float                   m_RowsHeight = 0.0f;
     bool                    m_AtBottom = true;
