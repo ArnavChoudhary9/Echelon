@@ -31,6 +31,7 @@
 #include "ECS/Components.hpp"
 #include "Scene/Scene.hpp"
 #include "Scene/SceneAssets.hpp"
+#include "Scene/SceneRuntime.hpp"
 #include "Scene/SceneSerializer.hpp"
 #include "Scene/SceneGraph.hpp"
 #include "Project/Project.hpp"

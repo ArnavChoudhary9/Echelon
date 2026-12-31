@@ -150,7 +150,7 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## 🚧 In Progress
 
-- *(nothing)*
+- **RUN-1** (v0.2.0): the engine runtime is in (`Scene/SceneRuntime`, step 2); the runner without the editor is step 9
 
 ## ✅ Done
 

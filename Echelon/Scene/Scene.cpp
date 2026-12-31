@@ -89,6 +89,37 @@ namespace Echelon {
         m_SceneGraph.MarkDirty();
     }
 
+    Ref<Scene> Scene::Copy(const Ref<Scene>& src) {
+        if (!src) return nullptr;
+        Ref<Scene> dst = CreateRef<Scene>(src->GetName());
+
+        auto srcReg = src->GetEntityRegistry().lock();
+        auto dstReg = dst->GetEntityRegistry().lock();
+        if (!srcReg || !dstReg) return dst;
+        auto& s = *srcReg;
+        auto& d = *dstReg;
+
+        std::vector<entt::entity> ents;
+        { auto view = s.view<IDComponent>(); ents.assign(view.begin(), view.end()); }
+        for (auto it = ents.rbegin(); it != ents.rend(); ++it) {
+            const entt::entity e = *it;
+            const UUID uuid = s.get<IDComponent>(e).ID;
+            const std::string name = s.all_of<TagComponent>(e) ? s.get<TagComponent>(e).Tag
+                                                               : std::string("Entity");
+            Entity ne = dst->AddEntityWithUUID(uuid, name);
+            const entt::entity nh = static_cast<entt::entity>(ne);
+
+            if (s.all_of<TransformComponent>(e))    d.get<TransformComponent>(nh)          = s.get<TransformComponent>(e);
+            if (s.all_of<RelationshipComponent>(e)) d.get<RelationshipComponent>(nh)       = s.get<RelationshipComponent>(e);
+            if (s.all_of<MeshComponent>(e))         d.emplace_or_replace<MeshComponent>(nh,     s.get<MeshComponent>(e));
+            if (s.all_of<MaterialComponent>(e))     d.emplace_or_replace<MaterialComponent>(nh, s.get<MaterialComponent>(e));
+            if (s.all_of<CameraComponent>(e))       d.emplace_or_replace<CameraComponent>(nh,   s.get<CameraComponent>(e));
+            if (s.all_of<LightComponent>(e))        d.emplace_or_replace<LightComponent>(nh,    s.get<LightComponent>(e));
+        }
+        dst->MarkSceneGraphDirty();
+        return dst;
+    }
+
     void Scene::Clear() {
         m_EntityRegistry->clear();
         m_SceneGraph.MarkDirty();

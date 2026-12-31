@@ -96,8 +96,9 @@ watcher and the renderer's pipeline asset.
 
 ## Play Mode runs on a deep copy
 
-`DeepCopyScene` clones the registry, including UUIDs, so Stop just drops the
-copy. The selection is reset on toggle because `entt::entity` handles are
+`Scene::Copy` clones the registry, including UUIDs (a new component must be added
+there), so Stop just drops the copy. `SceneRuntime` runs it: each tick the due
+fixed updates, then one update. Stop the runtime before releasing the copy. The selection is reset on toggle because `entt::entity` handles are
 registry-specific. `RenderGraph::ComputeSceneVersion` folds the **scene pointer**
 into its hash. Without that, swapping to a content-identical copy kept a stale
 draw list with the wrong IDs.
@@ -113,7 +114,7 @@ is undefined behaviour.
 `TransformComponent` is relative to the parent. There are three consumers, and
 **all three** must use world transforms: mesh draws/picking (`RenderGraph`),
 lights (`BaseRenderer::UploadLights`) and the play camera
-(`EditorLayer::RenderScene` via `Scene::GetWorldTRS`). Non-engine code calls
+(`GetPrimaryCameraView` via `Scene::GetWorldTRS`). Non-engine code calls
 the `Scene` API, not `TransformUtils.hpp`, because the include paths differ
 between projects. Non-uniform parent scale plus child rotation produces shear
 that Euler TRS can't represent. This is accepted.

@@ -59,6 +59,12 @@ namespace Echelon {
         void DestroyEntity(Entity entity, bool destroyChildren = true);
 
         /**
+         * @brief A new scene with the same entities (same UUIDs) and components; nullptr for none.
+         *        Mesh and material references are shared.
+         */
+        static Ref<Scene> Copy(const Ref<Scene>& src);
+
+        /**
          * @brief Destroy all entities in the scene.
          */
         void Clear();

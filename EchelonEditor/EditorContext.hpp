@@ -95,7 +95,6 @@ struct EditorContext {
     // Play / edit transport
     bool IsPlaying    = false;
     bool IsPaused     = false;
-    bool StepOneFrame = false;
     bool NoSceneCamera = false; // playing with no Primary camera → viewport shows black
 
     // Materials changed in the Inspector, saved together with the scene
