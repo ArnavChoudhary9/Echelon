@@ -1,8 +1,8 @@
 # Board
 
-*Last reviewed: 2026-12-31: v0.2.0 planned; spliced table rows repaired.*
+*Last reviewed: 2027-01-01: v0.2.1 planned.*
 
-**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1, CON-1 and GIZMO-1; v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
+**Next: v0.2.1, input, console and gizmos ([plan](plans/v0.2.1.md)):** INPUT-1, CON-1 and GIZMO-1. Then v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -13,9 +13,9 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
-| GIZMO-1 | P1 | M | **v0.2.1 Transform gizmos:** move, rotate and scale in the viewport | — | viewport, `EditorLayer.hpp` |
+| CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each, a details area ([plan](plans/v0.2.1.md)) | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
+| INPUT-1 | P1 | M | **v0.2.1 Input system:** keyboard, mouse and gamepads, named actions, an editor panel ([plan](plans/v0.2.1.md)) | RUN-2 | `Platform/Input.hpp`, script API |
+| GIZMO-1 | P1 | M–L | **v0.2.1 Gizmos:** move, rotate and scale in the viewport; icons and shapes for lights and cameras. Editor only ([plan](plans/v0.2.1.md)) | — | viewport, `EditorLayer.hpp` |
 | SHIP-1 | P1 | L | **v0.2.3 Game build:** pack a project into a folder that runs without the editor ([plan](plans/v0.2.3.md)) | RUN-2 | build tooling, `Asset/`, runner |
 | SCENE-1 | P1 | M | **v0.2.3 Scene switching** from scripts ([plan](plans/v0.2.3.md)) | RUN-2 | `Scene/`, `Script/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
@@ -152,7 +152,6 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## ❓ Needs a decision
 
-- "Material override": editing the shared `.ehmaterial` (what exists), or per-entity overrides (a new feature)?
 - Drop "build system overhaul"? premake was kept on 2026-08-25
 - Drop "RefCount / GC toggle" (PRD Phase 4)? No current need for it
 
