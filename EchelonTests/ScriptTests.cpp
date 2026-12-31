@@ -491,9 +491,7 @@ TEST_CASE("script: reference parameters are refused") {
         "void f(int a, E& e) {}",
         "class C { void f(E& e) {} }",
         "class C { C(E& e) {} }",
-        "class C { C(const C& other) {} }",
         "class C { bool opEquals(const E& e) const { return true; } }",
-        "class C { void opAssign(const C& other) {} }",
         "interface I { void f(E& e); }",
         "funcdef void F(E& e);",
         "class C { funcdef void F(E& e); }",
@@ -508,7 +506,7 @@ TEST_CASE("script: reference parameters are refused") {
 
     // What stays, with the compiler's own copy constructor and assignment.
     CHECK(Run(scripts, common + R"(
-        class C { C() {} C(const C &in other) {} C(E@ e, int a) {} void f(const E &in e, E@ h, int &in i) {} }
+        class C { C() {} C(E@ e, int a) {} void f(const E &in e, E@ h, int &in i) {} }
         class D { E e; string s; }
         void run(Entity, float) { D a; D b = a; b = a; C c; C d(c); c.f(E(), null, 1); })", {}) == "");
 }
@@ -520,4 +518,33 @@ TEST_CASE("script: a name starting with _ begins a statement like any other") {
     code += "void run(Entity, float) { _T@ t; int _x = 0;\n";
     for (int i = 0; i < 400; ++i) code += "if (_x == 0) {} _x = 1;\nif (_x == 1) {} _T@ u" + std::to_string(i) + ";\n";
     CHECK(Run(scripts, code + "}", {}) == "");
+}
+
+TEST_CASE("script: opAssign and copy constructors are refused") {
+    ScriptEngine scripts;
+    // `W c = w;` runs the member's copy, which drops `w` while the rest is still read from it.
+    const std::string rest = "\nclass W { Y y; string s = \"a string long enough to live on the heap\"; }\nW@ w;\n"
+                             "void run(Entity, float) { @w = W(); W c = w; W d(w); }";
+    const char* declarations[] = {
+        "class Y { void opAssign(const Y &in o) { @w = null; } }",
+        "class Y { Y() {} Y(const Y &in o) { @w = null; } }",
+        "class Y { void opAssign(int o) {} }",
+    };
+    for (const char* declaration : declarations) {
+        CAPTURE(std::string(declaration));
+        CHECK_FALSE(scripts.Build("test.as", declaration + rest));
+        CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't declare `opAssign` or a copy constructor"));
+    }
+    // Passing a `C` by value then used freed memory, with nothing dropped.
+    CHECK_FALSE(scripts.Build("test.as", "class C { C() {} C(C@ o) {} }\nvoid f(C c) {}\nvoid run(Entity, float) { C x; f(x); }"));
+    CHECK(Contains(scripts.GetError(), "test.as:1: Scripts can't declare `opAssign` or a copy constructor"));
+
+    // `C y(x)` then needs the class to have no constructor with arguments.
+    CHECK(Run(scripts, R"(
+        class C { int a; C() {} C(int n) { a = n; } }
+        class D { C c; }
+        C value(C c) { return c; }
+        void take(const C &in c) {}
+        void run(Entity, float) { C x(1); C y; y = x; take(x); C z; z = value(x); D d; D e; e = d; C@ h = x; })", {}) == "");
+    CHECK_FALSE(scripts.Build("test.as", "class C { C() {} C(int n) {} }\nvoid run(Entity, float) { C x; C y(x); }"));
 }

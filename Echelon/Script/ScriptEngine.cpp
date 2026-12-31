@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <string_view>
 #include <cctype>
 #include <vector>
 
@@ -197,7 +198,9 @@ namespace Echelon {
     //  - a returned reference: `Transform& f(Entity e) { return e.transform; }` points into a freed parameter;
     //  - a `T&` or `const T&` parameter: the caller does not keep the object alive, so
     //    `@global = null` inside `f(global)` frees what the parameter points at (`&in` copies, and is fine);
-    //  - a destructor: one that clears the last handle to its own object frees it twice.
+    //  - a destructor: one that clears the last handle to its own object frees it twice;
+    //  - `opAssign` or a copy constructor: `W c = w;` frees `w` if a member's copy clears the handle, and
+    //    with `C(C@)` passing a `C` by value frees it even without that.
     bool ScriptEngine::Refuses(asIScriptModule& module) {
         bool refused = false;
         // Every function the engine holds, as no narrower list has lambdas and funcdefs. Nothing
@@ -236,6 +239,29 @@ namespace Echelon {
                 if (!m_Error.empty()) m_Error += '\n';
                 m_Error += module.GetName() + std::string(": Scripts can't declare `shared` classes: ") + type->GetName();
                 refused = true;
+            }
+            // The compiler's own copies call these on a member without keeping the source alive.
+            const auto refuseCopy = [&](asIScriptFunction* function) {
+                const char* section = nullptr;
+                int line = 0;
+                function->GetDeclaredAt(&section, &line, nullptr);
+                if (line == 0) return;   // the compiler's own
+                if (!m_Error.empty()) m_Error += '\n';
+                m_Error += Line(section, line, (std::string("Scripts can't declare `opAssign` or a copy constructor: ")
+                                               + function->GetDeclaration()).c_str());
+                refused = true;
+            };
+            for (asUINT m = 0; m < type->GetMethodCount(); ++m) {
+                asIScriptFunction* method = type->GetMethodByIndex(m, false);
+                if (std::string_view(method->GetName()) == "opAssign") refuseCopy(method);
+            }
+            // A constructor taking only its own class, `&` or `@`, is a copy constructor to AngelScript.
+            for (asUINT f = 0; f < type->GetFactoryCount(); ++f) {
+                asIScriptFunction* factory = type->GetFactoryByIndex(f);
+                int parameter = 0;
+                if (factory->GetParamCount() == 1 && factory->GetParam(0, &parameter) >= 0 &&
+                    (parameter & ~(asTYPEID_HANDLETOCONST | asTYPEID_OBJHANDLE)) == type->GetTypeId())
+                    refuseCopy(factory);
             }
             // Listed only when the class declares `~`.
             for (asUINT b = 0; b < type->GetBehaviourCount(); ++b) {
