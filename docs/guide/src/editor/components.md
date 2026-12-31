@@ -82,6 +82,21 @@ names are highlighted); **x** goes back to the script's default.
 A script that does not compile, or is missing, shows why in place of its fields,
 and keeps its saved values. Fields are read-only during Play.
 
+### Editing a script while it runs
+
+Save the file during [Play Mode](play-mode.md) and the running scripts switch to
+the new code:
+
+- Public variables of the types above keep their current values, and timers go on.
+  A variable you retype starts at its new default.
+- Private variables, global variables and public variables of other types start
+  over. Constructors run again; `OnStart` and `OnDestroy` don't.
+- So what `OnStart` puts in a private variable is gone afterwards: make it public,
+  or look it up again when it is invalid. An `OnStart` that failed is not rerun.
+- If the new code does not compile (or a constructor fails), the Console shows the
+  file and line and the old code keeps running.
+- A script that never compiled starts, with `OnStart`, once you fix it.
+
 To show the defaults, the editor compiles the script and constructs its class
 when you select the entity, so global initialisers and the constructor run
 outside Play too. They can't reach your scene there: `entity` is a blank
