@@ -90,6 +90,12 @@ namespace Echelon {
          */
         bool Build(const std::string& name, const std::string& code);
 
+        /**
+         * @brief Throw a built module away. It clears the handles inside the module's objects, so
+         *        release those first. To keep one while building its replacement, rename it.
+         */
+        void Discard(asIScriptModule& module);
+
         /** @brief Run `void function(Entity, float)` of a built module. */
         bool Call(const std::string& module, const std::string& function, const Entity& entity, float dt);
 
@@ -120,7 +126,6 @@ namespace Echelon {
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
         bool RefusesSource(const std::string& name, const std::string& code);
         bool Refuses(asIScriptModule& module);
-        void Discard(asIScriptModule& module);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
         bool Execute(asIScriptContext* context, const Entity& self);   // of a prepared context
 

@@ -5,13 +5,18 @@
  * @brief The SceneRuntime that runs the scripts of a scene's ScriptComponents.
  *
  * Start compiles each script once and constructs one object per ScriptComponent entry; OnStart runs
- * at the next Tick. A script that does not compile stays off. An error in a running script is logged
+ * at the next Tick. A script that does not compile stays off until it is fixed. An error in a running script is logged
  * with file and line and pauses the run after the Tick; the script is called again after Resume.
  *
  * A Tick: instances of destroyed entities are dropped, clones made last Tick are constructed and
  * OnStart runs; then the fixed updates; then due timers, OnUpdate, events and destroys. So nothing a
  * script asks for runs or destroys anything inside the call. An event goes to every script with
  * OnEvent; what OnEvent or OnDestroy sends or destroys waits for the next Tick.
+ *
+ * Hot reload: when a script asset's code changes, the next Tick (a paused one too) compiles it and
+ * replaces its objects before anything runs. Public variables of the saved types and timers are
+ * kept; other state starts over, constructors run again, OnStart and OnDestroy don't. If the new code
+ * does not compile, has no class to run or a constructor fails, the old code keeps running.
  *
  * Input: scripts read keys, buttons and mouse movement only while the host has input enabled and the
  * window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
@@ -76,6 +81,7 @@ namespace Echelon {
     protected:
         void Started() override;
         void Stopping() override;
+        void BetweenTicks() override;   // hot reload
         void BeginTick() override;
         void Update(float dt) override;
         void FixedUpdate() override;
@@ -94,11 +100,26 @@ namespace Echelon {
         struct Instance {
             entt::entity       Owner{ entt::null };
             size_t             Slot = 0;   ///< in the entity's ScriptComponent
+            UUID               Script = UUID::Null();
             asIScriptObject*   Object = nullptr;
             asIScriptFunction* Methods[CallbackCount] = {};
             bool               Started = false;
             bool               Failed  = false;   ///< not called again until the next Tick
             std::vector<Timer> Timers;
+        };
+
+        /** @brief A script of this run, by asset. */
+        struct Class {
+            asITypeInfo* Type = nullptr;   ///< nullptr: it never compiled, which was reported
+            std::string  Running;          ///< the code of Type
+            std::string  Seen;             ///< the code last compiled, working or not
+        };
+
+        /** @brief A slot without an object: retried when its script changes. */
+        struct Missing {
+            entt::entity Owner;
+            size_t       Slot;
+            UUID         Script;
         };
 
         struct Event {
@@ -117,6 +138,14 @@ namespace Echelon {
 
         /** @brief Construct the script objects of @p entities' slots, in order. */
         void Instantiate(const std::vector<entt::entity>& entities);
+        void Add(entt::entity owner, size_t slot);
+        /** @brief The class to run, or nullptr with the reason logged. */
+        asITypeInfo* Compile(const std::string& name, const std::string& code);
+        /** @brief An object for @p owner holding @p fields, or nullptr with the reason logged. */
+        asIScriptObject* Construct(asITypeInfo* type, entt::entity owner, const std::vector<ScriptField>& fields);
+        static void Bind(Instance& instance, asIScriptObject* object);
+        /** @brief Replace the class of @p script by its new code, or keep it if that does not work. */
+        void Reload(const UUID& script);
         void Run(Instance& instance, asIScriptFunction* method, const char* name,
                  const std::function<void(asIScriptContext&)>& arguments = {});
         void Run(Instance& instance, Callback callback,
@@ -134,7 +163,8 @@ namespace Echelon {
         MaterialWriteHook     m_MaterialHook;   // the host's; outlives a run
         Scope<ScriptEngine>   m_Scripts;     // one per run, so no script state outlives it
         std::vector<Instance> m_Instances;   // never changed while a script runs
-        std::unordered_map<UUID, asITypeInfo*> m_Classes;   // nullptr: failed, and already reported
+        std::unordered_map<UUID, Class> m_Classes;
+        std::vector<Missing>  m_Missing;
 
         std::vector<entt::entity> m_Cloned;      // to construct at the next Tick
         std::vector<entt::entity> m_Destroyed;

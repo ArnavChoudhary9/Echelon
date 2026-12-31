@@ -58,13 +58,18 @@ namespace Echelon {
             return;
         m_Paused        = paused;
         m_StepRequested = false;
-        if (!paused)
-            m_Accumulator = 0.0f;
+        if (!paused) {
+            m_Accumulator    = 0.0f;
+            m_PauseRequested = false;   // asked for while already paused
+        }
         PauseChanged();
     }
 
     void SceneRuntime::Tick(float dt) {
-        if (!m_Scene || (m_Paused && !m_StepRequested))
+        if (!m_Scene)
+            return;
+        BetweenTicks();
+        if (m_Paused && !m_StepRequested)
             return;
         const bool step = m_Paused;
         m_StepRequested = false;

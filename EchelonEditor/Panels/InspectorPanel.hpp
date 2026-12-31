@@ -323,7 +323,7 @@ private:
 
     void DrawScripts(Scene& scene, ScriptComponent& component) {
         const bool playing = m_Ctx->IsPlaying;
-        if (playing) ImGui::TextDisabled("Read-only during Play: these are the values it started with.");
+        if (playing) ImGui::TextDisabled("Read-only during Play: not the live values.");
         ImGui::BeginDisabled(playing);
 
         std::optional<size_t> removed;
