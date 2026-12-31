@@ -556,7 +556,7 @@ TEST_CASE("scene: a clone gets new IDs, its own links, and references inside it 
         { "inside", "Entity", id(grandchild).ToString() }, { "self", "", id(root).ToString() },
         { "out", "Entity", id(outside).ToString() }, { "text", "string", id(child).ToString() } } } };
 
-    Entity copy = scene.Clone(root);
+    Entity copy = scene.CloneSubtree(scene.GetSubtree(root)).front();
     const std::vector<Entity> tree = scene.GetSubtree(copy);
     REQUIRE(tree.size() == 3);
     Entity copyChild = tree[1], copyGrandchild = tree[2];
