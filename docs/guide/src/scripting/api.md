@@ -140,7 +140,7 @@ class Warm {
 - `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh` (radians), `sqrt`,
   `pow`, `log`, `log10`, `abs`, `floor`, `ceil`, `fraction`, `closeTo`, `fpToIEEE`,
   `fpFromIEEE`. There is **no `min`, `max`, `clamp`, random number or pi**.
-- `string`: `length()`, `isEmpty()`, `substr`, `find`, `rfind` and the `findFirst`/`findLast` family,
+- `string`: `length()`, `isEmpty()`, `substr`, the `findFirst`/`findLast` family,
   `insert`, `erase`, `resize`, `[]`, `+` with numbers and bools, `formatInt`, `formatUInt`,
   `formatFloat`, `format`, `parseInt`, `parseUInt`, `parseFloat`. Write `s.length()`.
 - There are **no arrays or dictionaries**.
