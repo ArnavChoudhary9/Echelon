@@ -408,3 +408,24 @@ TEST_CASE_FIXTURE(Fixture, "script values: NaN and infinity are ignored") {
     CHECK(Twin(c).GetComponent<LightComponent>().Color == glm::vec3(0.0f, 0.5f, 1.0f));
     CHECK(Twin(c).GetComponent<CameraComponent>().Cam.GetOrthoSize() == doctest::Approx(0.001f));
 }
+
+TEST_CASE_FIXTURE(Fixture, "reload: mesh and material references are kept") {
+    Entity e = Add("Keep", R"(
+        class Keep {
+            Mesh shape; Material paint;
+            void OnStart() { shape = entity.mesh; paint = entity.material; }
+        })");
+    Start();
+    Runtime.Tick(kFrame);
+    Dir.Write("Project/Assets/Scripts/Keep.as", R"(
+        class Keep {
+            Mesh shape; Material paint;
+            void OnUpdate(float) {
+                if (shape.valid && shape == entity.mesh && paint == entity.material)
+                    entity.transform.position.x = 1;
+            }
+        })");
+    REQUIRE(Manager.ReloadAsset(Manager.GetHandle("Scripts/Keep.as")));
+    Runtime.Tick(kFrame);
+    CHECK(Twin(e).GetComponent<TransformComponent>().Position.x == 1.0f);
+}
