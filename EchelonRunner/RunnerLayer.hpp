@@ -51,6 +51,7 @@ public:
 
     // Esc, which releases the cursor, is handled by the runtime.
     void OnEvent(Echelon::Event& event) override {
+        m_Runtime.OnInputEvent(event);
         if (event.GetEventType() == Echelon::EventType::MouseButtonPressed)
             m_Runtime.CaptureCursor();
     }

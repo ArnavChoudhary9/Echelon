@@ -11,6 +11,34 @@ auto [mx, my] = Input::GetMousePosition();
 Key names are in `Echelon/Core/KeyCodes.hpp` (`Key::A`, `Key::LeftShift`,
 `Key::Escape`, …). Mouse buttons are in `Echelon/Core/MouseCodes.hpp`.
 
+## Presses, scroll and controllers
+
+For what happened in a frame, keep an `InputState`: give it every event and update it once a frame.
+
+```cpp
+InputState m_Input;
+
+void OnEvent(Event& event) override { m_Input.OnEvent(event); }
+
+void OnUpdate(float dt) override {
+    m_Input.Update();   // first
+    if (m_Input.KeyPressed(Key::Space))  { /* went down this frame, even if already up again */ }
+    if (m_Input.KeyReleased(Key::Space)) { /* went up */ }
+    float wheel = m_Input.Scroll().y;
+
+    if (m_Input.GamepadConnected(0)) {
+        float forward = m_Input.GamepadAxis(0, Gamepad::LeftY);   // -1..1, up is +
+        if (m_Input.GamepadPressed(0, Gamepad::A)) { /* jump */ }
+    }
+}
+```
+
+It also has `MouseDown`/`MousePressed`/`MouseReleased`, `MousePosition` and `MouseDelta` (window
+pixels, +y down). Key repeats are not presses. Controllers are numbered 0 to 3, the lowest free
+number first; only gamepads count. Sticks are -1..1 with up positive and triggers 0..1, with no dead
+zone applied. Button and axis names are in `Echelon/Core/GamepadCodes.hpp`. `SetOpen(false)` makes
+everything read as released until reopened.
+
 ## Input events
 
 Events are delivered to each layer's `OnEvent`, top layer first. Return `true`

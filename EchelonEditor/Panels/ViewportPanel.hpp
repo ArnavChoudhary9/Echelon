@@ -41,6 +41,8 @@ public:
         const ImVec2 region = ImGui::GetContentRegionAvail();
         const ImVec2 avail(std::max(region.x, 0.0f), std::max(region.y, 0.0f));
         m_Ctx->ViewportSize = { avail.x, avail.y };
+        const ImVec2 origin = ImGui::GetCursorScreenPos(), window = ImGui::GetMainViewport()->Pos;
+        m_Ctx->ViewportOrigin = { origin.x - window.x, origin.y - window.y };
 
         const Ref<Texture> tex = Renderer::Get().GetOutput();
         if (m_Ctx->NoSceneCamera) {

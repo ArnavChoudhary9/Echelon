@@ -63,6 +63,11 @@ out).
 | ---- | ------- |
 | `Input::GetKey(Key::W)` | The key is held. Also takes a raw key code (`int`) |
 | `Input::GetMouseButton(Mouse::Left)` | `Left`, `Right`, `Middle`, or a raw button number |
+| `Input::GetKeyDown(Key::W)`, `Input::GetKeyUp(Key::W)` | The key went down, or up, in this frame |
+| `Input::GetMouseButtonDown(Mouse::Left)`, `Input::GetMouseButtonUp(Mouse::Left)` | The same for a mouse button |
+| `Input::mousePosition` | `vec2`, pixels from the top-left corner of the game's picture, +y down |
+| `Input::scroll` | `vec2`, wheel steps in this frame; `y` is positive away from you |
+| `Input::IsGamepadConnected(0)` | Whether there is a controller with that number, 0 to 3 |
 | `Input::mouseDelta` | `vec2`, pixels moved since the last frame, +y down |
 | `Cursor::locked`, `Cursor::visible` | Lock the pointer for mouse look, or hide it |
 
@@ -73,7 +78,16 @@ out).
 `KPAdd`, `KPEnter`, `KPEqual`, and `Left`/`Right` `Shift`, `Control`, `Alt`, `Super`
 (`Key::LeftShift`).
 
-- There is only "held", no "pressed this frame": keep the last state yourself.
+- A tap shorter than a frame still gives `GetKeyDown` and `GetKeyUp`, while `GetKey` stays false.
+  Holding a key down is one press, however the keyboard repeats it.
+- Read `GetKeyDown`, `GetKeyUp`, the mouse button ones and `scroll` in `OnUpdate`: a frame may run no
+  fixed update, or several. Held keys are fine in both.
+- When input goes away (another panel or window, a popup, Pause), held keys and buttons read as up,
+  and `GetKeyUp` reports it once. A key still held when input comes back is held, not pressed.
+  `mousePosition` keeps its last value meanwhile (zero before the game first has input).
+- A stepped frame (the Step button) sees no presses or releases made during the pause.
+- Controllers are numbered as they are found: a new one takes the lowest free number. Only devices
+  the system knows as gamepads count. Their buttons and sticks can't be read from scripts yet.
 - Scripts get input only while the viewport has focus (**after Play from the toolbar, click it**).
   The runner: whenever its window has focus.
 - Read `Input::mouseDelta` in `OnUpdate`: fixed updates repeat it, and a frame without one loses it.
