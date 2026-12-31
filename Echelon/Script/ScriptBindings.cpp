@@ -177,6 +177,11 @@ namespace Echelon {
         // a temporary here trips an AngelScript compiler bug when `position` goes to an `&out` parameter.
         const ScriptEntity& EntityTransform(const ScriptEntity& entity) { return entity; }
         bool EntityValid(const ScriptEntity& entity) { return FindTransform(entity) != nullptr; }
+        // By scene and handle, so a destroyed entity still equals itself and nothing newer (handles are
+        // versioned). Not by the weak pointer's owner: a scene has more than one.
+        bool EntityEquals(const ScriptEntity& other, const ScriptEntity& self) {
+            return self.Handle == other.Handle && self.Owner.lock() == other.Owner.lock();
+        }
 
         // ---- Debug, Time, Input, Cursor ----
         ScriptState& State() {
@@ -341,6 +346,9 @@ namespace Echelon {
                                            asFUNCTION(EntityTransform), asCALL_CDECL_OBJLAST));
         Check(engine->RegisterObjectMethod("Entity", "bool get_valid() const property",
                                            asFUNCTION(EntityValid), asCALL_CDECL_OBJLAST));
+
+        Check(engine->RegisterObjectMethod("Entity", "bool opEquals(const Entity &in) const",
+                                           asFUNCTION(EntityEquals), asCALL_CDECL_OBJLAST));
 
         RegisterPlayApi(engine, state);
         RegisterRunApi(engine);

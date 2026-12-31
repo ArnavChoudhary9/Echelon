@@ -799,3 +799,36 @@ TEST_CASE("scripts: OnDestroy at Stop may clone and use the copy") {
     runtime.Stop();
     CHECK(f.Logged("Scripts/Debris.as") == 0);
 }
+
+TEST_CASE("scripts: entities compare by identity, destroyed and empty ones too") {
+    Fixture f;
+    f.Write("Same.as", R"(
+        class Same {
+            Entity old; int tick = 0;
+            void OnUpdate(float) {
+                if (++tick == 1) {
+                    old = Find("other");
+                    bool ok = entity == Find("e") && !(entity != Find("e")) && entity != old && entity != Entity()
+                              && Entity() == Entity() && Find("nobody") == Entity() && entity.Clone() != entity;
+                    entity.transform.position.x = ok ? 1 : -1;
+                    old.Destroy();
+                } else {
+                    bool ok = !old.valid && old == old && old != Entity() && old != entity && old != entity.Clone();
+                    entity.transform.position.y = ok ? 1 : -1;
+                }
+            }
+            void OnEvent(const string &in name, Entity sender, float) {
+                if (sender == entity) entity.transform.position.z += 1;
+            }
+            void OnStart() { SendEvent("hi"); }
+        })");
+    Entity e = f.Add("e", { "Same.as" });
+    f.Add("other", {});
+    ScriptRuntime runtime;
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    runtime.Tick(kFrame);
+    runtime.Tick(kFrame);
+    CHECK(Twin(play, e).Position == glm::vec3(1, 1, 1));
+    CHECK_FALSE(runtime.IsPaused());
+}
