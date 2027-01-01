@@ -1,8 +1,8 @@
 # Board
 
-*Last reviewed: 2027-01-01: v0.2.1 planned.*
+*Last reviewed: 2027-01-01: v0.2.1 ready for testing.*
 
-**Next: v0.2.1, input, console and gizmos ([plan](plans/v0.2.1.md)):** INPUT-1, CON-1 and GIZMO-1. Then v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
+**Now: v0.2.1, input, console and gizmos ([plan](plans/v0.2.1.md)),** is ready for user testing. Then v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -13,9 +13,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each, a details area ([plan](plans/v0.2.1.md)) | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| INPUT-1 | P1 | M | **v0.2.1 Input system:** keyboard, mouse and gamepads, named actions, an editor panel ([plan](plans/v0.2.1.md)) | RUN-2 | `Platform/Input.hpp`, script API |
-| GIZMO-1 | P1 | M–L | **v0.2.1 Gizmos:** move, rotate and scale in the viewport; icons and shapes for lights and cameras. Editor only ([plan](plans/v0.2.1.md)) | — | viewport, `EditorLayer.hpp` |
 | SHIP-1 | P1 | L | **v0.2.3 Game build:** pack a project into a folder that runs without the editor ([plan](plans/v0.2.3.md)) | RUN-2 | build tooling, `Asset/`, runner |
 | SCENE-1 | P1 | M | **v0.2.3 Scene switching** from scripts ([plan](plans/v0.2.3.md)) | RUN-2 | `Scene/`, `Script/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
@@ -126,7 +123,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Visual Studio builds log full file paths ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
 
 **TIDY-1: small cleanups (P3)**
-- The Console cuts long lines at the panel's width; the full text needs hovering or "Copy line"
 - A file that was missing when it was first loaded is not watched: creating it only helps after another asset reloads
 - `EventBus::Get()` is one object in the app and another in a renderer plugin, though its comment says process-wide. Nothing uses it from a plugin yet
 - Basic pipeline is defined twice (`Project.cpp` and `Basic.ehpipeline`)
@@ -145,14 +141,13 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ```text
 RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
-       ├─► RUN-3  ├─► INPUT-1
-       └─► RUN-4  ├─► PREFAB-1
-                  ├─► RUN-5
+       ├─► RUN-3  ├─► PREFAB-1
+       └─► RUN-4  ├─► RUN-5
                   ├─► CLEAN-1
                   ├─► SCENE-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
-GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
+REN-1, REN-2, GFX-1, TEST-1: no blockers
 ```
 
 ## ❓ Needs a decision
@@ -170,6 +165,9 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## ✅ Done
 
+- **v0.2.1 ready for testing, not released** (input, console, gizmos): INPUT-1 named actions, gamepads and the Input
+  panel; CON-1 readable Console; GIZMO-1 viewport handles, light and camera icons; five bugs
+  ([release notes](plans/v0.2.1.md#release-notes)). Untested with a real controller
 - **2027-01-01 v0.2.0 released** (runtime and scripting): RUN-1 play runtime and `EchelonRunner`; RUN-2 AngelScript
   components, Inspector fields, hot reload, sample and guide ([plan](plans/v0.2.0.md))
 - **2026-12-30 v0.1.1 released** (hardening):

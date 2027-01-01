@@ -18,11 +18,11 @@
  * kept; other state starts over, constructors run again, OnStart and OnDestroy don't. If the new code
  * does not compile, has no class to run or a constructor fails, the old code keeps running.
  *
- * Input: scripts read keys, buttons, mouse, controllers and the project's actions only while the host has input enabled and
- * the window has focus. The cursor mode they ask for applies only then; it is released on Esc, Pause
- * (error pause too), Stop, or when input closes. After Esc or a lost window focus it is taken again
- * only when the host calls CaptureCursor() (or a new run starts): input reopening, as when a dialog
- * closes, does not.
+ * Input: scripts read keys, buttons, mouse, controllers and the project's actions only while the
+ * host has input enabled and the window has focus. The cursor mode they ask for applies only then;
+ * it is released on Esc, Pause (error pause too), Stop, or when input closes. After Esc or a lost
+ * window focus it is taken again only when the host calls CaptureCursor() (or a new run starts):
+ * input reopening, as when a dialog closes, does not.
  */
 
 #include "Core/Base.hpp"

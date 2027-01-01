@@ -126,15 +126,14 @@ public:
         for (size_t i = 0; i < kFileKinds.size(); ++i)
             m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
 
-        // ---- Viewport icons ----
-        const char* const viewportIcons[] = { "viewport_sun", "viewport_point", "viewport_spot", "viewport_camera" };
-        for (size_t i = 0; i < m_Ctx->ViewportIcons.size(); ++i)
-            m_Ctx->ViewportIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + viewportIcons[i] + ".png").c_str());
-
-        // ---- Console icons ----
-        const char* const logIcons[] = { "log_debug", "log_info", "log_warn", "log_error" };
-        for (size_t i = 0; i < m_Ctx->LogIcons.size(); ++i)
-            m_Ctx->LogIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + logIcons[i] + ".png").c_str());
+        // ---- Viewport and Console icons ----
+        const auto flatIcons = [this](auto& icons, std::initializer_list<const char*> names) {
+            size_t i = 0;
+            for (const char* name : names)
+                icons[i++] = LoadIcon((std::string("EditorResources/Icons/Flat/") + name + ".png").c_str());
+        };
+        flatIcons(m_Ctx->ViewportIcons, { "viewport_sun", "viewport_point", "viewport_spot", "viewport_camera" });
+        flatIcons(m_Ctx->LogIcons, { "log_debug", "log_info", "log_warn", "log_error" });
 
         // ---- Bus subscriptions (RAII: auto-unsubscribe on destruction) ----
         m_CmdSub = OnMessage<EditorCommandEvent>([this](const EditorCommandEvent& e) {
@@ -232,7 +231,7 @@ public:
             UpdateEditorCamera(deltaTime);
         }
         m_Ctx->ViewportClicked = false;
-        m_GameHasInput = m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput;
+        m_GameHasInput = m_Ctx->GameRunning() && scriptInput;
         SyncImGuiWithScripts(m_GameHasInput);
 
         RenderScene();
@@ -314,7 +313,7 @@ public:
             // G/R/S pick the handle. Not while the keys mean something else: the camera (S is back),
             // the game, text, a popup, a Ctrl shortcut or the Input panel.
             if ((m_Ctx->ViewportHovered || m_Ctx->ViewportFocused) && !m_Ctx->BindingInput &&
-                !(m_Ctx->IsPlaying && !m_Ctx->IsPaused) && !m_Ctx->CameraDriven() && !AnyPopupOpen() &&
+                !m_Ctx->GameRunning() && !m_Ctx->CameraDriven() && !AnyPopupOpen() &&
                 !ImGui::GetIO().WantTextInput &&
                 !Input::IsKeyPressed(Key::LeftControl) && !Input::IsKeyPressed(Key::RightControl)) {
                 if (e.GetKeyCode() == Key::G) m_Ctx->Gizmo.Mode = GizmoMode::Move;

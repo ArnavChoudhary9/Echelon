@@ -3,7 +3,7 @@
 namespace Echelon {
 
     /** @brief The engine's version; change it only here. */
-    inline constexpr const char* kVersion = "0.2.0";
+    inline constexpr const char* kVersion = "0.2.1";
 
     /**
      * @brief The `Version:` written into saved files; a file without one is from 0.1.0. Not the engine

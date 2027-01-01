@@ -38,7 +38,7 @@ namespace Echelon {
         uint16_t Code = 0;
 
         bool Is2D() const { return Type == PadStick || (Type == MouseMove && Code == 2); }
-        bool IsDigital() const { return Type == Key || Type == MouseButton || Type == PadButton; }
+        bool IsTrigger() const { return Type == PadAxis && (Code == Gamepad::LeftTrigger || Code == Gamepad::RightTrigger); }
         bool IsGamepad() const { return Type >= PadButton; }
         bool operator==(const InputSource&) const = default;
     };
@@ -50,6 +50,11 @@ namespace Echelon {
 
     /** @brief Everything that can be bound. */
     ENGINE_API const std::vector<NamedInput>& NamedInputs();
+    /** @brief The file's name of an input; empty if it can't be bound. */
+    ENGINE_API const std::string& InputName(const InputSource& source);
+
+    /** @brief Where a stick or trigger counts as a pressed button. */
+    inline constexpr float kPressPoint = 0.5f;
 
     struct InputBinding {
         InputSource    Input;

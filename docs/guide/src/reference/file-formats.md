@@ -27,6 +27,7 @@ Project:
 described. The Input panel writes this file, and does not keep comments.
 
 ```yaml
+Version: 1
 Actions:
   - Name: Jump
     Type: Button                  # Button, Axis1 or Axis2

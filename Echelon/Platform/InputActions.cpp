@@ -8,20 +8,24 @@
 namespace Echelon {
 
     namespace {
-        constexpr float kPressPoint = 0.5f;   // where a stick or trigger counts as a button
         constexpr float kTimeSlack  = 1e-5f;  // 24 steps of 1/60 must reach 0.4
 
         struct Sample {
             bool Down = false, Pressed = false, Released = false;
         };
 
+        /** @brief @p code: 0 left, 1 right. */
+        glm::vec2 Stick(const InputState& devices, uint16_t code, int pad) {
+            const int x = code == 0 ? Gamepad::LeftX : Gamepad::RightX;
+            return { devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x)),
+                     devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x + 1)) };
+        }
+
         float AnalogValue(const InputState& devices, const InputBinding& binding, int pad) {
             const float sign = (binding.Invert ? -1.0f : 1.0f) * (binding.As == InputDirection::Negative ? -1.0f : 1.0f);
             if (binding.Input.Type == InputSource::PadAxis)
                 return sign * devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(binding.Input.Code));
-            const int x = binding.Input.Code == 0 ? Gamepad::LeftX : Gamepad::RightX;
-            return glm::length(glm::vec2(devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x)),
-                                         devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x + 1))));
+            return glm::length(Stick(devices, binding.Input.Code, pad));
         }
 
         /** @brief The input as a button. @p was and @p fresh matter for analog ones, which have no events. */
@@ -58,9 +62,7 @@ namespace Echelon {
             };
             switch (input.Type) {
                 case InputSource::PadStick: {
-                    const int x = input.Code == 0 ? Gamepad::LeftX : Gamepad::RightX;
-                    value = { devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x)),
-                              devices.GamepadAxis(pad, static_cast<Gamepad::Axis>(x + 1)) };
+                    value = Stick(devices, input.Code, pad);
                     const float length = glm::length(value);
                     if (length > 0.0f) value *= DeadZone(length, binding.DeadZone) / length;
                     break;
@@ -144,6 +146,13 @@ namespace Echelon {
             return all;
         }();
         return inputs;
+    }
+
+    const std::string& InputName(const InputSource& source) {
+        for (const NamedInput& input : NamedInputs())
+            if (input.Source == source) return input.Name;
+        static const std::string none;
+        return none;
     }
 
     void InputActions::SetActions(const std::vector<InputAction>& actions) {

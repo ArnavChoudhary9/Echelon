@@ -86,7 +86,6 @@ namespace Echelon {
         m_ActionsFile = UUID::Null();   // another project may be open
         m_ActionsRefused = false;
         m_Actions.SetActions({});
-        m_Actions.Reset();
         LoadActions();   // before the constructors
 
         // EnTT iterates newest first: go backwards, so scripts run in the order of the scene file.

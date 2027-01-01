@@ -14,14 +14,6 @@
 #include <string>
 #include <vector>
 
-/** @brief The file's name of an input. */
-inline const std::string& InputName(const Echelon::InputSource& source) {
-    for (const Echelon::NamedInput& input : Echelon::NamedInputs())
-        if (input.Source == source) return input.Name;
-    static const std::string unknown = "?";
-    return unknown;
-}
-
 /** @brief Whether an action of this type can have this input. */
 inline bool CanBind(Echelon::ActionType type, const Echelon::InputSource& source) {
     using Echelon::InputSource;
@@ -30,16 +22,11 @@ inline bool CanBind(Echelon::ActionType type, const Echelon::InputSource& source
     return type == Echelon::ActionType::Axis2 || !source.Is2D();
 }
 
-inline bool IsTrigger(const Echelon::InputSource& source) {
-    return source.Type == Echelon::InputSource::PadAxis &&
-           (source.Code == Echelon::Gamepad::LeftTrigger || source.Code == Echelon::Gamepad::RightTrigger);
-}
-
 /** @brief The directions a binding can take; empty: As does not apply. On a button none means Positive. */
 inline std::vector<Echelon::InputDirection> Directions(Echelon::ActionType type, const Echelon::InputSource& source) {
     using D = Echelon::InputDirection;
     if (type == Echelon::ActionType::Button)
-        return source.Type == Echelon::InputSource::PadAxis && !IsTrigger(source)
+        return source.Type == Echelon::InputSource::PadAxis && !source.IsTrigger()
                    ? std::vector<D>{ D::Positive, D::Negative } : std::vector<D>{};
     if (type == Echelon::ActionType::Axis1) return { D::Positive, D::Negative };
     return source.Is2D() ? std::vector<D>{} : std::vector<D>{ D::Up, D::Down, D::Left, D::Right };
@@ -54,7 +41,7 @@ inline void FitBinding(Echelon::InputBinding& binding, Echelon::ActionType type)
     if (type != Echelon::ActionType::Button) {
         binding.Trigger = Echelon::InputTrigger::Press;
         binding.Time    = 0.0f;
-    } else if (IsTrigger(binding.Input)) {
+    } else if (binding.Input.IsTrigger()) {
         binding.Invert = false;
     }
 }
@@ -101,7 +88,6 @@ using PadAxes = std::array<std::array<float, Echelon::Gamepad::AxisCount>, Echel
 inline std::optional<CapturedInput> CapturePad(const Echelon::InputState& pads, PadAxes& before,
                                                Echelon::ActionType type) {
     using namespace Echelon;
-    constexpr float kPush = 0.5f;   // where the engine counts a stick or trigger as pressed
     std::optional<CapturedInput> captured;
     float strongest = 0.0f;
     for (int pad = 0; pad < InputState::kMaxGamepads; ++pad) {
@@ -110,13 +96,13 @@ inline std::optional<CapturedInput> CapturePad(const Echelon::InputState& pads, 
                 captured = { { InputSource::PadButton, static_cast<uint16_t>(button) } };
         for (int axis = 0; axis < Gamepad::AxisCount; ++axis) {
             const float value = pads.GamepadAxis(pad, static_cast<Gamepad::Axis>(axis));
-            const bool  crossed = !pads.GamepadFresh(pad) && std::abs(value) >= kPush &&
-                                  std::abs(before[pad][axis]) < kPush;
+            const bool  crossed = !pads.GamepadFresh(pad) && std::abs(value) >= kPressPoint &&
+                                  std::abs(before[pad][axis]) < kPressPoint;
             before[pad][axis] = value;
             if (!crossed || std::abs(value) <= strongest) continue;
             strongest = std::abs(value);
             InputSource source{ InputSource::PadAxis, static_cast<uint16_t>(axis) };
-            const bool stick = !IsTrigger(source);
+            const bool stick = !source.IsTrigger();
             if (stick && type == ActionType::Axis2)
                 source = { InputSource::PadStick, static_cast<uint16_t>(axis / 2) };
             captured = { source, stick && type == ActionType::Button && value < 0.0f ? InputDirection::Negative
