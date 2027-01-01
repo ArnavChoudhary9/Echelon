@@ -81,7 +81,14 @@ public:
         // ImGuizmo turns a mirrored frame against the mouse, so it is shown an unmirrored one.
         const float flip = mode == GizmoMode::Rotate && glm::determinant(glm::mat3(world)) < 0.0f ? -1.0f : 1.0f;
         world[0] *= flip;
-        const bool changed = ImGuizmo::Manipulate(glm::value_ptr(ctx.View), glm::value_ptr(ctx.Projection), operation,
+        glm::mat4 view = ctx.View, projection = ctx.Projection;
+        HandleCamera(view, projection, glm::vec3(world[3]));
+        if (!m_Dragging) {   // kept for the drag, or its axis could vanish on the way
+            const glm::bvec3 into = mode == GizmoMode::Rotate ? glm::bvec3(false)
+                : AxesIntoScreen(ctx.View, ctx.Projection, world, settings.Local || mode == GizmoMode::Scale);
+            ImGuizmo::SetAxisMask(into.x, into.y, into.z);
+        }
+        const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation,
                                                   settings.Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
                                                   glm::value_ptr(world), nullptr, snapping ? snap : nullptr);
         world[0] *= flip;
@@ -93,8 +100,11 @@ public:
             m_Start      = before;
             m_StartWorld = beforeWorld;
         }
+        // A click writes nothing: ImGuizmo can throw or flatten an entity on one. Rotation adds up frame by
+        // frame, so it takes every change; move and scale are counted from the press.
+        const bool moved = m_Mode == GizmoMode::Rotate ? changed : ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left);
         // No mouse position (focus lost, pointer out of the window) would be read as a huge move, or NaN.
-        if (changed && m_Dragging && ImGui::IsMousePosValid()) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
+        if (m_Dragging && moved && ImGui::IsMousePosValid()) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
 
         m_Hot = ImGuizmo::IsUsing() || (!m_Cancelled && ImGuizmo::IsOver(operation));
         // Released over another panel, ImGuizmo does not hear of it.
