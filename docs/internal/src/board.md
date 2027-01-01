@@ -34,7 +34,7 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 ## 🐞 Bugs, security and polish
 
 **Found during v0.2.1**
-- *v0.2.2:* through a perspective camera exactly level with an entity (same x or y in the camera's frame, e.g. dead centre), a click near the scale handles without moving the mouse shrinks X or Y to 0.001 (seen at least 20 px away; Stop takes it back while paused). The camera lies in the plane ImGuizmo intersects for that axis, so every ray hits the camera itself (`GetScaleType`, `HandleScale`)
+- *v0.2.2:* scale handles misbehave through a perspective camera lined up with the entity, where the plane ImGuizmo intersects for an axis holds the camera (`GetScaleType`, `HandleScale`). Level in height, off to one side: an X drag barely scales (1.02 instead of 1.7) and Y can't be grabbed. Dead centre: a drag from empty viewport scales X (and clicks there pick nothing). Same x, higher or lower: X can't be grabbed. Uniform scale (the centre) works; a click alone no longer changes anything
 - *v0.2.2:* deleting an entity reorders the other rows in the Hierarchy (it follows the registry's order, not creation order; the saved file keeps its order)
 - *v0.2.2:* Toon lights a spot inside out when the inner angle is above the outer one (typed into the Inspector or from a file): `smoothstep` runs backwards, lighting everything outside the inner angle. Equal angles divide by zero there (found by reading `Toon.slang`; Ray gives a hard edge)
 - *v0.2.2:* lights ignore the transform's Z rotation (`UploadLights`, Compute), so the Z ring, or turning a downward light about world Z, does nothing to where it shines

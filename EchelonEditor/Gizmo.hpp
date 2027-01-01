@@ -100,8 +100,11 @@ public:
             m_Start      = before;
             m_StartWorld = beforeWorld;
         }
+        // A click writes nothing: ImGuizmo can throw or flatten an entity on one. Rotation adds up frame by
+        // frame, so it takes every change; move and scale are counted from the press.
+        const bool moved = m_Mode == GizmoMode::Rotate ? changed : ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left);
         // No mouse position (focus lost, pointer out of the window) would be read as a huge move, or NaN.
-        if (changed && m_Dragging && ImGui::IsMousePosValid()) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
+        if (m_Dragging && moved && ImGui::IsMousePosValid()) ApplyHandle(m_Mode, parentWorld, world, m_Start, m_StartWorld, tc);
 
         m_Hot = ImGuizmo::IsUsing() || (!m_Cancelled && ImGuizmo::IsOver(operation));
         // Released over another panel, ImGuizmo does not hear of it.
