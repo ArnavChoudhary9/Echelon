@@ -1,8 +1,8 @@
 # Board
 
-*Last reviewed: 2027-01-01: v0.2.1 ready for testing.*
+*Last reviewed: 2027-01-01: v0.2.1 released; v0.2.2 next.*
 
-**Now: v0.2.1, input, console and gizmos ([plan](plans/v0.2.1.md)),** is ready for user testing. Then v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
+**Next: v0.2.2** ([plan](plans/v0.2.2.md), to be detailed with the user): PREFAB-1 and RUN-5. Then v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -165,7 +165,7 @@ REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## ✅ Done
 
-- **v0.2.1 ready for testing, not released** (input, console, gizmos): INPUT-1 named actions, gamepads and the Input
+- **2027-01-01 v0.2.1 released** (input, console, gizmos): INPUT-1 named actions, gamepads and the Input
   panel; CON-1 readable Console; GIZMO-1 viewport handles, light and camera icons; five bugs
   ([release notes](plans/v0.2.1.md#release-notes)). Untested with a real controller
 - **2027-01-01 v0.2.0 released** (runtime and scripting): RUN-1 play runtime and `EchelonRunner`; RUN-2 AngelScript
