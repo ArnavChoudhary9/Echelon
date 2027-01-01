@@ -16,6 +16,11 @@
   <url type="homepage">https://github.com/ArnavChoudhary9/Echelon</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.1" date="2027-01-01">
+      <description>
+        <p>Named input actions with controller support and an Input panel, a Console that is easier to read, and move, rotate and scale handles with icons and shapes for lights and cameras.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2027-01-01">
       <description>
         <p>Play runs the game: AngelScript components with Inspector fields and hot reload, a runner without the editor, and a small playable sample.</p>

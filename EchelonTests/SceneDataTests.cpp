@@ -6,6 +6,8 @@
 #include "Scene/Scene.hpp"
 #include "Scene/SceneSerializer.hpp"
 
+#include <yaml-cpp/yaml.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -373,7 +375,10 @@ TEST_CASE("Scene data: saving, loading and saving again gives the same file") {
     auto loaded = CreateRef<Scene>();
     REQUIRE(SceneSerializer(loaded).Deserialize(first));
     REQUIRE(SceneSerializer(loaded).Serialize(second));
-    CHECK(FileOrder(first).size() == 4);
+    std::vector<std::string> names;
+    for (const YAML::Node& entity : YAML::LoadFile(first.string())["Entities"])
+        names.push_back(entity["TagComponent"]["Tag"].as<std::string>());
+    CHECK((names == std::vector<std::string>{"A", "C", "D", "E"}));
     CHECK(ReadText(first) == ReadText(second));
 }
 

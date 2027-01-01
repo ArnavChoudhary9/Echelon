@@ -21,6 +21,7 @@
 #include "MaterialEdits.hpp"
 #include "Echelon/Asset/Texture/TextureAsset.hpp"
 #include "FileKind.hpp"
+#include "GizmoLogic.hpp"
 
 struct ImFont;  // forward-declare so EditorContext can hold ImFont* without pulling imgui.h
 
@@ -80,6 +81,9 @@ struct RendererSwitchRequestedEvent {
     std::string Renderer;
 };
 
+// Open the Input panel (double-click on Assets/Input.ehinput).
+struct ShowInputEvent {};
+
 // Bring the Console tab to the front (published when an action the user started fails).
 struct ShowConsoleEvent {};
 
@@ -117,9 +121,20 @@ struct EditorContext {
     float     MoveSpeed       = 10.0f;
     float     LookSensitivity = 0.08f;
     bool      FreeCam         = false;           // control camera without holding Alt
+    bool      BindingInput    = false;           // the Input panel waits for a key: it moves and triggers nothing
+
+    // Viewport handles. The file is where their settings are remembered; empty: nowhere.
+    GizmoSettings Gizmo;
+    fs::path      GizmoFile;
+
+    // What the picture was rendered with; not valid when nothing was
+    glm::mat4 View{ 1.0f };
+    glm::mat4 Projection{ 1.0f };
+    bool      ViewValid = false;
 
     // Viewport metrics (written by ViewportPanel, consumed by EditorLayer)
     glm::vec2 ViewportSize{ 0.0f, 0.0f };
+    glm::vec2 ViewportOrigin{ 0.0f, 0.0f };   // the picture's top-left, in window coordinates
     bool      ViewportFocused = false;
     bool      ViewportClicked = false;   // while playing: takes a released cursor back
     bool      CursorLocked    = false;   // by a script
@@ -145,10 +160,18 @@ struct EditorContext {
     // The flat icon set: white transport icons to be tinted, and one icon per FileKind.
     EditorIcons FlatIcons;
     std::array<Ref<TextureAsset>, kFileKinds.size()> FileIcons;
+    std::array<Ref<TextureAsset>, 4> ViewportIcons;   // sun, point, spot (as LightType), camera
+    std::array<Ref<TextureAsset>, 4> LogIcons;   // debug (and trace), info, warning, error (and fatal); white, tinted
     bool ClassicIcons = false;   // use the old sets above instead
 
     // The camera is driven whenever Alt is held (momentary) or free-cam is on.
     bool CameraActive() const {
-        return FreeCam || Input::IsKeyPressed(Key::LeftAlt);
+        return !BindingInput && (FreeCam || Input::IsKeyPressed(Key::LeftAlt));
     }
+
+    // Play, not paused: the picture is the game's, without handles or icons.
+    bool GameRunning() const { return IsPlaying && !IsPaused; }
+
+    // Only the edit view's camera is driven: Play looks through the scene's.
+    bool CameraDriven() const { return !IsPlaying && CameraActive(); }
 };

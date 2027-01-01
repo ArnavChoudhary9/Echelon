@@ -1,7 +1,7 @@
 # Troubleshooting
 
 Always check the [Console](editor/console.md) first, or
-`~/.local/state/Echelon/ECHELON.log` if the editor doesn't open.
+`~/.local/state/Echelon/ECHELON-EchelonEditor.log` if the editor doesn't open.
 
 ### The editor exits with "OpenGL 4.6 is needed"
 

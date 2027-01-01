@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Echelon/Platform/InputActions.hpp"
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
 #include "ImageThumbnails.hpp"
@@ -304,6 +305,12 @@ private:
             NavigateTo(entry.path());
         if (kind == FileKind::Script && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             if (const auto error = OpenScript(entry.path()); !error.empty()) Report(error);
+        if (ext == ".ehinput" && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            if (const auto project = Echelon::Project::GetActive()) {   // the only one that is read
+                std::error_code ec;
+                if (fs::equivalent(entry.path(), project->GetAssetsDirectory() / Echelon::kInputFile, ec))
+                    PublishEvent(ShowInputEvent{});
+            }
 
         // ---- Filename label (centered, default font to avoid overload) --
         const std::string display = FitName(name, colW - ImGui::GetStyle().ItemInnerSpacing.x);

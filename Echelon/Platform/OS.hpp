@@ -32,6 +32,9 @@ namespace Echelon::OS {
     /** @brief Same for files that can be made again: $XDG_CACHE_HOME or ~/.cache. */
     fs::path GetUserCacheDir();
 
+    /** @brief The running executable's file; empty on failure. */
+    fs::path ExecutablePath();
+
     /**
      * @brief Replace the current process with a fresh run of the same executable.
      *        Call only after the Application is destroyed (see EntryPoint.cpp).

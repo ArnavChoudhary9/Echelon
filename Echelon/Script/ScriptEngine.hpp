@@ -21,6 +21,7 @@ class asIScriptModule;
 class asIScriptObject;
 class asIScriptFunction;
 class asITypeInfo;
+struct asSMessageInfo;
 
 namespace Echelon {
     class Material;
@@ -60,11 +61,18 @@ namespace Echelon {
         ~ScriptHost() = default;
     };
 
+    class InputState;
+    class InputActions;
+
     /** @brief What a run tells its scripts, and what they ask of it. All idle outside Play. */
     struct ScriptState {
         float     DeltaTime = 0.0f;
         float     Time      = 0.0f;      ///< seconds of Play, pauses left out
         glm::vec2 MouseDelta{ 0.0f };    ///< pixels since the last tick, +y down
+        glm::vec2 MousePosition{ 0.0f }; ///< pixels from the picture's top-left
+        glm::vec2 Scroll{ 0.0f };        ///< wheel steps in this tick, +y away from the user
+        const InputState* Devices = nullptr;   ///< the run's; none outside Play
+        const InputActions* Actions = nullptr;   ///< the run's; none outside Play
         bool      Input         = false; ///< keys and buttons read as up while false
         bool      CursorLocked  = false; ///< a request: see ScriptRuntime
         bool      CursorVisible = true;  ///< a request
@@ -127,11 +135,13 @@ namespace Echelon {
         static asIScriptContext* RequestContext(asIScriptEngine* engine, void* self);
         static void ReturnContext(asIScriptEngine* engine, asIScriptContext* context, void* self);
         bool RefusesSource(const std::string& name, const std::string& code);
+        static void OnMessage(const asSMessageInfo* message, ScriptEngine* self);
         static void OnLine(asIScriptContext* context, ScriptEngine* self);
         bool Execute(asIScriptContext* context, const Entity& self);   // of a prepared context
 
         asIScriptEngine* m_Engine = nullptr;
         std::string m_Error;
+        std::string m_Building;   // the module Build is compiling
         std::chrono::milliseconds m_TimeLimit{ 100 };
         std::chrono::steady_clock::time_point m_Deadline;
         int m_Depth = 0;

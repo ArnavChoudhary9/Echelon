@@ -20,11 +20,26 @@ Play Mode previews the scene through its **primary camera**.
 3. On **Stop**, the copy is thrown away and you're back to the scene exactly as
    it was. Changes made during Play are never saved.
 
+## Handles while paused
+
+While paused you can select entities and use the
+[move, rotate and scale handles](navigation.md#moving-rotating-and-scaling),
+seen through the game's camera. **Stop** takes the changes back with everything
+else. The camera you are looking through, and its parents, have no handles.
+
+The [light and camera icons](navigation.md#lights-and-cameras) show while paused
+too, without one for that camera.
+
 ## Scripts
 
 Play runs the [scripts](../scripting/writing-scripts.md) on the scene's entities. Plain keys, `P`
 and `` ` `` included, go to them while the viewport has focus; after pressing the **Play** button,
-click the viewport (again after **Restart**). **Esc** releases a locked cursor.
+click the viewport (again after **Restart**). **Esc** releases a locked cursor. While the game has
+the input, `Ctrl+S`, `Ctrl+O` and `Ctrl+Shift+N` are its keys too and do nothing in the editor
+(pause, or click another panel, to use them); `Ctrl+P` and `F1` still work.
+
+[Input actions](input-actions.md) follow the same rule, controllers included, and
+`Input.ehinput` is reloaded during Play.
 
 A script error pauses Play and shows the file and line in the [Console](console.md). Saving a
 script during Play [reloads it](../scripting/writing-scripts.md#changing-a-script-while-it-runs).

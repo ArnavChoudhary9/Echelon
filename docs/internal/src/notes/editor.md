@@ -141,6 +141,19 @@ The fly keys (WASD/QE) do check `WantTextInput`, because free-cam stays on while
 typing in a panel. The mouse wheel moves the camera only while
 `ViewportHovered`, so scrolling the Console doesn't.
 
+## Input panel
+
+- While it waits for a press, `EditorContext::BindingInput` turns off the camera and ImGui's keyboard
+  navigation, and the panel marks key presses handled: it is an overlay above `EditorLayer`, so its
+  shortcuts never see them. The flag stays up until the bound key is released, or ImGui would act on
+  the same Space or Enter and the camera on a held Alt or W.
+- It compares a `FileStamp` each frame and before each write, so it never writes over an outside edit.
+- Its rows are known by position, so their ImGui IDs include how often the file was read: a field
+  being edited during an outside change is dropped, not written into whatever took its row. The file
+  is also read again after the panel was hidden, to drop a half-typed name.
+- ImGui (1.93) carries a table column's place over by its *name*. Two tables with the same ID and
+  the same names in another order come out reordered: give them different IDs.
+
 ## Debug console
 
 ```text
@@ -162,6 +175,19 @@ panel existed still show up, and **Clear** only drops the panel's own copy.
 
 Don't add a "new log line" event. If something else needs log lines, give it
 its own `lastSeq` and poll.
+
+### Rows and the details area
+
+- The list clipper needs rows of one height, so a row shows one line; the rest is in the details.
+- The details show a **copy** of the clicked entry: the list drops old rows. A collapsed row
+  matches it by what `RebuildRows` merges on, so the highlight survives Collapse being switched.
+- Rows select on press: in a full list that is being logged to they move under the mouse, and a
+  release would land on another row. The second press of a double click is ignored, or it would close
+  what the first opened.
+- The frame after the details open, the list scrolls so the clicked row stays in view. Once the list
+  holds 5000 entries it still slides away while lines arrive.
+- Opening the details shrinks the list, which ImGui reports as scrolled up. `m_AtBottom` is carried
+  over a height change so auto-scroll goes on.
 
 ### Why `Console` is in the engine
 
@@ -207,14 +233,14 @@ goes up and focus stays where it was.
 Exception: a panel behind a modal can't be seen. Browse… and Create failures in
 the New Project modal are shown inline **and** printed to the Console, without
 focusing it. Project errors use `Console::Print`, not `ECHELON_LOG_ERROR`, so
-`log_level` and Dist can't hide them; they are not in `ECHELON.log`.
+`log_level` and Dist can't hide them; they are not in the engine log (`ECHELON-<executable>.log`).
 
 ### The renderer's logger shares the core logger's sinks
 
 A renderer on the base logs through `RENDERER_LOG_*` (`RendererBase/RendererLog.hpp`), which makes it a separate
 source. The logger is created in `BaseRenderer::Init`, tagged with the renderer's name, and copies the core
 logger's sinks (`Logger::AddSinksFrom`) and its level (`CopyLevelFrom`; a new
-logger starts at trace). Don't give it its own `FileSink("ECHELON.log")`: `FileSink` opens with truncate, so that would wipe
+logger starts at trace). Don't give it its own `FileSink(EngineLogFile())`: `FileSink` opens with truncate, so that would wipe
 everything logged so far. It is reset in `Shutdown()`, or when `Init` fails;
 outside that window the macros fall back to the core logger.
 
@@ -249,3 +275,31 @@ if the node doesn't exist yet. Otherwise it overwrites the user's saved
 `imgui.ini`. That is `<OS::GetUserConfigDir()>/imgui.ini`, copied on first run from the one beside the
 executable, which the build seeds no-clobber from `EchelonEditor/Resources/imgui.ini`.
 To change the default, copy your own `imgui.ini` back into Resources.
+
+## Viewport handles (ImGuizmo)
+
+`Vendor/ImGuizmo` is compiled into the editor only; `Gizmo.hpp` draws, `GizmoLogic.hpp` holds what is tested.
+
+- `ImGuizmo::BeginFrame()` once a frame (`EditorLayer::OnImGUIBegin`), or no handle can be hovered after the first.
+- The picture is an `ImGui::Image`, which has no ID, so dragging on it moves a floating window. The Viewport gets
+  `NoMove` while the mouse is on a handle. Don't lay an invisible button over the picture: ImGuizmo won't start a
+  drag while any item is hovered.
+- For the same reason a strip button lying over a handle takes the click.
+- A drag stands still over another window unless it is passed to `SetAlternativeWindow`, and a release there is
+  never reported: `Gizmo::Draw` ends the drag itself.
+- Cancelling restores the transform and keeps ImGuizmo disabled until the button is released.
+- Only the edited part is written back. Scale is start × factor, so mirrored entities stay mirrored;
+  `glm::decompose` would flip them on rotate.
+- A drag is applied only while `ImGui::IsMousePosValid()`: on focus loss ImGui sets the mouse to `-FLT_MAX`,
+  and the move handle turned that into NaN.
+- A mirrored entity is shown to the rotate handle unmirrored, or its local rings turn against the mouse.
+- Settings are in `<config>/gizmo.yaml`, not `editor.yaml`, which the theme code rewrites.
+
+## Light and camera icons and shapes
+
+`SceneIcons.hpp` draws, `GizmoShapes.hpp` holds what is tested.
+
+- `LightPoseOf` copies the direction rule of `BaseRenderer::UploadLights` and the Compute renderer (rotation X and
+  Y only, parent's matrix including its scale). Change them together.
+- `cc.Cam` is placed only by `GetPrimaryCameraView`, so it is stale in edit mode: `PlacedCamera` works on a copy.
+- Icons are drawn before the handles (which go on top) but clicked after them and the strip.

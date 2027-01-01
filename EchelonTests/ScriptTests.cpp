@@ -96,6 +96,12 @@ TEST_CASE("script: errors name the file and line") {
                    "test.as:3: Divide by zero"));
 }
 
+TEST_CASE("script: an empty file is named in its error") {
+    ScriptEngine scripts;
+    CHECK_FALSE(scripts.Build("empty.as", ""));
+    CHECK(scripts.GetError().starts_with("empty.as:"));
+}
+
 TEST_CASE("script: the time limit stops a runaway") {
     ScriptEngine scripts;
     scripts.SetTimeLimit(std::chrono::milliseconds(20));
@@ -594,7 +600,8 @@ TEST_CASE("script: the new values don't bring the &out compiler abort back") {
     Entity e = scene.AddEntity("e");
     // Each must compile or be refused with an error; an abort would take the tests down.
     for (const char* value : { "entity.transform.forward.x", "Transform().forward.x", "Transform().worldPosition.x",
-                               "Time::time", "Time::deltaTime", "Input::mouseDelta.x", "Cursor::locked" }) {
+                               "Time::time", "Time::deltaTime", "Input::mouseDelta.x", "Input::mousePosition.x",
+                               "Input::scroll.y", "Cursor::locked" }) {
         CAPTURE(value);
         Run(scripts, std::string("void run(Entity entity, float) { parseFloat(\"1\", ") + value + "); }", e);
     }

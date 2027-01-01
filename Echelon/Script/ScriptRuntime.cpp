@@ -1,6 +1,7 @@
 #include "Script/ScriptRuntime.hpp"
 
 #include "Asset/AssetManager.hpp"
+#include "Asset/Input/InputActionsAsset.hpp"
 #include "Asset/Script/ScriptAsset.hpp"
 #include "ECS/Components.hpp"
 #include "Project/Project.hpp"
@@ -78,9 +79,14 @@ namespace Echelon {
 
     void ScriptRuntime::Started() {
         m_InputOpen = m_CursorReleased = false;
-        m_LastMouse.reset();
+        m_Input.SetOpen(false);   // what was pressed to start the run is not the game's
+        m_Input.Discard();
         m_Elapsed = 0.0;
         m_TickClones = m_TickEvents = 0;
+        m_ActionsFile = UUID::Null();   // another project may be open
+        m_ActionsRefused = false;
+        m_Actions.SetActions({});
+        LoadActions();   // before the constructors
 
         // EnTT iterates newest first: go backwards, so scripts run in the order of the scene file.
         const Ref<EntityRegistry> registry = Registry();
@@ -107,6 +113,7 @@ namespace Echelon {
         if (!m_Scripts) {
             m_Scripts = CreateScope<ScriptEngine>();
             m_Scripts->GetState().Host = this;
+            m_Scripts->GetState().Actions = &m_Actions;
         }
 
         UUID handle = slot.Script;
@@ -167,7 +174,23 @@ namespace Echelon {
 
     // ---- Hot reload ----
 
+    void ScriptRuntime::LoadActions() {
+        const auto project = Project::GetActive();
+        std::error_code ec;
+        // Looked for until it is there: it can be created during Play.
+        if (m_ActionsFile.IsNull() && project &&
+            fs::exists(fs::symlink_status(project->GetAssetsDirectory() / kInputFile, ec))) {
+            // A file that is refused (a link out of the project, a folder) is reported once, not every tick.
+            m_ActionsFile = AssetManager::Get().GetHandle(kInputFile, !m_ActionsRefused);
+            m_ActionsRefused = m_ActionsFile.IsNull();
+        }
+        // A file that stops being readable stays loaded as it was.
+        if (const auto input = AssetManager::Get().GetAssetAs<InputActionsAsset>(m_ActionsFile))
+            m_Actions.SetActions(input->Actions);
+    }
+
     void ScriptRuntime::BetweenTicks() {
+        LoadActions();
         // Listed first: a reload may add to m_Classes.
         std::vector<UUID> changed;
         for (auto& [handle, cls] : m_Classes) {
@@ -439,8 +462,7 @@ namespace Echelon {
     void ScriptRuntime::SetCursor(CursorMode mode) {
         if (mode == m_Cursor) return;
         m_Cursor = mode;
-        m_LastMouse.reset();   // the backend moves the position when the mode changes,
-        m_CursorMoved = true;  // but may not show it until the next poll
+        m_Input.ResetMouse();   // the backend moves the position when the mode changes
         Input::SetCursorMode(mode);
     }
 
@@ -458,32 +480,37 @@ namespace Echelon {
         const bool open = IsRunning() && m_InputEnabled && Input::IsWindowFocused();
         // Coming back to the window must not take the cursor: that click may be meant for the UI.
         if (IsRunning() && !Input::IsWindowFocused()) m_CursorReleased = true;
-        if (!open) m_LastMouse.reset();
+        m_Input.SetOpen(open);
         m_InputOpen = open;
         if (m_Scripts) m_Scripts->GetState().Input = open;
         ApplyCursor();
     }
 
+    void ScriptRuntime::OnInputEvent(const Echelon::Event& event) {
+        // Pausing released everything; what happens during it must not all arrive at Resume.
+        if (!IsPaused()) m_Input.OnEvent(event);
+    }
+
     void ScriptRuntime::PauseChanged() {
-        m_LastMouse.reset();
+        m_Input.SetOpen(false);   // releases what was down and drops pending presses
+        m_Input.SetOpen(m_InputOpen);
         ApplyCursor();
     }
 
-    void ScriptRuntime::BeginTick() {
+    void ScriptRuntime::BeginTick(float dt) {
         RefreshInput();
         if (m_InputOpen && Input::IsKeyPressed(Key::Escape)) {
             m_CursorReleased = true;
             ApplyCursor();
         }
+        m_Input.Update();   // unconditional: controllers are numbered whether or not input is open
+        m_Actions.Update(m_Input, dt);
         if (m_Scripts) {
-            glm::vec2 delta(0.0f);
-            if (m_InputOpen) {
-                const auto [x, y] = Input::GetMousePosition();
-                if (m_LastMouse) delta = glm::vec2(x, y) - *m_LastMouse;
-                m_LastMouse = glm::vec2(x, y);
-                if (std::exchange(m_CursorMoved, false)) m_LastMouse.reset();
-            }
-            m_Scripts->GetState().MouseDelta = delta;
+            ScriptState& state = m_Scripts->GetState();
+            state.Devices = &m_Input;
+            state.MouseDelta = m_Input.MouseDelta();
+            if (m_InputOpen) state.MousePosition = m_Input.MousePosition() - m_MouseOrigin;   // else the last one
+            state.Scroll = m_Input.Scroll();
         }
         m_TickClones = m_TickEvents = 0;
         ReleaseDead();   // the editor can delete entities too
@@ -519,7 +546,10 @@ namespace Echelon {
 
     void ScriptRuntime::Stopping() {
         m_InputOpen = false;
+        m_Input.SetOpen(false);
+        m_Input.Discard();
         if (m_Scripts) m_Scripts->GetState().Input = false;
+        m_Actions.Reset();   // OnDestroy reads no input
         m_TickClones = m_TickEvents = 0;   // OnDestroy's own calls work; what they queue is dropped below
         for (Instance& instance : m_Instances) {
             Revive(instance);

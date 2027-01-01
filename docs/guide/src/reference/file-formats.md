@@ -21,6 +21,21 @@ Project:
   Renderer: Ray                   # optional: a folder name in Renderers/
 ```
 
+## `.ehinput`
+
+`Assets/Input.ehinput`, the project's [input actions](../editor/input-actions.md), where every key is
+described. The Input panel writes this file, and does not keep comments.
+
+```yaml
+Version: 1
+Actions:
+  - Name: Jump
+    Type: Button                  # Button, Axis1 or Axis2
+    Bindings:
+      - {Input: Space}            # As, DeadZone, Sensitivity, Invert, Trigger, Time are optional
+      - {Input: GamepadA}
+```
+
 ## `.ehscene`
 
 ```yaml

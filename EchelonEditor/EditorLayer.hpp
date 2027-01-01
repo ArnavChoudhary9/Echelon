@@ -26,6 +26,7 @@
 #include "Panels/StatsPanel.hpp"
 #include "Panels/ContentBrowserPanel.hpp"
 #include "Panels/ConsolePanel.hpp"
+#include "Panels/InputPanel.hpp"
 #include "ProjectManager.hpp"
 #include "Recovery.hpp"
 #include "Theme.hpp"
@@ -33,6 +34,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"   // DockBuilder* for the first-run default layout, dock nodes for the panels' corners
 #include "backends/imgui_impl_glfw.h"   // the display's scale
+#include "ImGuizmo.h"
 
 // stb_image: declarations only (implementation is compiled into libEchelon).
 #include "stb_image.h"
@@ -80,6 +82,8 @@ public:
             std::error_code ec;   // an existing layout stays; without either, the built-in one is used
             CopyWritable(RendererLoader::ExecutableDir() / "imgui.ini", m_LayoutFile, ec);
             ImGui::GetIO().IniFilename = m_LayoutFile.c_str();
+            m_Ctx->GizmoFile = config / "gizmo.yaml";
+            m_Ctx->Gizmo.Load(m_Ctx->GizmoFile);
         }
 
         // ---- Load or create scene ----
@@ -121,6 +125,15 @@ public:
         LoadIconSet(m_Ctx->FlatIcons, "Flat/", "");
         for (size_t i = 0; i < kFileKinds.size(); ++i)
             m_Ctx->FileIcons[i] = LoadIcon((std::string("EditorResources/Icons/Flat/") + kFileKinds[i].Icon + ".png").c_str());
+
+        // ---- Viewport and Console icons ----
+        const auto flatIcons = [this](auto& icons, std::initializer_list<const char*> names) {
+            size_t i = 0;
+            for (const char* name : names)
+                icons[i++] = LoadIcon((std::string("EditorResources/Icons/Flat/") + name + ".png").c_str());
+        };
+        flatIcons(m_Ctx->ViewportIcons, { "viewport_sun", "viewport_point", "viewport_spot", "viewport_camera" });
+        flatIcons(m_Ctx->LogIcons, { "log_debug", "log_info", "log_warn", "log_error" });
 
         // ---- Bus subscriptions (RAII: auto-unsubscribe on destruction) ----
         m_CmdSub = OnMessage<EditorCommandEvent>([this](const EditorCommandEvent& e) {
@@ -164,6 +177,7 @@ public:
         m_Stats          = CreateRef<StatsPanel>(m_Ctx);
         m_ContentBrowser = CreateRef<ContentBrowserPanel>(m_Ctx);
         m_Console        = CreateRef<ConsolePanel>(m_Ctx);
+        m_Input          = CreateRef<InputPanel>(m_Ctx);
         auto& app = Application::Get();
         app.PushOverlay(m_Viewport);
         app.PushOverlay(m_Hierarchy);
@@ -172,6 +186,7 @@ public:
         app.PushOverlay(m_ContentBrowser);
         app.PushOverlay(m_Console);          // after the Content Browser: docks beside it
         app.PushOverlay(m_Toolbar);
+        app.PushOverlay(m_Input);
     }
 
     virtual void OnDetach() override {
@@ -208,6 +223,7 @@ public:
         const bool scriptInput = m_Ctx->ViewportFocused && !PromptPending() && !AnyPopupOpen();
         if (m_Ctx->IsPlaying) {
             m_Runtime.SetInputEnabled(scriptInput);
+            m_Runtime.SetMouseOrigin(m_Ctx->ViewportOrigin);
             if (m_Ctx->ViewportClicked) m_Runtime.CaptureCursor();
             m_Runtime.Tick(deltaTime);
             if (m_Runtime.IsPaused() && !m_Ctx->IsPaused) SetPaused(true);   // a script error paused it
@@ -215,7 +231,8 @@ public:
             UpdateEditorCamera(deltaTime);
         }
         m_Ctx->ViewportClicked = false;
-        SyncImGuiWithScripts(m_Ctx->IsPlaying && !m_Ctx->IsPaused && scriptInput);
+        m_GameHasInput = m_Ctx->GameRunning() && scriptInput;
+        SyncImGuiWithScripts(m_GameHasInput);
 
         RenderScene();
     }
@@ -229,6 +246,12 @@ public:
 
     virtual void OnEvent(Event& event) override {
         EventDispatcher dispatcher(event);
+
+        // Focus changes a frame after a click, so a press or wheel over another panel is stopped here.
+        const EventType type = event.GetEventType();
+        const bool elsewhere = !m_Ctx->ViewportHovered && !m_Ctx->CursorLocked &&
+                               (type == EventType::MouseButtonPressed || type == EventType::MouseScrolled);
+        if (!elsewhere) m_Runtime.OnInputEvent(event);
 
         // Intercept the window-close request: veto the immediate shutdown (return
         // true = Handled) and raise the confirm modal instead. The app cancels the
@@ -265,8 +288,9 @@ public:
             const bool ctrl = !m_Ctx->ConsoleInputActive &&
                               (Input::IsKeyPressed(Key::LeftControl) ||
                                Input::IsKeyPressed(Key::RightControl));
-            // Ctrl+S saves the active scene (matches the File-menu accelerator).
-            if (ctrl && e.GetKeyCode() == Key::S) {
+            // Ctrl+S saves the active scene (matches the File-menu accelerator). Not while the game
+            // has the input: it may use these keys itself.
+            if (ctrl && !m_GameHasInput && e.GetKeyCode() == Key::S) {
                 if (!PromptPending()) RequestSave();
                 else if (!m_OfferRecovery && !m_ConfirmSave && OutsideTarget().empty()) RequestSave();
                 return false;
@@ -275,8 +299,10 @@ public:
             if (PromptPending()) return false;
             const bool shift = Input::IsKeyPressed(Key::LeftShift) ||
                                Input::IsKeyPressed(Key::RightShift);
-            if (ctrl && shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
-            if (ctrl && e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
+            if (ctrl && !m_GameHasInput) {
+                if (shift && e.GetKeyCode() == Key::N) { m_ProjectManager.RequestNewProject();  return false; }
+                if (e.GetKeyCode() == Key::O)          { m_ProjectManager.RequestOpenProject(); return false; }
+            }
             // Ctrl+P toggles play/edit, F1 the free camera; plain P and ` are the game's. Not under a
             // popup. Routed through the bus like the toolbar.
             if (ctrl && e.GetKeyCode() == Key::P && !AnyPopupOpen())
@@ -284,12 +310,23 @@ public:
                                                                   : EditorAction::Play });
             if (e.GetKeyCode() == Key::F1)
                 m_Ctx->FreeCam = !m_Ctx->FreeCam;
+            // G/R/S pick the handle. Not while the keys mean something else: the camera (S is back),
+            // the game, text, a popup, a Ctrl shortcut or the Input panel.
+            if ((m_Ctx->ViewportHovered || m_Ctx->ViewportFocused) && !m_Ctx->BindingInput &&
+                !m_Ctx->GameRunning() && !m_Ctx->CameraDriven() && !AnyPopupOpen() &&
+                !ImGui::GetIO().WantTextInput &&
+                !Input::IsKeyPressed(Key::LeftControl) && !Input::IsKeyPressed(Key::RightControl)) {
+                if (e.GetKeyCode() == Key::G) m_Ctx->Gizmo.Mode = GizmoMode::Move;
+                if (e.GetKeyCode() == Key::R) m_Ctx->Gizmo.Mode = GizmoMode::Rotate;
+                if (e.GetKeyCode() == Key::S) m_Ctx->Gizmo.Mode = GizmoMode::Scale;
+            }
             return false;
         });
     }
 
     // ---- Dockspace host + menu bar (runs before any panel's OnImGUIRender) ----
     virtual void OnImGUIBegin() override {
+        ImGuizmo::BeginFrame();
         ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->WorkPos);
         ImGui::SetNextWindowSize(vp->WorkSize);
@@ -324,6 +361,7 @@ public:
                 if (m_Stats)          ImGui::MenuItem("Stats",            nullptr, m_Stats->OpenPtr());
                 if (m_ContentBrowser) ImGui::MenuItem("Content Browser",  nullptr, m_ContentBrowser->OpenPtr());
                 if (m_Console)        ImGui::MenuItem("Console",          nullptr, m_Console->OpenPtr());
+                if (m_Input)          ImGui::MenuItem("Input",            nullptr, m_Input->OpenPtr());
                 if (m_Toolbar)        ImGui::MenuItem("Toolbar",          nullptr, m_Toolbar->OpenPtr());
                 ImGui::Separator();
                 if (ImGui::BeginMenu("Theme")) {
@@ -734,7 +772,7 @@ private:
         m_Ctx->CursorLocked = cursor == CursorMode::Locked;
         ImGuiConfigFlags& flags = ImGui::GetIO().ConfigFlags;
         const auto set = [&flags](int flag, bool on) { flags = on ? flags | flag : flags & ~flag; };
-        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys);
+        set(ImGuiConfigFlags_NavEnableKeyboard, !gameHasKeys && !m_Ctx->BindingInput);
         set(ImGuiConfigFlags_NoMouseCursorChange, cursor != CursorMode::Normal);
         set(ImGuiConfigFlags_NoMouse, m_Ctx->CursorLocked);
     }
@@ -770,6 +808,7 @@ private:
     // Per-frame camera + render
     // ------------------------------------------------------------------
     void UpdateEditorCamera(float deltaTime) {
+        deltaTime = std::min(deltaTime, SceneRuntime::kMaxDelta);   // no jump after a long frame
         float dx = m_MouseDeltaX;
         float dy = m_MouseDeltaY;
         m_MouseDeltaX = 0.0f;
@@ -824,7 +863,10 @@ private:
 
         // Playing a scene with no Primary camera: nothing to render (viewport draws black).
         m_Ctx->NoSceneCamera = !hasCamera;
+        m_Ctx->ViewValid     = hasCamera;
         if (!hasCamera) return;
+        m_Ctx->View       = view.View;        // the handles are drawn with the same ones
+        m_Ctx->Projection = view.Projection;
 
         Renderer::Get().Render(m_Ctx->ActiveScene, view);
     }
@@ -908,6 +950,7 @@ private:
     Ref<StatsPanel>          m_Stats;
     Ref<ContentBrowserPanel> m_ContentBrowser;
     Ref<ConsolePanel>        m_Console;
+    Ref<InputPanel>          m_Input;
 
     // Bus subscriptions (RAII).
     ScopedSubscription m_CmdSub;
@@ -929,6 +972,7 @@ private:
     float m_MouseDeltaX = 0.0f;
     float m_MouseDeltaY = 0.0f;
     float m_ScrollDelta = 0.0f;
+    bool  m_GameHasInput = false;   // Play, running, and the viewport has the keyboard
 
     // Viewport resize tracking.
     uint32_t m_LastViewportW = 0;

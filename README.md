@@ -9,7 +9,9 @@ A modular C++ game engine with a plugin-based renderer. A renderer (Ray, Toon, C
 ## Features
 
 - **Editor:** docking panels, scene hierarchy, inspector, content browser with image and material previews,
-  viewport picking, play mode, console, project manager, five themes (*View > Theme*).
+  viewport picking, move/rotate/scale handles, light and camera icons, play mode, console, project manager, five
+  themes (*View > Theme*).
+- **Input:** named actions for keyboard, mouse and controllers, edited in an Input panel.
 - **Renderers are plugins:** Ray (PBR, shadows, image-based lighting, bloom), Toon and Compute are included, and
   each project remembers its own (*File > Renderer*).
 - **Scripting:** game logic in AngelScript, with Inspector fields and hot reload while the game runs, and a small

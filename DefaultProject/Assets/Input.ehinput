@@ -1,0 +1,25 @@
+Version: 1
+Actions:
+  - Name: Move
+    Type: Axis2
+    Bindings:
+      - {Input: W, As: Up}
+      - {Input: S, As: Down}
+      - {Input: A, As: Left}
+      - {Input: D, As: Right}
+      - {Input: GamepadLeftStick}
+  - Name: Look
+    Type: Axis2
+    Bindings:
+      - {Input: Mouse, Sensitivity: 0.002}
+      - {Input: GamepadRightStick}
+  - Name: Jump
+    Type: Button
+    Bindings:
+      - {Input: Space}
+      - {Input: GamepadA}
+  - Name: Fire
+    Type: Button
+    Bindings:
+      - {Input: MouseLeft}
+      - {Input: GamepadRightTrigger}

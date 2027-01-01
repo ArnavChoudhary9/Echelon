@@ -10,7 +10,7 @@ Echelon::Scope<Echelon::Application> CreateApplication(Echelon::ApplicationComma
 
 int main(int argc, char** argv) {
 #ifndef ECHELON_DIST
-    // Engine logs go to the LogBuffer only: no terminal noise and no ECHELON.log.
+    // Engine logs go to the LogBuffer only: no terminal noise and no log file.
     Echelon::s_CoreLogger = Echelon::CreateRef<Echelon::Logger>("ECHELON");
     Echelon::s_CoreLogger->AddSink(Echelon::LogBuffer::Get().GetSink());
 #endif
@@ -18,6 +18,12 @@ int main(int argc, char** argv) {
     SHUTDOWN_ECHELON_LOGGER();
     return result;
 }
+
+#ifndef ECHELON_DIST
+TEST_CASE("Test runner: the engine log is named after the executable") {
+    CHECK(Echelon::EngineLogFile().filename() == "ECHELON-EchelonTests.log");
+}
+#endif
 
 TEST_CASE("Test runner: engine logs reach the LogBuffer") {
     auto& buffer = Echelon::LogBuffer::Get();

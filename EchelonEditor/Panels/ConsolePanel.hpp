@@ -16,11 +16,15 @@
 #include "EditorContext.hpp"
 #include "Theme.hpp"
 
+#include "imgui_internal.h"   // RenderTextEllipsis
+#include "misc/cpp/imgui_stdlib.h"
+
 #include <algorithm>
 #include <array>
 #include <ctime>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -75,7 +79,16 @@ protected:
         DrawToolbar();
         ImGui::Separator();
         if (m_Dirty) RebuildRows();
-        DrawRows();
+
+        // The list gives up room for the details of the clicked entry.
+        float details = 0.0f;
+        if (m_Selected) {
+            const float line = ImGui::GetTextLineHeightWithSpacing();
+            details = std::max(line * 4.0f, std::min(line * 9.0f, ImGui::GetContentRegionAvail().y * 0.4f));
+        }
+        DrawRows(details);
+        // Not on the frame of the click: the list has not made room yet.
+        if (details > 0.0f && m_Selected) DrawDetails(details - ImGui::GetStyle().ItemSpacing.y);
         DrawInput();
     }
 
@@ -85,7 +98,8 @@ private:
     static constexpr const char* kLevelNames[] = { "Trace", "Debug", "Info", "Warn", "Error", "Fatal" };
 
     struct Row {
-        size_t Index;       // into m_Entries (the first occurrence when collapsed)
+        size_t Index;       // into m_Entries: the first occurrence, which places the row
+        size_t Latest;      // the newest occurrence, whose time is shown
         int    Count = 1;
     };
 
@@ -119,6 +133,7 @@ private:
     void Clear() {
         m_LastSeq = LogBuffer::Get().LatestSeq();   // also skips the echoed "> clear"
         m_Entries.clear();
+        m_Selected.reset();
         m_LevelCounts.fill(0);
         m_Dirty = true;
     }
@@ -143,9 +158,14 @@ private:
             // Replies and errors for the user never merge into an older, off-screen row.
             if (m_Collapse && e.Source != "Console") {
                 auto [it, inserted] = seen.try_emplace({ e.Level, e.Source, e.Message }, m_Rows.size());
-                if (!inserted) { ++m_Rows[it->second].Count; continue; }
+                if (!inserted) {
+                    Row& first = m_Rows[it->second];
+                    first.Latest = i;
+                    ++first.Count;
+                    continue;
+                }
             }
-            m_Rows.push_back({ i });
+            m_Rows.push_back({ i, i });
         }
     }
 
@@ -178,13 +198,12 @@ private:
     }
 
     // The clipper needs one line per row: the first line, marked when there is more.
-    std::string RowText(const LogEntry& e) const {
-        std::string text;
-        if (m_Timestamps) text = "[" + TimeText(e) + "] ";
-        text += "[" + e.Source + "] ";
-        const size_t eol = e.Message.find('\n');
-        text.append(e.Message, 0, eol);
-        if (eol != std::string::npos) text += " ...";
+    static std::string RowText(const LogEntry& e) {
+        const std::string& m = e.Message;
+        const size_t start = std::min(m.find_first_not_of("\r\n"), m.size());
+        const size_t eol = m.find_first_of("\r\n", start);
+        std::string text = m.substr(start, eol - start);
+        if (m.find_first_not_of("\r\n", eol) != std::string::npos) text += " ...";
         return text;
     }
 
@@ -259,21 +278,59 @@ private:
     }
 
     // ---- Rows ----------------------------------------------------------
-    void DrawRows() {
-        if (ImGui::BeginChild("##rows", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing()))) {
+    // What every row of one frame shares.
+    struct Columns {
+        float Height, Source, Message;   // row height; source and message, from the row's left edge
+    };
+
+    void DrawRows(float details) {
+        if (ImGui::BeginChild("##rows", ImVec2(0.0f, -(ImGui::GetFrameHeightWithSpacing() + details)))) {
+            // Stick to the bottom only if the user has not scrolled up; a resize (the details
+            // opening) is not scrolling up.
+            const float height = ImGui::GetWindowHeight();
+            m_AtBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() || (height != m_RowsHeight && m_AtBottom);
+            m_RowsHeight = height;
+
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const float line = ImGui::GetTextLineHeight();
+            float sourceWidth = 0.0f;
+            for (const auto& source : m_Sources)
+                sourceWidth = std::max(sourceWidth, ImGui::CalcTextSize(source.first.c_str()).x);
+            Columns columns;
+            columns.Height  = line + style.FramePadding.y * 2.0f + 1.0f;   // 1: the line between entries
+            columns.Source  = style.FramePadding.x + line + style.ItemSpacing.x;
+            columns.Message = columns.Source + sourceWidth + style.ItemSpacing.x * 2.0f;
+
+            // The details have just opened and shrunk the list: keep the clicked row in view.
+            if (m_Reveal >= 0) {
+                const float top = m_Reveal * columns.Height;
+                const float scroll = m_AtBottom ? ImGui::GetScrollMaxY() : ImGui::GetScrollY();
+                const float keep = std::max(std::min(scroll, top), top + columns.Height - height);
+                if (keep != scroll) {
+                    ImGui::SetScrollY(keep);
+                    m_AtBottom = false;
+                }
+                m_Reveal = -1;
+            }
+
             bool openMenu = false;
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 0.0f));
             ImGuiListClipper clipper;
             clipper.Begin(static_cast<int>(m_Rows.size()));
             while (clipper.Step())
-                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
-                    openMenu |= DrawRow(m_Rows[i]);
+                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                    const bool open = m_Selected.has_value();
+                    openMenu |= DrawRow(m_Rows[i], columns);
+                    if (!open && m_Selected) m_Reveal = i;
+                }
+            clipper.End();
+            ImGui::PopStyleVar();
 
             // The menu works on a copy: its row may scroll away or be dropped while it is open.
             if (openMenu) ImGui::OpenPopup("##rowmenu");
             DrawRowMenu();
 
-            // Stick to the bottom only if the user has not scrolled up.
-            if (m_ScrollToEnd || (m_AutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()))
+            if (m_ScrollToEnd || (m_AutoScroll && m_AtBottom))
                 ImGui::SetScrollHereY(1.0f);
             m_ScrollToEnd = false;
         }
@@ -281,13 +338,20 @@ private:
     }
 
     // Returns true when the row was right-clicked.
-    bool DrawRow(const Row& row) {
-        const LogEntry& e = m_Entries[row.Index];
+    bool DrawRow(const Row& row, const Columns& columns) {
+        const LogEntry& e = m_Entries[row.Latest];
+        const uint64_t id = m_Entries[row.Index].Seq;
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const float right = pos.x + ImGui::GetContentRegionAvail().x;
+        const bool selected = IsSelected(e);
 
-        ImGui::PushID(static_cast<int>(e.Seq));
-        ImGui::Selectable("##row");
+        ImGui::PushID(static_cast<int>(id));
+        // On press, not release: in a full list that is being logged to, the rows move under the mouse.
+        if (ImGui::Selectable("##row", selected, ImGuiSelectableFlags_SelectOnClick, ImVec2(0.0f, columns.Height)) &&
+            ImGui::GetMouseClickedCount(ImGuiMouseButton_Left) < 2) {   // a double click leaves it open
+            if (selected) m_Selected.reset();
+            else          Select(e);
+        }
         ImGui::PopID();
         const bool rightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
         if (rightClicked) m_MenuEntry = e;
@@ -303,18 +367,95 @@ private:
 
         // Drawn over the Selectable: as its label, "##" in a message would cut the text.
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->AddText(pos, ImGui::GetColorU32(LevelColor(e.Level)), RowText(e).c_str());
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float line = ImGui::GetTextLineHeight();
+        const float textY = pos.y + style.FramePadding.y;
+        const bool  problem = e.Level >= LogLevel::Warn;
+        const ImU32 quiet = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+        const ImU32 color = problem ? ImGui::GetColorU32(LevelColor(e.Level)) : ImGui::GetColorU32(ImGuiCol_Text);
 
-        if (row.Count > 1) {
-            const std::string badge = "\xC3\x97" + std::to_string(row.Count);   // U+00D7 multiplication sign
-            const ImVec2 size = ImGui::CalcTextSize(badge.c_str());
-            const float pad = ImGui::GetStyle().FramePadding.x;
-            const ImVec2 at(right - size.x - pad, pos.y);
-            draw->AddRectFilled(ImVec2(at.x - pad, at.y), ImVec2(right, at.y + size.y),
-                                ImGui::GetColorU32(ImGuiCol_FrameBgActive, 1.0f), 4.0f);
-            draw->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), badge.c_str());
+        static constexpr int kIcon[] = { 0, 0, 1, 2, 3, 3 };   // by LogLevel
+        if (const Ref<TextureAsset>& icon = m_Ctx->LogIcons[kIcon[static_cast<int>(e.Level)]];
+            icon && icon->IsValid()) {
+            const ImVec2 at(pos.x + style.FramePadding.x, textY);
+            draw->AddImage(static_cast<ImTextureID>(icon->GetGpuTexture()->GetNativeHandle()), at,
+                           ImVec2(at.x + line, at.y + line), ImVec2(0, 0), ImVec2(1, 1), problem ? color : quiet);
         }
+        // From the right: the time, then the count. A narrow panel drops them rather than overprint.
+        const float messageX = pos.x + columns.Message;
+        float end = right - style.FramePadding.x;
+        const float keep = messageX + line * 6.0f;   // the least the message is given
+        if (const std::string time = TimeText(e);
+            m_Timestamps && end - ImGui::CalcTextSize(time.c_str()).x > keep) {
+            end -= ImGui::CalcTextSize(time.c_str()).x;
+            draw->AddText(ImVec2(end, textY), quiet, time.c_str());
+            end -= style.ItemSpacing.x * 2.0f;
+        }
+        const std::string badge = "\xC3\x97" + std::to_string(row.Count);   // U+00D7 multiplication sign
+        const float pad = style.FramePadding.x;
+        const float badgeWidth = ImGui::CalcTextSize(badge.c_str()).x + pad * 2.0f;
+        if (row.Count > 1 && end - badgeWidth > keep) {
+            end -= badgeWidth;
+            draw->AddRectFilled(ImVec2(end, textY), ImVec2(end + badgeWidth, textY + line),
+                                ImGui::GetColorU32(ImGuiCol_FrameBgActive, 1.0f), 4.0f);
+            draw->AddText(ImVec2(end + pad, textY), ImGui::GetColorU32(ImGuiCol_Text), badge.c_str());
+            end -= style.ItemSpacing.x * 2.0f;
+        }
+
+        ImGui::PushStyleColor(ImGuiCol_Text, quiet);
+        ImGui::RenderTextEllipsis(draw, ImVec2(pos.x + columns.Source, textY), ImVec2(end, textY + line), end,
+                                  e.Source.c_str(), nullptr, nullptr);
+        ImGui::PopStyleColor();
+
+        if (end > messageX) {
+            const std::string text = RowText(e);
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::RenderTextEllipsis(draw, ImVec2(messageX, textY), ImVec2(end, textY + line), end,
+                                      text.c_str(), text.c_str() + text.size(), nullptr);
+            ImGui::PopStyleColor();
+        }
+
+        const float bottom = pos.y + columns.Height;
+        draw->AddRectFilled(ImVec2(pos.x, bottom - 1.0f), ImVec2(right, bottom), ImGui::GetColorU32(ImGuiCol_Separator));
         return rightClicked;
+    }
+
+    // ---- Details -------------------------------------------------------
+    // The row that holds the clicked entry: collapsed, one with what RebuildRows merges on.
+    bool IsSelected(const LogEntry& e) const {
+        if (!m_Selected) return false;
+        if (e.Seq == m_Selected->Seq) return true;
+        return m_Collapse && e.Source != "Console" && e.Level == m_Selected->Level &&
+               e.Source == m_Selected->Source && e.Message == m_Selected->Message;
+    }
+
+    // Keeps a copy: the entry may be dropped from the list while it is shown.
+    void Select(const LogEntry& e) {
+        m_Selected = e;
+        m_Details = e.Message;
+        if (!e.File.empty()) m_Details += "\n\n" + Location(e);
+    }
+
+    void DrawDetails(float height) {
+        if (ImGui::BeginChild("##details", ImVec2(0.0f, height))) {
+            const LogEntry& e = *m_Selected;
+            ImGui::Separator();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s  %s  %s", kLevelNames[static_cast<int>(e.Level)], e.Source.c_str(), TimeText(e).c_str());
+            NextItem(ButtonWidth("Close"));   // wraps in a narrow panel instead of being cut off
+            const float room = ImGui::GetContentRegionAvail().x - ButtonWidth("Close");
+            if (room > 0.0f) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + room);
+            const bool close = ImGui::Button("Close");
+
+            // Read-only, but the text can be selected and copied.
+            ImGui::PushID(static_cast<int>(e.Seq));
+            ImGui::InputTextMultiline("##text", &m_Details, ImVec2(-FLT_MIN, -FLT_MIN),
+                                      ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
+            ImGui::PopID();
+            m_Ctx->ConsoleInputActive |= ImGui::IsItemActive();
+            if (close) m_Selected.reset();
+        }
+        ImGui::EndChild();
     }
 
     void DrawRowMenu() {
@@ -322,7 +463,7 @@ private:
         if (ImGui::MenuItem("Copy line")) ImGui::SetClipboardText(CopyText(m_MenuEntry).c_str());
         if (ImGui::MenuItem("Copy all visible")) {
             std::string all;
-            for (const Row& row : m_Rows) all += CopyText(m_Entries[row.Index]) + "\n";
+            for (const Row& row : m_Rows) all += CopyText(m_Entries[row.Latest]) + "\n";
             ImGui::SetClipboardText(all.c_str());
         }
         ImGui::Separator();
@@ -431,6 +572,13 @@ private:
     bool m_Timestamps = true;
     bool m_AutoScroll = true;
     LogEntry m_MenuEntry;
+
+    // Rows and details
+    std::optional<LogEntry> m_Selected;        // the clicked entry
+    std::string             m_Details;         // its full text and file:line
+    float                   m_RowsHeight = 0.0f;
+    bool                    m_AtBottom = true;
+    int                     m_Reveal = -1;     // row to keep in view on the next frame
 
     // Input line
     ConsoleHistory m_History;

@@ -7,13 +7,17 @@
  * Uses a custom OnImGUIRender (zero window padding + a full-panel image) rather
  * than the default Panel window. Writes viewport focus/hover/size into the shared
  * EditorContext (the coordinator reads them next frame to drive the camera and
- * resize the render target). A left-click with the camera inactive asks the
- * renderer what is there and publishes an EntitySelectedEvent.
+ * resize the render target). Over the picture: the light and camera icons and shapes
+ * (SceneIcons.hpp), the move/rotate/scale handles and their button strip (Gizmo.hpp).
+ * A click that neither a handle nor the strip takes, with the camera not being driven,
+ * selects the icon under it, else asks the renderer what is there.
  */
 
 #include "Echelon/ImGui/Panel.hpp"
 #include "EditorContext.hpp"
 #include "Theme.hpp"
+#include "Gizmo.hpp"
+#include "SceneIcons.hpp"
 
 #include <entt/entt.hpp>
 #include <algorithm>
@@ -27,7 +31,8 @@ public:
 
     void OnImGUIRender() override {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        ImGui::Begin("Viewport");
+        // A floating window would follow a handle being dragged: the picture is not an item that holds the mouse.
+        ImGui::Begin("Viewport", nullptr, m_Gizmo.Hot() ? ImGuiWindowFlags_NoMove : 0);
 
         // ImGui ignores a locked mouse, so a click would otherwise take focus from here.
         if (m_Ctx->CursorLocked && !AnyPopupOpen()) ImGui::SetWindowFocus();
@@ -41,6 +46,8 @@ public:
         const ImVec2 region = ImGui::GetContentRegionAvail();
         const ImVec2 avail(std::max(region.x, 0.0f), std::max(region.y, 0.0f));
         m_Ctx->ViewportSize = { avail.x, avail.y };
+        const ImVec2 origin = ImGui::GetCursorScreenPos(), window = ImGui::GetMainViewport()->Pos;
+        m_Ctx->ViewportOrigin = { origin.x - window.x, origin.y - window.y };
 
         const Ref<Texture> tex = Renderer::Get().GetOutput();
         if (m_Ctx->NoSceneCamera) {
@@ -48,6 +55,7 @@ public:
             ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + avail.x, p.y + avail.y), IM_COL32(0, 0, 0, 255));
             DrawMessage(p, avail, "No primary camera in scene");
             ImGui::Dummy(avail);
+            m_Gizmo.Draw(*m_Ctx, p, avail);   // no view, so nothing: a drag ends here
         } else if (tex && avail.x > 0.0f && avail.y > 0.0f) {
             const ImVec2 p = ImGui::GetCursorScreenPos();
             // GL textures have their origin at the bottom-left, so flip V.
@@ -68,11 +76,16 @@ public:
                 ImGui::EndDragDropTarget();
             }
 
-            // Left-click without the camera active picks the entity under the cursor.
-            if (!m_Ctx->CameraActive()
-                && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                const ImVec2 rmin = ImGui::GetItemRectMin();
-                const ImVec2 rsz  = ImGui::GetItemRectSize();
+            const bool   hovered = ImGui::IsItemHovered();
+            const ImVec2 rmin = ImGui::GetItemRectMin(), rsz = ImGui::GetItemRectSize();
+
+            // A click goes to a handle, then the strip, then an icon, then the entity under the cursor.
+            const entt::entity icon = m_Icons.Draw(*m_Ctx, rmin, rsz);   // first: handles go on top
+            m_Gizmo.Draw(*m_Ctx, rmin, rsz);
+            const bool onStrip = Gizmo::DrawStrip(*m_Ctx, rmin);
+
+            if (!m_Ctx->CameraDriven() && !m_Gizmo.Hot() && !onStrip
+                && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 const float localX = ImGui::GetMousePos().x - rmin.x;
                 const float localY = ImGui::GetMousePos().y - rmin.y;
                 if (rsz.x > 0.0f && rsz.y > 0.0f &&
@@ -80,7 +93,8 @@ public:
                     const uint32_t gx = static_cast<uint32_t>(localX);
                     // Pick counts rows from the bottom, ImGui from the top.
                     const uint32_t gy = static_cast<uint32_t>(rsz.y - 1.0f - localY);
-                    PickEntityAt(gx, gy);
+                    if (icon != entt::null) PublishEvent(EntitySelectedEvent{ icon });
+                    else PickEntityAt(gx, gy);
                 }
             }
         } else {
@@ -108,4 +122,6 @@ private:
     }
 
     Ref<EditorContext> m_Ctx;
+    Gizmo              m_Gizmo;
+    SceneIcons         m_Icons;
 };

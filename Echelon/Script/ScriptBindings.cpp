@@ -1,4 +1,5 @@
 #include "BindingUtils.hpp"
+#include "Platform/InputActions.hpp"
 
 #include "ECS/Components.hpp"
 #include "Logger/LogBuffer.hpp"
@@ -205,6 +206,47 @@ namespace Echelon {
             return State().Input && button >= 0 && button <= Mouse::ButtonLast &&
                    Input::IsMouseButtonPressed(static_cast<MouseCode>(button));
         }
+        // Edges need no gate: InputState records none while input is closed, but the releases of closing.
+        template<bool (InputState::*Edge)(uint16_t) const>
+        bool GetEdge(int code) {
+            const InputState* devices = State().Devices;
+            return devices && code >= 0 && code <= Key::Menu && (devices->*Edge)(static_cast<uint16_t>(code));
+        }
+        bool IsGamepadConnected(int pad) {
+            const InputState* devices = State().Devices;
+            return devices && devices->GamepadConnected(pad);
+        }
+
+        // ---- Actions ----
+        // False, quietly outside Play; a script error for a name or number that can't be meant.
+        bool CheckAction(const std::string& name, int pad, ActionType type) {
+            const InputActions* actions = State().Actions;
+            if (!actions) return false;
+            const InputAction* action = actions->Find(name);
+            if (!action)
+                ThrowInScript("There is no input action '" + name + "'" + (actions->Actions().empty()
+                    ? ": Assets/Input.ehinput is missing, empty or can't be read" : " in Assets/Input.ehinput"));
+            else if (action->Type != type)
+                ThrowInScript("Input action '" + name + "' is " +
+                    (action->Type == ActionType::Button ? "a button: read it with Input::Pressed, Held or Released"
+                     : action->Type == ActionType::Axis1 ? "a 1D axis: read it with Input::Axis"
+                                                         : "a 2D axis: read it with Input::Axis2"));
+            else if (pad < -1 || pad >= InputState::kMaxGamepads)
+                ThrowInScript("A controller number is 0 to 3");
+            else
+                return true;
+            return false;
+        }
+        template<bool (InputActions::*Query)(std::string_view, int) const>
+        bool GetAction(const std::string& name, int pad) {
+            return CheckAction(name, pad, ActionType::Button) && (State().Actions->*Query)(name, pad);
+        }
+        float GetActionAxis(const std::string& name, int pad) {
+            return CheckAction(name, pad, ActionType::Axis1) ? State().Actions->Axis(name, pad) : 0.0f;
+        }
+        glm::vec2 GetActionAxis2(const std::string& name, int pad) {
+            return CheckAction(name, pad, ActionType::Axis2) ? State().Actions->Axis2(name, pad) : glm::vec2(0.0f);
+        }
 
         bool GetLocked()           { return State().CursorLocked; }
         void SetLocked(bool value) { State().CursorLocked = value; }
@@ -216,23 +258,8 @@ namespace Echelon {
             const auto key = [&](const std::string& name, int code) {
                 Check(engine->RegisterEnumValue("Key", name.c_str(), code));
             };
-            for (int c = 'A'; c <= 'Z'; ++c) key(std::string(1, static_cast<char>(c)), c);
-            for (int i = 0; i <= 9; ++i) key("D" + std::to_string(i), Key::D0 + i);
-            for (int i = 0; i <= 9; ++i) key("KP" + std::to_string(i), Key::KP0 + i);
-            for (int i = 1; i <= 12; ++i) key("F" + std::to_string(i), Key::F1 + i - 1);
-            #define ECHELON_KEY(name) key(#name, Key::name)
-            ECHELON_KEY(Space); ECHELON_KEY(Apostrophe); ECHELON_KEY(Comma); ECHELON_KEY(Minus);
-            ECHELON_KEY(Period); ECHELON_KEY(Slash); ECHELON_KEY(Semicolon); ECHELON_KEY(Equal);
-            ECHELON_KEY(LeftBracket); ECHELON_KEY(Backslash); ECHELON_KEY(RightBracket); ECHELON_KEY(GraveAccent);
-            ECHELON_KEY(Escape); ECHELON_KEY(Enter); ECHELON_KEY(Tab); ECHELON_KEY(Backspace);
-            ECHELON_KEY(Insert); ECHELON_KEY(Delete); ECHELON_KEY(Right); ECHELON_KEY(Left);
-            ECHELON_KEY(Down); ECHELON_KEY(Up); ECHELON_KEY(PageUp); ECHELON_KEY(PageDown);
-            ECHELON_KEY(Home); ECHELON_KEY(End); ECHELON_KEY(CapsLock);
-            ECHELON_KEY(KPDecimal); ECHELON_KEY(KPDivide); ECHELON_KEY(KPMultiply); ECHELON_KEY(KPSubtract);
-            ECHELON_KEY(KPAdd); ECHELON_KEY(KPEnter); ECHELON_KEY(KPEqual);
-            ECHELON_KEY(LeftShift); ECHELON_KEY(LeftControl); ECHELON_KEY(LeftAlt); ECHELON_KEY(LeftSuper);
-            ECHELON_KEY(RightShift); ECHELON_KEY(RightControl); ECHELON_KEY(RightAlt); ECHELON_KEY(RightSuper);
-            #undef ECHELON_KEY
+            for (const NamedInput& input : NamedInputs())
+                if (input.Source.Type == InputSource::Key) key(input.Name, input.Source.Code);
 
             Check(engine->RegisterEnum("Mouse"));
             Check(engine->RegisterEnumValue("Mouse", "Left", Mouse::ButtonLeft));
@@ -266,7 +293,19 @@ namespace Echelon {
             space("Input");
             function("bool GetKey(int)", asFUNCTION(GetKey));
             function("bool GetMouseButton(int)", asFUNCTION(GetMouseButton));
+            function("bool GetKeyDown(int)", asFUNCTION(GetEdge<&InputState::KeyPressed>));
+            function("bool GetKeyUp(int)", asFUNCTION(GetEdge<&InputState::KeyReleased>));
+            function("bool GetMouseButtonDown(int)", asFUNCTION(GetEdge<&InputState::MousePressed>));
+            function("bool GetMouseButtonUp(int)", asFUNCTION(GetEdge<&InputState::MouseReleased>));
+            function("bool IsGamepadConnected(int)", asFUNCTION(IsGamepadConnected));
+            function("bool Pressed(const string &in, int = -1)", asFUNCTION(GetAction<&InputActions::Pressed>));
+            function("bool Held(const string &in, int = -1)", asFUNCTION(GetAction<&InputActions::Held>));
+            function("bool Released(const string &in, int = -1)", asFUNCTION(GetAction<&InputActions::Released>));
+            function("float Axis(const string &in, int = -1)", asFUNCTION(GetActionAxis));
+            function("vec2 Axis2(const string &in, int = -1)", asFUNCTION(GetActionAxis2));
             value("const vec2 mouseDelta", &state.MouseDelta);
+            value("const vec2 mousePosition", &state.MousePosition);
+            value("const vec2 scroll", &state.Scroll);
 
             space("Cursor");
             function("bool get_locked() property", asFUNCTION(GetLocked));

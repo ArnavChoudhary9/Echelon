@@ -1,8 +1,8 @@
 # Board
 
-*Last reviewed: 2026-12-31: v0.2.0 planned; spliced table rows repaired.*
+*Last reviewed: 2027-01-01: v0.2.1 released; v0.2.2 next.*
 
-**Next: v0.2.0, runtime and scripting ([plan](plans/v0.2.0.md)).** Then v0.2.1: INPUT-1, CON-1 and GIZMO-1; v0.2.2: PREFAB-1 and RUN-5; v0.2.3: SHIP-1 and SCENE-1.
+**Next: v0.2.2** ([plan](plans/v0.2.2.md), to be detailed with the user): PREFAB-1 and RUN-5. Then v0.2.3: SHIP-1 and SCENE-1.
 
 **P0** user-reported bug · **P1** next · **P2** after that · **P3** later.
 Size: **S** hours, **M** a few days, **L** a week or more (rough).
@@ -13,9 +13,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 | ID | P | Size | Card | Needs | Main files |
 | -- | - | ---- | ---- | ----- | ---------- |
-| CON-1 | P1 | S | **v0.2.1 Readable console:** grey timestamps on the right, icons and colours, lines between entries, source of each | RUN-2 | `Echelon/Logger/`, `ConsolePanel.hpp` |
-| INPUT-1 | P1 | M | **v0.2.1 Input system:** unified devices and named actions, like Unity's | RUN-2 | `Platform/Input.hpp`, script API |
-| GIZMO-1 | P1 | M | **v0.2.1 Transform gizmos:** move, rotate and scale in the viewport | — | viewport, `EditorLayer.hpp` |
 | SHIP-1 | P1 | L | **v0.2.3 Game build:** pack a project into a folder that runs without the editor ([plan](plans/v0.2.3.md)) | RUN-2 | build tooling, `Asset/`, runner |
 | SCENE-1 | P1 | M | **v0.2.3 Scene switching** from scripts ([plan](plans/v0.2.3.md)) | RUN-2 | `Scene/`, `Script/` |
 | REN-1 | P1 | M–L | **Emissive surfaces light nearby objects,** staying PBR. Suggested: screen-space GI as a compute pass | — | `Renderers/Ray/`, `RendererBase/` |
@@ -33,19 +30,24 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ## 🐞 Bugs, security and polish
 
+**Found during v0.2.1**
+- *v0.2.2:* scale handles misbehave through a perspective camera lined up with the entity, where the plane ImGuizmo intersects for an axis holds the camera (`GetScaleType`, `HandleScale`). Level in height, off to one side: an X drag barely scales (1.02 instead of 1.7) and Y can't be grabbed. Dead centre: a drag from empty viewport scales X (and clicks there pick nothing). Same x, higher or lower: X can't be grabbed. Uniform scale (the centre) works; a click alone no longer changes anything
+- *v0.2.2:* deleting an entity reorders the other rows in the Hierarchy (it follows the registry's order, not creation order; the saved file keeps its order)
+- *v0.2.2:* Toon lights a spot inside out when the inner angle is above the outer one (typed into the Inspector or from a file): `smoothstep` runs backwards, lighting everything outside the inner angle. Equal angles divide by zero there (found by reading `Toon.slang`; Ray gives a hard edge)
+- *v0.2.2:* lights ignore the transform's Z rotation (`UploadLights`, Compute), so the Z ring, or turning a downward light about world Z, does nothing to where it shines
+- *v0.2.2:* the Console shows Japanese and other CJK text as `???`: the UI font has no such glyphs (copying gives the right text)
+- *v0.2.2:* the Console tooltip of a very long message covers the whole window height
+- *v0.2.2:* a key held while switching away from the window and back may read as a second press on X11, or as up on Wayland (found by reading GLFW, not run)
+- *v0.2.2:* an asset file replaced by a link out of the project while it is loaded is followed on hot reload: `ReloadAsset` does not check the path again (all asset types; a link moved over `Input.ehinput` was followed in a test)
+
 **Found during v0.2.0**
-- *v0.2.1:* the editor and the runner both truncate `ECHELON.log` on start, so starting one wipes the other's log
 - *v0.2.2:* with no usable state directory (`HOME` and `XDG_STATE_HOME` unset) logs are written into the current folder, which may be the project (`OS::GetUserStateDir`)
 - *v0.2.3:* the runner shows an empty window and exits 0 when the project's renderer is missing; it should fail
-- *v0.2.1:* emptying a script logs `[Script] :0: Nothing was built in the module` with no file name (the next line names it)
 - *v0.2.2:* any asset reload, a script save included, seems to recompile the render pass graph (not confirmed)
 - *v0.2.2:* opening a script waits for `xdg-mime` on the UI thread, so a hung helper freezes the editor (`LinuxOS.cpp`; found by reading)
 - *v0.2.2:* editing a field whose type changed replaces the old saved value without saying one existed (found by reading)
-- *v0.2.1:* saving a scene after deleting entities can reorder the file, so two same-named entities swap places on reload (`SceneSerializer` writes in EnTT pool order; the creation counter could order it)
 - *v0.2.2:* tests fail when `TMPDIR` contains `..` (seen once, not diagnosed; probably path handling)
-- *v0.2.1:* one long frame (a stall or window drag) reaches layers as one huge `deltaTime` (`Application::Run`), so the editor camera can jump (found by reading)
 - *v0.2.2:* a mistyped project path on the command line creates a new project there instead of reporting it (`Application::InitializeProject`; found by reading)
-- *v0.2.1:* editor shortcuts stay live during Play, so a game using Ctrl with S or O also saves or opens the project dialog (found by reading)
 - *v0.2.2:* `OS::OpenInTextEditor` fails without a log line when `pipe2` fails, though `OS.hpp` says failures are logged (found by reading)
 
 **v0.1.1 leftovers (P3)**
@@ -121,7 +123,6 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 - Visual Studio builds log full file paths ([why](notes/build.md#__file__-is-trimmed-to-repo-relative-paths))
 
 **TIDY-1: small cleanups (P3)**
-- The Console cuts long lines at the panel's width; the full text needs hovering or "Copy line"
 - A file that was missing when it was first loaded is not watched: creating it only helps after another asset reloads
 - `EventBus::Get()` is one object in the app and another in a renderer plugin, though its comment says process-wide. Nothing uses it from a plugin yet
 - Basic pipeline is defined twice (`Project.cpp` and `Basic.ehpipeline`)
@@ -140,19 +141,17 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ```text
 RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
-       ├─► RUN-3  ├─► INPUT-1
-       └─► RUN-4  ├─► PREFAB-1
-                  ├─► RUN-5
+       ├─► RUN-3  ├─► PREFAB-1
+       └─► RUN-4  ├─► RUN-5
                   ├─► CLEAN-1
                   ├─► SCENE-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
-GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
+REN-1, REN-2, GFX-1, TEST-1: no blockers
 ```
 
 ## ❓ Needs a decision
 
-- "Material override": editing the shared `.ehmaterial` (what exists), or per-entity overrides (a new feature)?
 - Drop "build system overhaul"? premake was kept on 2026-08-25
 - Drop "RefCount / GC toggle" (PRD Phase 4)? No current need for it
 
@@ -166,6 +165,9 @@ GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
 
 ## ✅ Done
 
+- **2027-01-01 v0.2.1 released** (input, console, gizmos): INPUT-1 named actions, gamepads and the Input
+  panel; CON-1 readable Console; GIZMO-1 viewport handles, light and camera icons; five bugs
+  ([release notes](plans/v0.2.1.md#release-notes)). Untested with a real controller
 - **2027-01-01 v0.2.0 released** (runtime and scripting): RUN-1 play runtime and `EchelonRunner`; RUN-2 AngelScript
   components, Inspector fields, hot reload, sample and guide ([plan](plans/v0.2.0.md))
 - **2026-12-30 v0.1.1 released** (hardening):

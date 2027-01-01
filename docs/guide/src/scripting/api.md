@@ -59,21 +59,50 @@ out).
 
 ## Input
 
+[Input actions](../editor/input-actions.md) are read by name. The optional second argument is a
+controller number, 0 to 3; without it keyboard, mouse and every controller are read.
+
+| Name | Meaning |
+| ---- | ------- |
+| `Input::Pressed("Jump")`, `Input::Held("Jump")`, `Input::Released("Jump")` | A Button action: went down in this frame, is down, went up |
+| `Input::Axis("Zoom")` | A 1D axis action, `float`, per second |
+| `Input::Axis2("Move")` | A 2D axis action, `vec2`, +y up, per second |
+
+An unknown name is a script error, and so is asking an action for another type than it has, or a
+controller number other than 0 to 3 (-1 is the same as leaving it out).
+
+The raw keys and mouse:
+
 | Name | Meaning |
 | ---- | ------- |
 | `Input::GetKey(Key::W)` | The key is held. Also takes a raw key code (`int`) |
 | `Input::GetMouseButton(Mouse::Left)` | `Left`, `Right`, `Middle`, or a raw button number |
+| `Input::GetKeyDown(Key::W)`, `Input::GetKeyUp(Key::W)` | The key went down, or up, in this frame |
+| `Input::GetMouseButtonDown(Mouse::Left)`, `Input::GetMouseButtonUp(Mouse::Left)` | The same for a mouse button |
+| `Input::mousePosition` | `vec2`, pixels from the top-left corner of the game's picture, +y down |
+| `Input::scroll` | `vec2`, wheel steps in this frame; `y` is positive away from you |
+| `Input::IsGamepadConnected(0)` | Whether there is a controller with that number, 0 to 3 |
 | `Input::mouseDelta` | `vec2`, pixels moved since the last frame, +y down |
 | `Cursor::locked`, `Cursor::visible` | Lock the pointer for mouse look, or hide it |
 
-`Key` has `A`–`Z`, `D0`–`D9`, `KP0`–`KP9`, `F1`–`F12`, `Space`, `Apostrophe`, `Comma`, `Minus`,
+`Key` has `A`–`Z`, `D0`–`D9`, `KP0`–`KP9`, `F1`–`F25`, `Space`, `Apostrophe`, `Comma`, `Minus`,
 `Period`, `Slash`, `Semicolon`, `Equal`, `LeftBracket`, `Backslash`, `RightBracket`, `GraveAccent`,
 `Escape`, `Enter`, `Tab`, `Backspace`, `Insert`, `Delete`, `Right`, `Left`, `Down`, `Up`, `PageUp`,
-`PageDown`, `Home`, `End`, `CapsLock`, `KPDecimal`, `KPDivide`, `KPMultiply`, `KPSubtract`,
+`PageDown`, `Home`, `End`, `CapsLock`, `ScrollLock`, `NumLock`, `PrintScreen`, `Pause`, `Menu`,
+`World1`, `World2`, `KPDecimal`, `KPDivide`, `KPMultiply`, `KPSubtract`,
 `KPAdd`, `KPEnter`, `KPEqual`, and `Left`/`Right` `Shift`, `Control`, `Alt`, `Super`
 (`Key::LeftShift`).
 
-- There is only "held", no "pressed this frame": keep the last state yourself.
+- A tap shorter than a frame still gives `GetKeyDown` and `GetKeyUp`, while `GetKey` stays false.
+  Holding a key down is one press, however the keyboard repeats it.
+- Read `GetKeyDown`, `GetKeyUp`, the mouse button ones and `scroll` in `OnUpdate`: a frame may run no
+  fixed update, or several. Held keys are fine in both.
+- When input goes away (another panel or window, a popup, Pause), held keys and buttons read as up,
+  and `GetKeyUp` reports it once. A key still held when input comes back is held, not pressed.
+  `mousePosition` keeps its last value meanwhile (zero before the game first has input).
+- A stepped frame (the Step button) sees no presses or releases made during the pause.
+- Controllers are numbered as they are found: a new one takes the lowest free number. Only devices
+  the system knows as gamepads count. Their buttons and sticks are read through actions.
 - Scripts get input only while the viewport has focus (**after Play from the toolbar, click it**).
   The runner: whenever its window has focus.
 - Read `Input::mouseDelta` in `OnUpdate`: fixed updates repeat it, and a frame without one loses it.

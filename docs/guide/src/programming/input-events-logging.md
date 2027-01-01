@@ -11,6 +11,62 @@ auto [mx, my] = Input::GetMousePosition();
 Key names are in `Echelon/Core/KeyCodes.hpp` (`Key::A`, `Key::LeftShift`,
 `Key::Escape`, …). Mouse buttons are in `Echelon/Core/MouseCodes.hpp`.
 
+## Presses, scroll and controllers
+
+For what happened in a frame, keep an `InputState`: give it every event and update it once a frame.
+
+```cpp
+InputState m_Input;
+
+void OnEvent(Event& event) override { m_Input.OnEvent(event); }
+
+void OnUpdate(float dt) override {
+    m_Input.Update();   // first
+    if (m_Input.KeyPressed(Key::Space))  { /* went down this frame, even if already up again */ }
+    if (m_Input.KeyReleased(Key::Space)) { /* went up */ }
+    float wheel = m_Input.Scroll().y;
+
+    if (m_Input.GamepadConnected(0)) {
+        float forward = m_Input.GamepadAxis(0, Gamepad::LeftY);   // -1..1, up is +
+        if (m_Input.GamepadPressed(0, Gamepad::A)) { /* jump */ }
+    }
+}
+```
+
+It also has `MouseDown`/`MousePressed`/`MouseReleased`, `MousePosition` and `MouseDelta` (window
+pixels, +y down). Key repeats are not presses. Controllers are numbered 0 to 3, the lowest free
+number first; only gamepads count. Sticks are -1..1 with up positive and triggers 0..1, with no dead
+zone applied. Button and axis names are in `Echelon/Core/GamepadCodes.hpp`. `SetOpen(false)` makes
+everything read as released until reopened.
+
+## Actions
+
+`InputActions` evaluates the same [actions](../editor/input-actions.md) scripts use. Update it after
+the `InputState`:
+
+```cpp
+InputActions m_Actions;
+
+void OnAttach() override {
+    std::vector<InputAction> actions;
+    std::string error;
+    if (ReadInputFile(Project::GetActive()->GetAssetsDirectory() / kInputFile, actions, error))
+        m_Actions.SetActions(actions);
+}
+
+void OnUpdate(float dt) override {
+    m_Input.Update();
+    m_Actions.Update(m_Input, dt);
+    if (m_Actions.Pressed("Jump")) { /* ... */ }
+    glm::vec2 move = m_Actions.Axis2("Move") * dt;
+}
+```
+
+Queries take an optional controller number. An unknown name reads at rest. `DefaultInputActions()`
+gives a new project's actions, `Actions()` and `SetActions()` change them in code, and
+`WriteInputFile` saves them. For hot reload, load the file through the `AssetManager` as an
+`InputActionsAsset` and call `SetActions` with it each frame; unchanged actions are only compared.
+
 ## Input events
 
 Events are delivered to each layer's `OnEvent`, top layer first. Return `true`
@@ -67,7 +123,8 @@ ECHELON_LOG_FATAL("Unrecoverable");
 ```
 
 Messages use `{}` placeholders (fmt style). They go to the terminal, to
-`ECHELON.log`, and to the editor's [Console](../editor/console.md), where the
+`ECHELON-<program>.log` (`ECHELON-EchelonEditor.log` for the editor),
+and to the editor's [Console](../editor/console.md), where the
 tooltip shows the file and line of the call. In **Dist** builds every logging macro compiles to nothing.
 
 ## Profiling

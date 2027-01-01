@@ -83,7 +83,7 @@ as many numbers as the type has components.
   black. Ray's PBR template has sensible defaults. If you write your own
   template, give every parameter a `Default`.
 - **Material shows "unresolved".** The path is wrong or the file failed to parse.
-  Check `ECHELON.log`.
+  Check `ECHELON-EchelonEditor.log`.
 - **Bright magenta/pink.** The object has no material, the material belongs to
   another renderer (the Inspector names it), or its shader failed to compile. The
   log has the Slang error.

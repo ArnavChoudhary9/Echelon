@@ -7,6 +7,7 @@
 #include "Asset/AssetManager.hpp"
 #include "Asset/Mesh/Mesh.hpp"
 #include "Asset/Importers/Script/ScriptImporter.hpp"
+#include "Asset/Importers/Input/InputImporter.hpp"
 #include "Core/Version.hpp"
 #include "ECS/Components.hpp"
 #include "Logger/LogBuffer.hpp"
@@ -17,6 +18,9 @@
 #include "Script/ScriptEngine.hpp"
 #include "Script/ScriptRuntime.hpp"
 #include "../EchelonEditor/ScriptFiles.hpp"
+#include "FakeInput.hpp"
+#include "Echelon/Events/KeyEvents.hpp"
+#include "Echelon/Events/MouseEvent.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -320,22 +324,6 @@ TEST_CASE("Runtime: a stop or pause inside FixedUpdate ends the tick there") {
 }
 
 namespace {
-    struct FakeInput : Input {
-        std::set<int> Keys, Buttons;
-        float X = 0, Y = 0;
-        bool Focused = true;
-        CursorMode Cursor = CursorMode::Normal;
-        mutable int Queried = 0;
-
-        bool  IsKeyPressedImpl(KeyCode key) const override { ++Queried; return Keys.count(key) != 0; }
-        bool  IsMouseButtonPressedImpl(MouseCode button) const override { ++Queried; return Buttons.count(button) != 0; }
-        float GetMouseXImpl() const override { return X; }
-        float GetMouseYImpl() const override { return Y; }
-        std::pair<float, float> GetMousePositionImpl() const override { return { X, Y }; }
-        bool  IsWindowFocusedImpl() const override { return Focused; }
-        void  SetCursorModeImpl(CursorMode mode) override { Cursor = mode; }
-    };
-
     const char* kWasd = R"(
         class Walker {
             void OnUpdate(float dt) {
@@ -401,6 +389,96 @@ TEST_CASE("scripts: keys, buttons and mouse movement reach a script only while i
     runtime.SetPaused(false);
     runtime.Tick(1.0f);                       // one long frame counts as the cap
     CHECK(at.Scale.x == doctest::Approx(elapsed + SceneRuntime::kMaxDelta));
+}
+
+TEST_CASE("scripts: presses, releases, scroll, mouse position and controllers reach a script") {
+    FakeInput input;
+    Fixture f;
+    // Counts into the transform, so that a press seen in two ticks would show.
+    f.Write("Edges.as", R"(class Edges {
+        void OnUpdate(float) {
+            if (Input::GetKeyDown(Key::Space)) entity.transform.position.x += 1;
+            if (Input::GetKeyUp(Key::Space)) entity.transform.position.y += 1;
+            if (Input::GetMouseButtonDown(Mouse::Left)) entity.transform.position.z += 1;
+            if (Input::GetMouseButtonUp(Mouse::Left)) entity.transform.position.z += 10;
+            if (Input::GetKeyDown(-1) || Input::GetKeyUp(100000) || Input::IsGamepadConnected(-1)) Debug::LogError("no");
+            entity.transform.rotation = vec3(Input::mousePosition.x, Input::mousePosition.y, Input::scroll.y);
+            entity.transform.scale.x = Input::IsGamepadConnected(0) ? 2 : 3;
+        }
+    })");
+    Entity edges = f.Add("edges", { "Edges.as" });
+
+    ScriptRuntime runtime;
+    runtime.SetInputEnabled(true);
+    const Ref<Scene> play = Scene::Copy(f.Edit);
+    runtime.Start(play);
+    const TransformComponent& at = Twin(play, edges);
+    const auto tap = [&] {
+        runtime.OnInputEvent(KeyPressedEvent(Key::Space, 0));
+        runtime.OnInputEvent(KeyReleasedEvent(Key::Space));
+        runtime.OnInputEvent(MouseButtonPressedEvent(Mouse::ButtonLeft));
+        runtime.OnInputEvent(MouseButtonReleasedEvent(Mouse::ButtonLeft));
+        runtime.OnInputEvent(MouseScrolledEvent(0, 1));
+    };
+
+    tap();                      // what started the run
+    input.X = 30;
+    input.Y = 20;
+    runtime.SetMouseOrigin({ 10, 5 });
+    runtime.SetInputEnabled(false);
+    runtime.Tick(kFrame);
+    CHECK(at.Rotation == glm::vec3(0.0f));   // no position before the game first has input
+    runtime.SetInputEnabled(true);
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(0.0f));
+    CHECK(at.Rotation == glm::vec3(20, 15, 0));
+    CHECK(at.Scale.x == 3.0f);
+
+    input.Pads[2] = {};
+    tap();
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(1, 1, 11));
+    CHECK(at.Rotation.z == 1.0f);
+    CHECK(at.Scale.x == 2.0f);
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(1, 1, 11));
+    CHECK(at.Rotation.z == 0.0f);
+
+    // Focus lost while held: released once; held again is not pressed again.
+    input.Keys = { Key::Space };
+    runtime.OnInputEvent(KeyPressedEvent(Key::Space, 0));
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 1, 11));
+    input.Focused = false;
+    input.X = 90;
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 2, 11));
+    CHECK(at.Rotation.x == 20.0f);   // the last position
+    tap();                      // nothing while closed
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 2, 11));
+    input.Focused = true;
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 2, 11));
+
+    runtime.SetPaused(true);
+    tap();                      // not saved up for Resume
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 3, 11));   // pausing released the held Space
+
+    // First held during a pause: no release for what the game never saw down.
+    input.Keys.clear();
+    runtime.Tick(kFrame);
+    runtime.SetPaused(true);
+    input.Keys = { Key::Space };
+    input.Buttons = { Mouse::ButtonLeft };
+    runtime.SetInputEnabled(false);   // the click on Resume takes the focus away
+    input.Buttons.clear();
+    runtime.SetInputEnabled(true);
+    runtime.SetPaused(false);
+    runtime.Tick(kFrame);
+    CHECK(at.Position == glm::vec3(2, 3, 11));
 }
 
 TEST_CASE("scripts: the cursor is locked only while the game has input, and Esc, pause and Stop release it") {
@@ -488,6 +566,7 @@ TEST_CASE("scripts: Debug logs as source Script with file and line; out-of-range
                       "if (Input::GetKey(-1) || Input::GetKey(100000) || Input::GetMouseButton(-1) || Input::GetMouseButton(8))\n"
                       "    Debug::Log(\"pressed\"); } }");
     f.Add("say", { "Say.as" });
+    fs::remove(f.Dir.Path() / "Project/Assets/Input.ehinput");   // bound keys are polled too
 
     ScriptRuntime runtime;
     runtime.SetInputEnabled(true);
@@ -1190,6 +1269,7 @@ TEST_CASE("scripts: the sample project's demo can be played to the end") {
     fs::copy(fs::path(ECHELON_REPO_DIR) / "DefaultProject", project, fs::copy_options::recursive);
     f.Manager.Shutdown();
     f.Manager.RegisterImporter(CreateRef<ScriptImporter>());
+    f.Manager.RegisterImporter(CreateRef<InputImporter>());
     REQUIRE(Project::Open(project));
     const Ref<Scene> scene = CreateRef<Scene>("Sample");
     REQUIRE(SceneSerializer(scene).Deserialize(project / "Scenes/Default.ehscene"));
@@ -1207,10 +1287,20 @@ TEST_CASE("scripts: the sample project's demo can be played to the end") {
     REQUIRE(spot);
     REQUIRE(spheres.size() == 5);
 
+    FakeInput input;
     ScriptRuntime runtime;
+    runtime.SetInputEnabled(true);
     runtime.Start(scene);
     runtime.Tick(kFrame);
     runtime.Tick(kFrame);
+    // Player.as moves by the Move action: W is away from the camera, D to the right.
+    const glm::vec3 before = monkey.GetComponent<TransformComponent>().Position;
+    input.Keys = { Key::W, Key::D };
+    runtime.Tick(kFrame);
+    const glm::vec3 step = monkey.GetComponent<TransformComponent>().Position - before;
+    CHECK(step.x == doctest::Approx(6.0f * kFrame * 0.70710678f));
+    CHECK(step.z == doctest::Approx(-6.0f * kFrame * 0.70710678f));
+    input.Keys.clear();
     const float rest = spot.GetComponent<LightComponent>().Intensity;
     for (const auto& [id, at] : spheres) {
         monkey.GetComponent<TransformComponent>().Position = { at.x, 1.0f, at.z };

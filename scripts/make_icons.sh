@@ -14,6 +14,8 @@ for svg in Icons/Flat/*.svg; do
     name=${svg%.svg}
     case ${name##*/} in
         play|pause|stop|restart|step) render "$name" 64 64 ;;
+        log_*)                      render "$name" 32 64 ;;
+        viewport_*)                 render "$name" 64 64 ;;
         *)                            render "$name" 128 64 ;;
     esac
 done

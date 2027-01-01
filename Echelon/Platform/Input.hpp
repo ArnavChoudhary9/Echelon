@@ -18,16 +18,24 @@
  */
 
 #include "Echelon/Core/Base.hpp"
+#include "Echelon/Core/GamepadCodes.hpp"
 #include "Echelon/Core/KeyCodes.hpp"
 #include "Echelon/Core/MouseCodes.hpp"
 #include "Echelon/Platform/PlatformTypes.hpp"
 
+#include <array>
 #include <utility>
 
 namespace Echelon {
 
     /** @brief Locked: hidden, held in place and reporting unbounded movement. */
     enum class CursorMode { Normal, Hidden, Locked };
+
+    /** @brief A controller as read: sticks -1 to 1 with +y up, triggers 0 to 1, all zero at rest. */
+    struct GamepadSample {
+        std::array<bool, Gamepad::ButtonCount> Buttons{};
+        std::array<float, Gamepad::AxisCount>  Axes{};
+    };
 
     /**
      * @brief Backend-agnostic input abstraction.
@@ -107,6 +115,15 @@ namespace Echelon {
             if (s_Instance) s_Instance->SetCursorModeImpl(mode);
         }
 
+        /**
+         * @brief Read the controller in backend slot @p device. False if there is none, or it is not a
+         *        gamepad. The slot is not the controller number: InputState hands those out.
+         */
+        static bool GetGamepad(int device, GamepadSample& sample)
+        {
+            return s_Instance && s_Instance->GetGamepadImpl(device, sample);
+        }
+
         // ---- Factory ----
 
         /**
@@ -133,6 +150,7 @@ namespace Echelon {
         virtual std::pair<float, float> GetMousePositionImpl() const = 0;
         virtual bool  IsWindowFocusedImpl() const = 0;
         virtual void  SetCursorModeImpl(CursorMode mode) = 0;
+        virtual bool  GetGamepadImpl(int /*device*/, GamepadSample& /*sample*/) const { return false; }
 
     private:
         /** @brief The currently installed input backend (singleton). */
