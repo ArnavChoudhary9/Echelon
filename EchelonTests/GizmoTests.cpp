@@ -182,6 +182,32 @@ TEST_CASE("Gizmo: through an orthographic camera the mouse ray starts in front o
     CHECK(p == perspective);
 }
 
+TEST_CASE("Gizmo: an axis pointing into the screen is masked") {
+    const glm::mat4 ortho = glm::ortho(-8.0f, 8.0f, -5.0f, 5.0f, -1.0f, 1000.0f);
+    const glm::mat4 perspective = glm::perspective(1.0f, 1.6f, 0.1f, 100.0f);
+    const auto look = [](const glm::vec3& eye, const glm::vec3& up = { 0, 1, 0 }) {
+        return glm::lookAt(eye, glm::vec3(0), up);
+    };
+    const glm::mat4 at = glm::translate(glm::mat4(1.0f), { 2, 1, 0 });
+    const auto is = [](const glm::bvec3& got, bool x, bool y, bool z) { return got == glm::bvec3(x, y, z); };
+
+    CHECK(is(AxesIntoScreen(look({ 0, 0, 10 }), ortho, at, false), false, false, true));    // front
+    CHECK(is(AxesIntoScreen(look({ 10, 0, 0 }), ortho, at, false), true, false, false));    // side
+    CHECK(is(AxesIntoScreen(look({ 0, 10, 0 }, { 0, 0, -1 }), ortho, at, false), false, true, false));   // top
+    CHECK(is(AxesIntoScreen(look({ 0.002f, 0, 10 }), ortho, at, false), false, false, true));   // 0.01 degrees off
+    CHECK(is(AxesIntoScreen(look({ 10, 8, 10 }), ortho, at, false), false, false, false));
+
+    // Local axes follow the entity: turned a quarter about Y, its X points into a front view.
+    const glm::mat4 turned = glm::rotate(at, glm::radians(90.0f), { 0, 1, 0 });
+    CHECK(is(AxesIntoScreen(look({ 0, 0, 10 }), ortho, turned, true), true, false, false));
+    CHECK(is(AxesIntoScreen(look({ 0, 0, 10 }), ortho, turned, false), false, false, true));
+
+    // Perspective goes by the line to the entity, not the way the camera faces.
+    CHECK(is(AxesIntoScreen(look({ 0, 0, 10 }), perspective, glm::mat4(1.0f), false), false, false, true));
+    CHECK(is(AxesIntoScreen(look({ 0, 0, 10 }), perspective, glm::translate(glm::mat4(1.0f), { 4, 0, 0 }), false),
+             false, false, false));
+}
+
 TEST_CASE("Gizmo: settings are remembered, and bad steps are not taken") {
     const TempDir dir;
     const auto file = dir.Path() / "gizmo.yaml";

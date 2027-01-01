@@ -83,6 +83,11 @@ public:
         world[0] *= flip;
         glm::mat4 view = ctx.View, projection = ctx.Projection;
         HandleCamera(view, projection, glm::vec3(world[3]));
+        if (!m_Dragging) {   // kept for the drag, or its axis could vanish on the way
+            const glm::bvec3 into = mode == GizmoMode::Rotate ? glm::bvec3(false)
+                : AxesIntoScreen(ctx.View, ctx.Projection, world, settings.Local || mode == GizmoMode::Scale);
+            ImGuizmo::SetAxisMask(into.x, into.y, into.z);
+        }
         const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation,
                                                   settings.Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD,
                                                   glm::value_ptr(world), nullptr, snapping ? snap : nullptr);
