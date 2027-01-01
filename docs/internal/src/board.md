@@ -141,14 +141,13 @@ Size: **S** hours, **M** a few days, **L** a week or more (rough).
 
 ```text
 RUN-1 ─┬─► RUN-2 ─┬─► CON-1 ──► CON-2
-       ├─► RUN-3  ├─► INPUT-1
-       └─► RUN-4  ├─► PREFAB-1
-                  ├─► RUN-5
+       ├─► RUN-3  ├─► PREFAB-1
+       └─► RUN-4  ├─► RUN-5
                   ├─► CLEAN-1
                   ├─► SCENE-1
                   └─► SHIP-1
 EDIT-1 ──► EDIT-2
-GIZMO-1, REN-1, REN-2, GFX-1, TEST-1: no blockers
+REN-1, REN-2, GFX-1, TEST-1: no blockers
 ```
 
 ## ❓ Needs a decision
