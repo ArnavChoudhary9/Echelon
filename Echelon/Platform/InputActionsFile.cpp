@@ -42,14 +42,18 @@ namespace Echelon {
             return value;
         }
 
+        const NamedInput* FindInput(std::string_view name) {
+            for (const NamedInput& input : NamedInputs())
+                if (input.Name == name) return &input;
+            return nullptr;
+        }
+
         InputBinding ReadBinding(const YAML::Node& node, ActionType action) {
             if (!node.IsMap()) Fail(node, "a binding is { Input: <name>, ... }");
             InputBinding binding;
             const std::string name = node["Input"] ? node["Input"].as<std::string>() : "";
-            const auto& inputs = NamedInputs();
-            const auto found = std::find_if(inputs.begin(), inputs.end(),
-                                            [&](const NamedInput& input) { return input.Name == name; });
-            if (found == inputs.end()) Fail(node, "unknown input '" + name + "'");
+            const NamedInput* found = FindInput(name);
+            if (!found) Fail(node, "unknown input '" + name + "'");
             binding.Input = found->Source;
 
             if (node["As"]) binding.As = Name<InputDirection>(node["As"], kDirections, "direction");
@@ -75,9 +79,7 @@ namespace Echelon {
             if (std::abs(binding.Sensitivity) > kMaxSensitivity) Fail(node, "Sensitivity is at most 1000000, either way");
             if (const auto value = node["Invert"]) binding.Invert = value.as<bool>();
             // A trigger only goes up from 0: turned round, it could never press a button.
-            const bool trigger = input.Type == InputSource::PadAxis &&
-                                 (input.Code == Gamepad::LeftTrigger || input.Code == Gamepad::RightTrigger);
-            if (action == ActionType::Button && trigger && (!none || binding.Invert))
+            if (action == ActionType::Button && input.IsTrigger() && (!none || binding.Invert))
                 Fail(node, "As and Invert do not apply to '" + name + "' on a button");
             if (const auto value = node["Trigger"]) binding.Trigger = Name<InputTrigger>(value, kTriggers, "trigger");
             if (binding.Trigger != InputTrigger::Press) {
@@ -126,8 +128,7 @@ namespace Echelon {
                 const InputBinding plain;
                 for (const InputBinding& binding : action.Bindings) {
                     out << YAML::Flow << YAML::BeginMap;
-                    for (const NamedInput& input : NamedInputs())
-                        if (input.Source == binding.Input) out << YAML::Key << "Input" << YAML::Value << input.Name;
+                    out << YAML::Key << "Input" << YAML::Value << InputName(binding.Input);
                     if (binding.As != plain.As)
                         out << YAML::Key << "As" << YAML::Value << kDirections[static_cast<int>(binding.As)];
                     if (binding.DeadZone != plain.DeadZone) out << YAML::Key << "DeadZone" << YAML::Value << binding.DeadZone;
@@ -151,8 +152,7 @@ namespace Echelon {
     std::vector<InputAction> DefaultInputActions() {
         const auto input = [](const char* name, InputDirection as = InputDirection::None) {
             InputBinding binding;
-            for (const NamedInput& named : NamedInputs())
-                if (named.Name == name) binding.Input = named.Source;
+            binding.Input = FindInput(name)->Source;
             binding.As = as;
             return binding;
         };

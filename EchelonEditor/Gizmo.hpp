@@ -35,7 +35,7 @@ public:
         if (m_Dragging && (m_Scene != ctx.ActiveScene || e != m_Entity)) Drop();
 
         m_Hot = false;
-        if (!reg || !ctx.ViewValid || (ctx.IsPlaying && !ctx.IsPaused) || ctx.CameraDriven() ||
+        if (!reg || !ctx.ViewValid || ctx.GameRunning() || ctx.CameraDriven() ||
             ImGui::GetTopMostPopupModal() ||   // ImGuizmo would take a press behind a dialog
             size.x <= 0.0f || size.y <= 0.0f || !reg->valid(e) || !reg->all_of<TransformComponent>(e))
             return Drop();
@@ -113,7 +113,7 @@ public:
 
     /** @brief The button strip in the picture's top-left corner; true while the mouse is on it. */
     static bool DrawStrip(EditorContext& ctx, const ImVec2& pos) {
-        if (ctx.IsPlaying && !ctx.IsPaused) return false;
+        if (ctx.GameRunning()) return false;
         GizmoSettings& s = ctx.Gizmo;
         bool save = false;
         const auto button = [](const char* label, bool on, const char* tip) {

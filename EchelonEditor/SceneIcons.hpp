@@ -16,7 +16,7 @@ public:
     /** @brief Draw over the picture at @p pos; returns the entity whose icon is under the mouse, or null. */
     entt::entity Draw(const EditorContext& ctx, const ImVec2& pos, const ImVec2& size) {
         // The same times the handles show: not over a running game, nor without a view.
-        if (!ctx.Gizmo.Icons || !ctx.ViewValid || (ctx.IsPlaying && !ctx.IsPaused) || !ctx.ActiveScene ||
+        if (!ctx.Gizmo.Icons || !ctx.ViewValid || ctx.GameRunning() || !ctx.ActiveScene ||
             size.x <= 0.0f || size.y <= 0.0f)
             return entt::null;
         const auto registry = ctx.ActiveScene->GetEntityRegistry().lock();

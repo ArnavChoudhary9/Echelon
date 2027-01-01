@@ -329,7 +329,7 @@ private:
     }
 
     void Pressed(const InputSource& source) {
-        if (!m_Waiting || m_Captured || InputName(source) == "?") return;
+        if (!m_Waiting || m_Captured || InputName(source).empty()) return;
         m_Held = source;
         m_Captured = CapturedInput{ source };
     }

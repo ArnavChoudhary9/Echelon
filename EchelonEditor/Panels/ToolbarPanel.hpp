@@ -82,7 +82,7 @@ public:
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
         const bool editMode = !m_Ctx->IsPlaying;
-        const bool playing  =  m_Ctx->IsPlaying && !m_Ctx->IsPaused;
+        const bool playing  =  m_Ctx->GameRunning();
         const bool paused   =  m_Ctx->IsPlaying &&  m_Ctx->IsPaused;
 
         auto iconBtn = [&](const char* id, const Ref<TextureAsset>& icon,

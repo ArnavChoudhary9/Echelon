@@ -169,6 +169,9 @@ struct EditorContext {
         return !BindingInput && (FreeCam || Input::IsKeyPressed(Key::LeftAlt));
     }
 
+    // Play, not paused: the picture is the game's, without handles or icons.
+    bool GameRunning() const { return IsPlaying && !IsPaused; }
+
     // Only the edit view's camera is driven: Play looks through the scene's.
     bool CameraDriven() const { return !IsPlaying && CameraActive(); }
 };
